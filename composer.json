@@ -1,0 +1,116 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "store/ecommerce-api",
+    "type": "project",
+    "description": "API backend for the store, built on Laravel with Sanctum token authentication and granular staff permissions.",
+    "keywords": [
+        "api",
+        "ecommerce",
+        "laravel"
+    ],
+    "license": "proprietary",
+    "require": {
+        "php": "^8.3",
+        "dedoc/scramble": "^0.13.42",
+        "laravel/framework": "^13.17",
+        "laravel/sanctum": "^4.0",
+        "laravel/tinker": "^3.0",
+        "spatie/laravel-permission": "^8.3"
+    },
+    "require-dev": {
+        "fakerphp/faker": "^1.23",
+        "larastan/larastan": "^3.10",
+        "laravel/boost": "^2.7",
+        "laravel/pail": "^1.2.5",
+        "laravel/pao": "^1.0.6",
+        "laravel/pint": "^1.27",
+        "mockery/mockery": "^1.6",
+        "nunomaduro/collision": "^8.6",
+        "phpunit/phpunit": "^12.5.12"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/",
+            "Database\\Factories\\": "database/factories/",
+            "Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "setup": [
+            "composer install",
+            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
+            "@php artisan key:generate",
+            "@php artisan migrate --force",
+            "@php artisan db:seed --force"
+        ],
+        "dev": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan serve"
+        ],
+        "lint": [
+            "@php vendor/bin/pint"
+        ],
+        "lint:test": [
+            "@php vendor/bin/pint --test"
+        ],
+        "analyse": [
+            "@php vendor/bin/phpstan analyse --memory-limit=1G --autoload-file=phpstan/bootstrap.php"
+        ],
+        "test": [
+            "@php artisan test"
+        ],
+        "docs": [
+            "@php artisan scramble:export"
+        ],
+        "ci": [
+            "@php artisan config:clear --ansi",
+            "@lint:test",
+            "@analyse",
+            "@test"
+        ],
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+            "@php artisan package:discover --ansi"
+        ],
+        "post-update-cmd": [
+            "@php artisan vendor:publish --tag=laravel-assets --ansi --force"
+        ],
+        "post-root-package-install": [
+            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\""
+        ],
+        "pre-package-uninstall": [
+            "Illuminate\\Foundation\\ComposerScripts::prePackageUninstall"
+        ]
+    },
+    "extra": {
+        "laravel": {
+            "dont-discover": []
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "php-http/discovery": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "scripts-descriptions": {
+        "setup": "Install dependencies, create .env, migrate and seed a fresh database.",
+        "dev": "Serve the API at http://localhost:8000.",
+        "lint": "Format the codebase with Pint.",
+        "lint:test": "Check formatting without changing anything.",
+        "analyse": "Run static analysis (PHPStan level 8 via Larastan).",
+        "test": "Run the test suite. Forwards arguments: composer test -- --filter=Name",
+        "docs": "Export the OpenAPI specification to api.json.",
+        "ci": "Everything CI runs: clear cached config, check formatting, static analysis, tests."
+    }
+}

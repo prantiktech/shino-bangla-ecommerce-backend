@@ -1,0 +1,30 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 8
+
+    # Keep the analysis cache inside the project (and out of git) rather than in
+    # a shared system temp directory, where another project's run can poison it.
+    #
+    # Run this through `composer analyse`, never `vendor/bin/phpstan` bare. That
+    # script passes `--autoload-file=phpstan/bootstrap.php`, which Larastan needs
+    # whenever the result cache is warm; see the comment in that file.
+    tmpDir: build/phpstan
+
+    paths:
+        - app
+        - config
+        - database
+        - routes
+        - tests
+
+    checkModelProperties: true
+
+    # Several framework and package methods are typed only in PHPDoc, and more
+    # narrowly than they behave. Sanctum's `currentAccessToken()`, for one, is
+    # annotated as always returning a PersonalAccessToken when it also returns a
+    # TransientToken under session authentication, or null outside a request.
+    # Without this, PHPStan calls the guards against those cases dead code and
+    # would have us delete checks that are load bearing.
+    treatPhpDocTypesAsCertain: false

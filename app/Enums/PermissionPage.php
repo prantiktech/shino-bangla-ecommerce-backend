@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * A screen in the back office, and the unit the role editor is organised around.
+ *
+ * The super administrator builds roles by walking a list of pages and ticking
+ * the actions each role may perform on them. Grouping lives here rather than in
+ * the frontend so that adding a permission puts it on the right screen without
+ * a corresponding frontend release.
+ *
+ * The case values match the prefix of the dotted permission names they own, so
+ * {@see PermissionName::page()} can resolve one from the other.
+ */
+enum PermissionPage: string
+{
+    case Products = 'products';
+    case Categories = 'categories';
+    case Inventory = 'inventory';
+    case Orders = 'orders';
+    case Customers = 'customers';
+    case Discounts = 'discounts';
+    case Reviews = 'reviews';
+    case Reports = 'reports';
+    case Settings = 'settings';
+    case Staff = 'staff';
+    case Roles = 'roles';
+
+    /**
+     * The page's name as the back office should display it.
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Products => 'Products',
+            self::Categories => 'Categories',
+            self::Inventory => 'Inventory',
+            self::Orders => 'Orders',
+            self::Customers => 'Customers',
+            self::Discounts => 'Discounts',
+            self::Reviews => 'Reviews',
+            self::Reports => 'Reports',
+            self::Settings => 'Settings',
+            self::Staff => 'Staff',
+            self::Roles => 'Roles & permissions',
+        };
+    }
+
+    /**
+     * The permissions this page owns, in declaration order.
+     *
+     * @return list<PermissionName>
+     */
+    public function permissions(): array
+    {
+        return array_values(array_filter(
+            PermissionName::cases(),
+            fn (PermissionName $permission): bool => $permission->page() === $this,
+        ));
+    }
+}

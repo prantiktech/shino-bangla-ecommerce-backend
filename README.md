@@ -1,0 +1,337 @@
+# ecommerce-api
+
+API backend for a single online store, built on Laravel 13 and MySQL 8.
+
+The frontend is a separate TypeScript application. This repository serves JSON
+only: there are no Blade pages and no asset pipeline.
+
+---
+
+## Requirements
+
+| | |
+|---|---|
+| PHP | 8.3+ (developed on 8.4) with `pdo_mysql`, `mbstring`, `intl`, `bcmath` |
+| Composer | 2.x |
+| MySQL | 8.0+ |
+
+---
+
+## Getting started
+
+```sh
+# 1. Create the database and a user for it
+mysql -u root -p <<'SQL'
+CREATE DATABASE ecommerce_api CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'ecommerce_api'@'127.0.0.1' IDENTIFIED BY 'choose-a-password';
+GRANT ALL PRIVILEGES ON ecommerce_api.* TO 'ecommerce_api'@'127.0.0.1';
+FLUSH PRIVILEGES;
+SQL
+
+# 2. Install and configure
+composer install
+cp .env.example .env
+php artisan key:generate
+# then set DB_PASSWORD (and ADMIN_PASSWORD) in .env
+
+# 3. Create the schema, the roles, and the first administrator
+php artisan migrate
+php artisan db:seed
+
+# 4. Serve
+php artisan serve          # http://localhost:8000
+```
+
+`composer setup` runs steps 2 to 3 in one go once the database exists.
+
+The seeder creates a super administrator from `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+It does nothing if `ADMIN_PASSWORD` is empty, so a production database can never
+quietly acquire an account with a known password.
+
+---
+
+## API documentation
+
+An OpenAPI 3.1 document is generated from the code itself - no annotations to
+keep in sync.
+
+```sh
+php artisan scramble:export   # writes api.json
+composer docs                 # the same thing
+```
+
+Browse it at **http://localhost:8000/docs/api**. Outside local the page is shut
+unless `SCRAMBLE_DOCS_TOKEN` is set, in which case it opens to a request
+carrying that value in an `X-Docs-Token` header.
+
+`api.json` is the input for generating TypeScript client types, so the frontend
+never hand-writes a request or response shape.
+
+---
+
+## Conventions the frontend can rely on
+
+### Authentication
+
+Bearer tokens, issued by Laravel Sanctum.
+
+```http
+POST /api/v1/auth/login
+{ "email": "…", "password": "…", "device_name": "web" }
+
+→ 200
+{
+  "data": {
+    "token": { "token": "ecom_…", "token_type": "Bearer",
+               "expires_at": "2026-10-15T09:00:00+00:00", "abilities": ["*"] },
+    "user":  { "id": 1, "email": "…", "roles": […], "permissions": […] }
+  }
+}
+```
+
+Send it on every subsequent call as `Authorization: Bearer <token>`. The value
+is shown once and never again; only its hash is stored. Tokens expire after
+`SANCTUM_TOKEN_EXPIRATION` minutes (7 days by default) and `expires_at` says
+exactly when, so the client can sign in again before a request fails.
+
+### Errors
+
+Every failure has the same shape:
+
+```json
+{
+  "message": "Human readable. May change, may be translated.",
+  "code": "VALIDATION_FAILED",
+  "request_id": "0f1c…",
+  "errors": { "email": ["The email field is required."] }
+}
+```
+
+- **`code`** is stable and machine readable. Branch on it, never on `message`.
+  The full set lives in `app/Enums/ErrorCode.php`.
+- **`errors`** appears on validation failures only, keyed by field name.
+- **`request_id`** also comes back in the `X-Request-Id` header and appears on
+  every server log line for that request. Quote it in a bug report.
+
+`429` responses carry a `Retry-After` header.
+
+### Endpoints
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/health` | – | Liveness check, `{"status":"healthy"}` |
+| `POST` | `/api/v1/auth/register` | – | Create a shopper account |
+| `POST` | `/api/v1/auth/login` | – | Exchange credentials for a token |
+| `POST` | `/api/v1/auth/forgot-password` | – | Email a reset link |
+| `POST` | `/api/v1/auth/reset-password` | – | Set a new password from a link |
+| `GET` | `/api/v1/auth/email/verify/{id}/{hash}` | signed | Confirm an address |
+| `POST` | `/api/v1/auth/logout` | token | Revoke the token in use |
+| `POST` | `/api/v1/auth/logout-all` | token | Revoke every token |
+| `POST` | `/api/v1/auth/email/verification-notification` | token | Resend the link |
+| `PUT` | `/api/v1/auth/password` | token | Change own password |
+| `GET` | `/api/v1/auth/tokens` | token | List signed-in devices |
+| `DELETE` | `/api/v1/auth/tokens/{id}` | token | Revoke one device |
+| `GET` | `/api/v1/me` | token | Profile, roles and permissions |
+| `PUT` | `/api/v1/me` | token | Update own name or email |
+| `GET` | `/api/v1/permissions` | `roles.view` | Permission catalogue, by page |
+| `GET` | `/api/v1/roles` | `roles.view` | Roles, with holder counts |
+| `GET` | `/api/v1/roles/{id}` | `roles.view` | One role |
+| `POST` | `/api/v1/roles` | `roles.create` | Create a role |
+| `PUT` | `/api/v1/roles/{id}` | `roles.update` | Rename or re-cut a role |
+| `DELETE` | `/api/v1/roles/{id}` | `roles.delete` | Delete an unheld role |
+| `GET` | `/api/v1/staff` | `staff.view` | Back office accounts |
+| `GET` | `/api/v1/staff/{id}` | `staff.view` | One staff account |
+| `POST` | `/api/v1/staff` | `staff.create` | Create a staff account |
+| `PUT` | `/api/v1/staff/{id}` | `staff.update` | Update, re-role, reset password |
+| `DELETE` | `/api/v1/staff/{id}` | `staff.delete` | Delete a staff account |
+
+There are two health checks, both public:
+
+- `GET /api/v1/health` answers `{"status":"healthy"}` with `200`. Use this one
+  for anything that speaks JSON.
+- `GET /up` is Laravel's own check and renders HTML. It is not versioned.
+
+Both are liveness checks: they report that the process is serving requests and
+deliberately touch no database, cache or queue, so a dependency outage does not
+page whoever owns the API.
+
+### Emails link to the frontend, not the API
+
+Password reset and verification mails point at `APP_FRONTEND_URL`:
+
+- `/reset-password?token=…&email=…` - post both back to
+  `POST /api/v1/auth/reset-password` along with the new password.
+- `/verify-email?verify_url=…` - `verify_url` is a complete, signed API URL.
+  Request it **verbatim**; rebuilding it invalidates the signature.
+
+---
+
+## Authorisation
+
+Users are shoppers or staff; the difference is the roles they hold.
+
+**Permissions are code. Roles are data.**
+
+**Permissions** are the unit of authorisation. Routes and policies check
+permissions (`orders.refund`), never roles. The catalogue is fixed in
+`app/Enums/PermissionName.php` because each entry corresponds to something the
+code actually enforces - nobody can invent one through the API.
+
+**Roles** are created by the super administrator in the back office: he names
+one, ticks the actions it may perform, and assigns it to staff. Only two roles
+are reserved by the application and shipped in code
+(`app/Enums/RoleName.php`):
+
+| Role | Why it is reserved |
+| --- | --- |
+| `super-admin` | Bypasses every gate through a `Gate::before` hook, so it holds no permission rows and can never fall behind as permissions are added. |
+| `customer` | Assigned at registration. Holds nothing; a shopper has no back office access. |
+
+Neither can be renamed, re-cut or deleted through the API - the attempt returns
+`403 ROLE_RESERVED`.
+
+`RolePermissionSeeder` projects the permission catalogue and those two roles into
+the database. It is idempotent and safe to re-run on every deploy, and it
+**never touches a role the owner created** - re-syncing them would silently undo
+his configuration.
+
+### The role editor
+
+`GET /api/v1/permissions` returns the catalogue grouped into the pages of the
+back office, which is the shape the role editor is drawn from - a section per
+page, a checkbox per action, and a "select all" over the section:
+
+```json
+{ "data": [
+  { "page": "orders", "label": "Orders", "permissions": [
+      { "name": "orders.view", "action": "view", "label": "View" },
+      { "name": "orders.refund", "action": "refund", "label": "Refund" }
+  ]}
+]}
+```
+
+The grouping is served rather than hard coded in the frontend, so adding a
+permission puts it on the right screen without a frontend release.
+
+### Two rules that keep this safe
+
+- **Nobody may grant a permission they do not hold themselves.** Otherwise
+  `roles.create` alone would be equivalent to super administrator, since its
+  holder could mint a role carrying everything and take it. Violations return
+  `403 PERMISSION_ESCALATION`.
+- **Changing what a colleague may do requires `roles.assign`,** separately from
+  `staff.update`. Fixing someone's name and widening their access are different
+  responsibilities.
+
+Staff hold exactly one role, so assigning a second replaces the first. A role
+that staff still hold cannot be deleted (`409 ROLE_IN_USE`); reassign them first.
+
+Guarding a route:
+
+```php
+Route::middleware('permission:orders.refund')->post('orders/{order}/refund', …);
+```
+
+`GET /api/v1/me` returns the caller's effective permission list, which is what
+the back office should use to decide what to render.
+
+---
+
+## Security posture
+
+| Concern | How it is handled |
+|---|---|
+| Password policy | 12 chars, mixed case, digit, symbol, and checked against haveibeenpwned outside local. `config/security.php` |
+| Brute force | Per-minute limits on login (by email **and** by host), registration, password reset and verification |
+| Probing with bad tokens | A `guest` limiter runs *before* authentication. Laravel's default priority puts `auth` ahead of `throttle`, which would otherwise leave failed authentication entirely unlimited |
+| Account enumeration | Login answers identically for a wrong password and an unknown address, and runs a hash comparison either way so the timing matches. Password reset always answers the same |
+| Token theft | Tokens expire; changing a password revokes every other token; resetting one revokes all of them; `/auth/tokens` lists and revokes devices individually |
+| Deactivation | `is_active` is re-checked on every request, so revoking access is immediate rather than effective at the next sign in |
+| Response hardening | `nosniff`, `DENY`, `no-referrer`, a `default-src 'none'` CSP, and `no-store` on anything user-scoped |
+| Transport | `APP_FORCE_HTTPS` forces the scheme on generated and signed URLs; HSTS behind `SECURITY_HSTS_ENABLED` |
+| Leak containment | Errors never expose internals unless `APP_DEBUG` is on. Tokens are prefixed `ecom_` so secret scanners recognise them in a commit |
+| Behind a proxy | `TRUSTED_PROXIES` restores real client IPs, without which every per-IP limit shares one bucket |
+
+### Before deploying
+
+- [ ] `APP_DEBUG=false`, `APP_ENV=production`
+- [ ] `APP_FORCE_HTTPS=true`, and `SECURITY_HSTS_ENABLED=true` once TLS covers every subdomain
+- [ ] `APP_KEY` set, and not the one from any other environment
+- [ ] `CORS_ALLOWED_ORIGINS` listing the exact frontend origins - never `*`
+- [ ] `TRUSTED_PROXIES` set if anything sits in front of the app
+- [ ] `SESSION_ENCRYPT=true`, `SESSION_SECURE_COOKIE=true`
+- [ ] `ADMIN_PASSWORD` cleared from the environment after the first seed
+- [ ] `CACHE_STORE`/`QUEUE_CONNECTION`/`SESSION_DRIVER` moved to `redis`
+- [ ] `php artisan config:cache route:cache event:cache` in the release step
+
+> `config:cache` stops `.env` from being read at all. Every setting here is
+> reached through `config()`, never `env()` outside a config file, so caching is
+> safe - keep it that way.
+
+---
+
+## Moving the frontend to cookie authentication
+
+Planned for when the SPA and the API share a top-level domain. No code change is
+needed; Sanctum's stateful middleware is already wired up and lies dormant while
+`SANCTUM_STATEFUL_DOMAINS` is empty. To switch:
+
+```dotenv
+SANCTUM_STATEFUL_DOMAINS=app.example.com
+SESSION_DOMAIN=.example.com
+SESSION_SECURE_COOKIE=true
+CORS_SUPPORTS_CREDENTIALS=true
+CORS_ALLOWED_ORIGINS=https://app.example.com
+```
+
+The frontend then calls `GET /sanctum/csrf-cookie` once and sends credentials
+with each request. Bearer tokens keep working alongside it, which is what mobile
+clients and server-to-server integrations will continue to use.
+
+---
+
+## Development
+
+```sh
+composer test          # PHPUnit (sqlite in memory - no MySQL needed)
+composer analyse       # PHPStan level 8 via Larastan
+composer lint          # Pint, Laravel preset
+composer ci            # all three, as CI runs them
+```
+
+Run static analysis through `composer analyse` rather than `vendor/bin/phpstan`
+directly: the script passes an `--autoload-file` that Larastan needs whenever
+the result cache is warm. `phpstan/bootstrap.php` explains why.
+
+Tests that make HTTP calls extend `Tests\ApiTestCase`, which seeds roles and
+permissions and issues real bearer tokens. When a test changes who the caller is
+mid-way - revoking a token, deactivating an account - call `asFreshRequest()`
+before the next request; the test application otherwise reuses the user it has
+already resolved.
+
+### Layout
+
+```
+app/
+  Enums/            PermissionName, RoleName, ErrorCode - the vocabulary
+  Exceptions/       ApiExceptionRenderer, the one JSON error shape
+  Http/
+    Controllers/Api/V1/
+    Middleware/     request id, forced JSON, security headers, active check
+    Requests/       validation, one class per endpoint
+    Resources/      response shapes
+routes/
+  api.php           version registration only
+  api/v1.php        every v1 endpoint
+```
+
+Adding a version means adding `routes/api/v2.php` beside v1, never editing v1
+under a shipped frontend.
+
+---
+
+## Deployment
+
+Development is native (`php artisan serve`) but nothing is tied to it: every
+setting is environment-driven, and there are no host-specific paths, so Docker
+or Laravel Sail can be dropped in later without touching application code.

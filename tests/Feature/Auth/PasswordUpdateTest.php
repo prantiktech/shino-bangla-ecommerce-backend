@@ -1,0 +1,74 @@
+<?php
+
+namespace Tests\Feature\Auth;
+
+use App\Models\User;
+use Illuminate\Support\Facades\Hash;
+use Tests\ApiTestCase;
+
+class PasswordUpdateTest extends ApiTestCase
+{
+    public function test_a_user_can_change_their_password(): void
+    {
+        $user = User::factory()->customer()->create(['password' => self::VALID_PASSWORD]);
+
+        $this->withToken($this->tokenFor($user))
+            ->putJson(route('api.v1.auth.password.update'), [
+                'current_password' => self::VALID_PASSWORD,
+                'password' => 'An0ther-Passw0rd!',
+                'password_confirmation' => 'An0ther-Passw0rd!',
+            ])
+            ->assertOk();
+
+        $this->assertTrue(Hash::check('An0ther-Passw0rd!', $user->refresh()->password));
+    }
+
+    public function test_changing_the_password_signs_other_devices_out_but_not_this_one(): void
+    {
+        $user = User::factory()->customer()->create(['password' => self::VALID_PASSWORD]);
+        $current = $this->tokenFor($user, 'this-device');
+        $other = $this->tokenFor($user, 'other-device');
+
+        $this->withToken($current)
+            ->putJson(route('api.v1.auth.password.update'), [
+                'current_password' => self::VALID_PASSWORD,
+                'password' => 'An0ther-Passw0rd!',
+                'password_confirmation' => 'An0ther-Passw0rd!',
+            ])
+            ->assertOk();
+
+        $this->assertSame(1, $user->tokens()->count());
+        $this->asFreshRequest()->withToken($current)->getJson(route('api.v1.me.show'))->assertOk();
+        $this->asFreshRequest()->withToken($other)->getJson(route('api.v1.me.show'))->assertUnauthorized();
+    }
+
+    public function test_the_current_password_must_be_correct(): void
+    {
+        $user = User::factory()->customer()->create(['password' => self::VALID_PASSWORD]);
+
+        $this->withToken($this->tokenFor($user))
+            ->putJson(route('api.v1.auth.password.update'), [
+                'current_password' => 'not-the-current-one',
+                'password' => 'An0ther-Passw0rd!',
+                'password_confirmation' => 'An0ther-Passw0rd!',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('current_password');
+
+        $this->assertTrue(Hash::check(self::VALID_PASSWORD, $user->refresh()->password));
+    }
+
+    public function test_the_new_password_must_differ_from_the_current_one(): void
+    {
+        $user = User::factory()->customer()->create(['password' => self::VALID_PASSWORD]);
+
+        $this->withToken($this->tokenFor($user))
+            ->putJson(route('api.v1.auth.password.update'), [
+                'current_password' => self::VALID_PASSWORD,
+                'password' => self::VALID_PASSWORD,
+                'password_confirmation' => self::VALID_PASSWORD,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('password');
+    }
+}

@@ -1,0 +1,165 @@
+<?php
+
+use App\Http\Controllers\Api\V1\Auth\AccessTokenController;
+use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
+use App\Http\Controllers\Api\V1\Auth\LoginController;
+use App\Http\Controllers\Api\V1\Auth\LogoutController;
+use App\Http\Controllers\Api\V1\Auth\PasswordController;
+use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
+use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\PermissionController;
+use App\Http\Controllers\Api\V1\ProfileController;
+use App\Http\Controllers\Api\V1\RoleController;
+use App\Http\Controllers\Api\V1\StaffController;
+use Illuminate\Support\Facades\Route;
+
+/*
+|--------------------------------------------------------------------------
+| Version 1
+|--------------------------------------------------------------------------
+|
+| Authenticated routes carry two middleware, always together:
+|
+|   auth:sanctum  the bearer token is valid and unexpired
+|   active        the account behind it has not since been deactivated
+|
+| Back office routes add `permission:<name>`, never `role:<name>`. Checking
+| permissions keeps roles free to be re-cut without touching route files.
+|
+*/
+
+/*
+ * Public liveness check. Unauthenticated on purpose: a monitor that needs a
+ * credential stops working the moment that credential expires, which is
+ * exactly when it is most needed.
+ *
+ * `/up` is Laravel's own check and answers with HTML; this one answers with
+ * JSON, for callers that speak only to this API.
+ */
+Route::get('health', HealthController::class)->name('health');
+
+Route::prefix('auth')->name('auth.')->group(function (): void {
+
+    /*
+     * Public. Each carries its own tight rate limit on top of the global one.
+     */
+    Route::post('register', RegisterController::class)
+        ->middleware('throttle:register')
+        ->name('register');
+
+    Route::post('login', LoginController::class)
+        ->middleware('throttle:login')
+        ->name('login');
+
+    Route::post('forgot-password', [PasswordResetController::class, 'sendLink'])
+        ->middleware('throttle:password-reset')
+        ->name('password.forgot');
+
+    Route::post('reset-password', [PasswordResetController::class, 'reset'])
+        ->middleware('throttle:password-reset')
+        ->name('password.reset');
+
+    // The signature is the credential here, so no token is required: the link
+    // has to work in whatever browser the recipient opens their mail in.
+    Route::get('email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
+        ->middleware(['signed', 'throttle:email-verification'])
+        ->name('email.verify');
+
+    /*
+     * Authenticated.
+     */
+    Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
+        Route::post('logout', [LogoutController::class, 'destroy'])
+            ->name('logout');
+
+        Route::post('logout-all', [LogoutController::class, 'destroyAll'])
+            ->name('logout.all');
+
+        Route::post('email/verification-notification', [EmailVerificationController::class, 'resend'])
+            ->middleware('throttle:email-verification')
+            ->name('email.resend');
+
+        Route::put('password', [PasswordController::class, 'update'])
+            ->name('password.update');
+
+        Route::get('tokens', [AccessTokenController::class, 'index'])
+            ->name('tokens.index');
+
+        Route::delete('tokens/{token}', [AccessTokenController::class, 'destroy'])
+            ->whereNumber('token')
+            ->name('tokens.destroy');
+    });
+});
+
+Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
+
+    Route::get('me', [ProfileController::class, 'show'])->name('me.show');
+    Route::put('me', [ProfileController::class, 'update'])->name('me.update');
+
+    /*
+     * Back office. The store's catalogue, orders and customers routes belong
+     * here, each behind its own `permission:` middleware.
+     */
+
+    /*
+     * Roles are created by the store owner rather than shipped in code, so the
+     * role editor needs the whole set of verbs. The permission catalogue is
+     * read only: it is fixed in code, and is what the editor draws its
+     * checkboxes from.
+     */
+    Route::get('permissions', [PermissionController::class, 'index'])
+        ->middleware('permission:roles.view')
+        ->name('permissions.index');
+
+    Route::get('roles', [RoleController::class, 'index'])
+        ->middleware('permission:roles.view')
+        ->name('roles.index');
+
+    Route::get('roles/{role}', [RoleController::class, 'show'])
+        ->middleware('permission:roles.view')
+        ->whereNumber('role')
+        ->name('roles.show');
+
+    Route::post('roles', [RoleController::class, 'store'])
+        ->middleware('permission:roles.create')
+        ->name('roles.store');
+
+    Route::put('roles/{role}', [RoleController::class, 'update'])
+        ->middleware('permission:roles.update')
+        ->whereNumber('role')
+        ->name('roles.update');
+
+    Route::delete('roles/{role}', [RoleController::class, 'destroy'])
+        ->middleware('permission:roles.delete')
+        ->whereNumber('role')
+        ->name('roles.destroy');
+
+    /*
+     * Staff accounts. Changing which role someone holds additionally requires
+     * `roles.assign`, checked in the controller: managing a colleague's details
+     * and deciding what they may do are separate responsibilities.
+     */
+    Route::get('staff', [StaffController::class, 'index'])
+        ->middleware('permission:staff.view')
+        ->name('staff.index');
+
+    Route::get('staff/{staff}', [StaffController::class, 'show'])
+        ->middleware('permission:staff.view')
+        ->whereNumber('staff')
+        ->name('staff.show');
+
+    Route::post('staff', [StaffController::class, 'store'])
+        ->middleware('permission:staff.create')
+        ->name('staff.store');
+
+    Route::put('staff/{staff}', [StaffController::class, 'update'])
+        ->middleware('permission:staff.update')
+        ->whereNumber('staff')
+        ->name('staff.update');
+
+    Route::delete('staff/{staff}', [StaffController::class, 'destroy'])
+        ->middleware('permission:staff.delete')
+        ->whereNumber('staff')
+        ->name('staff.destroy');
+});

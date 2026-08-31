@@ -1,0 +1,111 @@
+<?php
+
+$isLocalOrTesting = in_array(env('APP_ENV', 'production'), ['local', 'testing'], true);
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Trusted Proxies
+    |--------------------------------------------------------------------------
+    |
+    | Comma separated proxy addresses or CIDR ranges, or "*" to trust whatever
+    | sits in front of the app. Read here rather than in bootstrap/app.php so
+    | that the value survives 'php artisan config:cache', which stops .env from
+    | being loaded at all.
+    |
+    */
+
+    'trusted_proxies' => match (true) {
+        env('TRUSTED_PROXIES') === '*' => '*',
+        (string) env('TRUSTED_PROXIES', '') !== '' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('TRUSTED_PROXIES'))
+        ))),
+        default => null,
+    },
+
+    /*
+    |--------------------------------------------------------------------------
+    | HTTP Strict Transport Security
+    |--------------------------------------------------------------------------
+    |
+    | Only switch this on once https is terminated for the API host and every
+    | subdomain it covers. The header is sent on secure requests only, so it is
+    | inert locally even when enabled.
+    |
+    */
+
+    'hsts' => [
+        'enabled' => (bool) env('SECURITY_HSTS_ENABLED', false),
+        'max_age' => (int) env('SECURITY_HSTS_MAX_AGE', 31536000),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Password Policy
+    |--------------------------------------------------------------------------
+    |
+    | Applied wherever a user chooses a password: registration, reset, and
+    | change. The breach check calls the haveibeenpwned k-anonymity API, so it
+    | is disabled in local and testing environments to keep suites offline.
+    |
+    */
+
+    'password' => [
+        'min_length' => (int) env('AUTH_PASSWORD_MIN_LENGTH', 12),
+        'uncompromised' => (bool) env('AUTH_PASSWORD_UNCOMPROMISED', ! $isLocalOrTesting),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | First Administrator
+    |--------------------------------------------------------------------------
+    |
+    | Used once, by the database seeder, to create the initial super
+    | administrator. Leave ADMIN_PASSWORD empty in production and set it only
+    | for the single seeding run that bootstraps the store.
+    |
+    */
+
+    'admin' => [
+        'name' => (string) env('ADMIN_NAME', 'Store Owner'),
+        'email' => (string) env('ADMIN_EMAIL', ''),
+        'password' => (string) env('ADMIN_PASSWORD', ''),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | API Documentation Access
+    |--------------------------------------------------------------------------
+    |
+    | The OpenAPI UI at /docs/api is open in local development and closed
+    | everywhere else. Setting a token re-opens it outside local to whoever
+    | presents that token, which is how a staging environment hands the spec to
+    | the frontend developers without publishing it.
+    |
+    */
+
+    'docs_token' => (string) env('SCRAMBLE_DOCS_TOKEN', ''),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Rate Limits
+    |--------------------------------------------------------------------------
+    |
+    | Requests allowed per minute. The authentication limits are deliberately
+    | far tighter than the general API limit: they are the endpoints that are
+    | worth brute forcing. See App\Providers\AppServiceProvider.
+    |
+    */
+
+    'rate_limits' => [
+        'api' => (int) env('RATE_LIMIT_API', 60),
+        'guest' => (int) env('RATE_LIMIT_GUEST', 120),
+        'login' => (int) env('RATE_LIMIT_LOGIN', 5),
+        'register' => (int) env('RATE_LIMIT_REGISTER', 10),
+        'password_reset' => (int) env('RATE_LIMIT_PASSWORD_RESET', 5),
+        'email_verification' => (int) env('RATE_LIMIT_EMAIL_VERIFICATION', 6),
+    ],
+
+];
