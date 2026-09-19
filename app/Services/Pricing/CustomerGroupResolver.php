@@ -36,13 +36,21 @@ class CustomerGroupResolver
      * The group everyone is in unless approved into another. Created by the
      * migration, so its absence is a broken install rather than a state to
      * recover from.
+     *
+     * Only the attributes are cached, never the model: the cache refuses to
+     * unserialise objects (`cache.serializable_classes` is false), which
+     * stops a tampered cache entry from instantiating arbitrary classes.
      */
     public function default(): CustomerGroup
     {
-        /** @var CustomerGroup */
-        return Cache::rememberForever('customer-groups:default', static function (): CustomerGroup {
-            return CustomerGroup::query()->where('is_default', true)->first()
+        /** @var array<string, mixed> $attributes */
+        $attributes = Cache::rememberForever('customer-groups:default', static function (): array {
+            $group = CustomerGroup::query()->where('is_default', true)->first()
                 ?? throw new RuntimeException('No default customer group exists. Run the migrations.');
+
+            return $group->getAttributes();
         });
+
+        return (new CustomerGroup)->newFromBuilder($attributes);
     }
 }

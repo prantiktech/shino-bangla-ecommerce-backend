@@ -108,6 +108,7 @@ return [
         'otp_send' => (int) env('RATE_LIMIT_OTP_SEND', 5),
         'otp_verify' => (int) env('RATE_LIMIT_OTP_VERIFY', 10),
         'google' => (int) env('RATE_LIMIT_GOOGLE', 10),
+        'catalog' => (int) env('RATE_LIMIT_CATALOG', 300),
     ],
 
     /*

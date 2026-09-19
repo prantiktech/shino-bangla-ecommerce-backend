@@ -15,6 +15,9 @@ use App\Http\Controllers\Api\V1\Auth\OtpController;
 use App\Http\Controllers\Api\V1\Auth\PasswordController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\Catalog\BrandController as CatalogBrandController;
+use App\Http\Controllers\Api\V1\Catalog\CategoryController as CatalogCategoryController;
+use App\Http\Controllers\Api\V1\Catalog\ProductController as CatalogProductController;
 use App\Http\Controllers\Api\V1\ContactController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\PermissionController;
@@ -56,6 +59,27 @@ Route::get('health', HealthController::class)->name('health');
 Route::get('settings', PublicSettingsController::class)
     ->middleware('cache.public:300,600')
     ->name('settings.public');
+
+/*
+ * The shop window: categories, brands and products as shoppers see them.
+ *
+ * Public, and cacheable by browsers and a CDN for anonymous visitors. These
+ * routes are exempt from the general `api` and `guest` limiters and carry the
+ * higher `catalog` one instead - see AppServiceProvider::configureRateLimiting.
+ */
+Route::name('catalog.')->middleware(['throttle:catalog', 'cache.public:60,300'])->group(function (): void {
+    Route::get('categories', [CatalogCategoryController::class, 'index'])->name('categories.index');
+    Route::get('categories/{slug}', [CatalogCategoryController::class, 'show'])->name('categories.show');
+
+    Route::get('brands', [CatalogBrandController::class, 'index'])->name('brands.index');
+    Route::get('brands/{slug}', [CatalogBrandController::class, 'show'])->name('brands.show');
+
+    Route::get('products', [CatalogProductController::class, 'index'])->name('products.index');
+    Route::get('products/facets', [CatalogProductController::class, 'facets'])->name('products.facets');
+    Route::get('products/suggest', [CatalogProductController::class, 'suggest'])->name('products.suggest');
+    Route::get('products/{slug}', [CatalogProductController::class, 'show'])->name('products.show');
+    Route::get('products/{slug}/related', [CatalogProductController::class, 'related'])->name('products.related');
+});
 
 Route::prefix('auth')->name('auth.')->group(function (): void {
 

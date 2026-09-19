@@ -177,6 +177,15 @@ Every failure has the same shape:
 | `POST` | `/api/v1/staff` | `staff.create` | Create a staff account |
 | `PUT` | `/api/v1/staff/{id}` | `staff.update` | Update, re-role, reset password |
 | `DELETE` | `/api/v1/staff/{id}` | `staff.delete` | Delete a staff account |
+| `GET` | `/api/v1/categories` | – | Category tree for menus, with product counts |
+| `GET` | `/api/v1/categories/{slug}` | – | Category page: breadcrumbs, subcategories, SEO, VAT rate |
+| `GET` | `/api/v1/brands` | – | Active brands with logos and product counts |
+| `GET` | `/api/v1/brands/{slug}` | – | Brand page |
+| `GET` | `/api/v1/products` | – | Product cards, filtered, sorted, paged (see below) |
+| `GET` | `/api/v1/products/facets` | – | Filter counts for the same filters |
+| `GET` | `/api/v1/products/suggest?q=` | – | Live search: products, categories, brands |
+| `GET` | `/api/v1/products/{slug}` | – | Product page, every variant priced |
+| `GET` | `/api/v1/products/{slug}/related` | – | `type=related` (default), `cross_sell` or `upsell` |
 | `GET` | `/api/v1/settings` | – | Store name, contact details, logo, payment methods on offer (publicly cacheable) |
 | `GET` | `/api/v1/admin/settings` | `settings.view` | Every store setting |
 | `PUT` | `/api/v1/admin/settings` | `settings.update` | Change settings; send only the keys being changed |
@@ -219,6 +228,20 @@ endpoints above predate that prefix and keep their paths.
 **Money is always an integer number of poisha** (৳12.50 is `1250`) and rates are
 integer basis points (15% is `1500`), in requests and responses alike. Format
 for display in the frontend.
+
+**The storefront catalogue** (`/categories`, `/brands`, `/products`) shows only
+active products in active categories and brands. Product list filters, all
+combinable: `category` (slug, includes subcategories), `brand` (slug, repeat for
+several), `price_min`/`price_max` (poisha), `option[{option type id}][]=5kg`
+(values as `/products/facets` returns them), `rating_min`, `in_stock=1`, `flag`
+(`featured`, `trending`, `new_arrival`, `best_seller`, `on_sale`) and `q`
+(search, Bangla or English - Bangla digits match ASCII ones). `sort`: `newest`,
+`relevance` (default when searching), `price_asc`, `price_desc`, `popular`,
+`best_selling`, `rating`, `name`. Up to 48 per page. Prices exclude VAT; each
+product page carries its `vat_rate_bp`, added at checkout. These endpoints are
+cacheable by a CDN for anonymous visitors and have their own rate limit
+(`RATE_LIMIT_CATALOG`, 300/min per IP) so a server-rendered frontend does not
+throttle itself.
 
 **Products and variants.** What a shopper buys is a *variant*. A product sold
 in one form has `option_type_id: null` and exactly one variant; a product sold
@@ -406,6 +429,28 @@ permissions and issues real bearer tokens. When a test changes who the caller is
 mid-way - revoking a token, deactivating an account - call `asFreshRequest()`
 before the next request; the test application otherwise reuses the user it has
 already resolved.
+
+### Measuring storefront speed
+
+The storefront must stay fast at the store's real size (~10,000 products).
+`BenchmarkCatalogSeeder` loads a catalogue that size - nested categories,
+brands, a third of the names in Bangla - into a **scratch database**, and
+`catalog:benchmark` times each storefront endpoint against it:
+
+```sh
+mysql -u root -p -e "CREATE DATABASE ecommerce_api_benchmark CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+DB_DATABASE=ecommerce_api_benchmark php artisan migrate --force
+DB_DATABASE=ecommerce_api_benchmark php artisan db:seed --class=BenchmarkCatalogSeeder
+DB_DATABASE=ecommerce_api_benchmark php artisan catalog:benchmark
+```
+
+Never point it at a database with real data. On 2026-09-20, on a MacBook with
+MySQL 8.0.39 and the database cache store, every storefront endpoint answered
+in under 16 ms warm (median over 15 requests) and under 115 ms cold.
+
+List endpoints are also pinned by tests: `assertQueryCountAtMost()` in
+`ApiTestCase` fails a test if an endpoint's query count grows with the number
+of rows.
 
 ### Layout
 

@@ -39,4 +39,13 @@ class CustomerGroupResolverTest extends ApiTestCase
         $this->assertSame('retail', $user->account_type->value);
         $this->assertSame('retail', $user->fresh()?->account_type->value);
     }
+
+    public function test_the_default_group_survives_a_cache_that_stores_only_plain_data(): void
+    {
+        config(['cache.default' => 'database']);
+
+        $this->assertSame('retail', app(CustomerGroupResolver::class)->default()->slug);
+        // The second call reads it back out of the database cache.
+        $this->assertSame('retail', app(CustomerGroupResolver::class)->default()->slug);
+    }
 }
