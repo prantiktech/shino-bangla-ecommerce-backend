@@ -16,3 +16,8 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('activitylog:clean')->dailyAt('02:30')->onOneServer();
 
 Schedule::command('media:prune-unattached')->dailyAt('03:00')->onOneServer();
+
+Schedule::command('accounts:prune-unverified')->dailyAt('03:15')->onOneServer();
+
+// Spent and expired one-time codes are useless after a day.
+Schedule::command('model:prune', ['--model' => [App\Models\OtpCode::class]])->dailyAt('03:30')->onOneServer();

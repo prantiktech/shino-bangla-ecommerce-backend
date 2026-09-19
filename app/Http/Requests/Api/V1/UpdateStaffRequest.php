@@ -36,7 +36,9 @@ class UpdateStaffRequest extends FormRequest
                 'string',
                 'email:rfc',
                 'max:255',
-                Rule::unique('users', 'email')->ignore($staff instanceof User ? $staff->getKey() : null),
+                Rule::unique('users', 'email')
+                    ->ignore($staff instanceof User ? $staff->getKey() : null)
+                    ->withoutTrashed(),
             ],
             'password' => ['sometimes', 'required', 'string', Password::defaults()],
             'role' => [
@@ -45,7 +47,8 @@ class UpdateStaffRequest extends FormRequest
                 'string',
                 Rule::notIn([RoleName::Customer->value]),
                 Rule::exists(config('permission.table_names.roles'), 'name')
-                    ->where('guard_name', User::permissionGuard()),
+                    ->where('guard_name', User::permissionGuard())
+                    ->whereNull('deleted_at'),
             ],
             'is_active' => ['sometimes', 'boolean'],
         ];

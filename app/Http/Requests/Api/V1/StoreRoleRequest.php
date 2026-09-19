@@ -32,7 +32,8 @@ class StoreRoleRequest extends FormRequest
                 'max:125',
                 Rule::notIn(RoleName::values()),
                 Rule::unique(config('permission.table_names.roles'), 'name')
-                    ->where('guard_name', User::permissionGuard()),
+                    ->where('guard_name', User::permissionGuard())
+                    ->withoutTrashed(),
             ],
             'permissions' => ['present', 'array'],
             'permissions.*' => ['string', 'distinct', Rule::in(PermissionName::values())],

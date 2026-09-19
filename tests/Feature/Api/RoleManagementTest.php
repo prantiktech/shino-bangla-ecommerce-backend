@@ -4,8 +4,8 @@ namespace Tests\Feature\Api;
 
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
+use App\Models\Role;
 use App\Models\User;
-use Spatie\Permission\Models\Role;
 use Tests\ApiTestCase;
 
 /**
@@ -142,6 +142,7 @@ class RoleManagementTest extends ApiTestCase
             ->assertNoContent();
 
         $this->assertNull(Role::query()->find($role->getKey()));
+        $this->assertSoftDeleted($role);
     }
 
     public function test_a_role_staff_still_hold_cannot_be_deleted(): void

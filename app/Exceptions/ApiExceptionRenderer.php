@@ -192,7 +192,11 @@ class ApiExceptionRenderer
      */
     protected function headersFor(Throwable $e, Request $request): array
     {
-        $headers = $e instanceof HttpExceptionInterface ? $e->getHeaders() : [];
+        $headers = match (true) {
+            $e instanceof HttpExceptionInterface => $e->getHeaders(),
+            $e instanceof ApiException => $e->headers(),
+            default => [],
+        };
 
         if ($requestId = $request->attributes->get('request_id')) {
             $headers[AssignRequestId::HEADER] = $requestId;

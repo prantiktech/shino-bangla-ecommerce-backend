@@ -105,7 +105,36 @@ return [
         'login' => (int) env('RATE_LIMIT_LOGIN', 5),
         'register' => (int) env('RATE_LIMIT_REGISTER', 10),
         'password_reset' => (int) env('RATE_LIMIT_PASSWORD_RESET', 5),
-        'email_verification' => (int) env('RATE_LIMIT_EMAIL_VERIFICATION', 6),
+        'otp_send' => (int) env('RATE_LIMIT_OTP_SEND', 5),
+        'otp_verify' => (int) env('RATE_LIMIT_OTP_VERIFY', 10),
+        'google' => (int) env('RATE_LIMIT_GOOGLE', 10),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | One-time codes
+    |--------------------------------------------------------------------------
+    |
+    | Six digit codes sent by email or SMS to verify an account, reset a
+    | password or confirm a new contact address. A code dies after
+    | `max_attempts` wrong guesses. Sending is limited per address or number -
+    | whether or not an account exists there - to one per `resend_seconds` and
+    | `max_per_hour` in total, because every text message costs money.
+    |
+    */
+
+    'otp' => [
+        'ttl_minutes' => (int) env('OTP_TTL_MINUTES', 5),
+        'max_attempts' => (int) env('OTP_MAX_ATTEMPTS', 5),
+        'resend_seconds' => (int) env('OTP_RESEND_SECONDS', 60),
+        'max_per_hour' => (int) env('OTP_MAX_PER_HOUR', 5),
+    ],
+
+    /*
+    | Accounts that never verify their email or phone are deleted after this
+    | many hours, so an abandoned sign-up does not hold the address hostage.
+    */
+
+    'unverified_account_ttl_hours' => (int) env('UNVERIFIED_ACCOUNT_TTL_HOURS', 48),
 
 ];

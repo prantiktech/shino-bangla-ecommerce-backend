@@ -2,10 +2,9 @@
 
 namespace App\Http\Requests\Api\V1\Auth;
 
+use App\Rules\ContactIdentifier;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 class RegisterRequest extends FormRequest
@@ -16,26 +15,17 @@ class RegisterRequest extends FormRequest
     }
 
     /**
+     * `login` is an email address or a Bangladeshi mobile number. No token is
+     * issued yet: the account must first be verified with the code sent to it.
+     *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
             'name' => ['required', 'string', 'min:1', 'max:255'],
-            'email' => ['required', 'string', 'email:rfc', 'max:255', Rule::unique('users', 'email')],
+            'login' => ['required', 'string', 'max:255', new ContactIdentifier],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
-            'device_name' => ['nullable', 'string', 'max:255'],
         ];
-    }
-
-    /**
-     * Normalise the address before validating so that the uniqueness check and
-     * the stored value agree, whatever collation the database happens to use.
-     */
-    protected function prepareForValidation(): void
-    {
-        if (is_string($this->input('email'))) {
-            $this->merge(['email' => Str::lower(trim($this->input('email')))]);
-        }
     }
 }

@@ -137,7 +137,7 @@ class MediaTest extends ApiTestCase
             ->assertJsonValidationErrors(['file']);
     }
 
-    public function test_deleting_an_image_removes_every_size_and_the_record(): void
+    public function test_deleting_an_image_hides_it_but_keeps_the_record_and_files(): void
     {
         $uploader = User::factory()->withPermissions(PermissionName::MediaUpload, PermissionName::MediaDelete)->create();
         $token = $this->tokenFor($uploader);
@@ -154,7 +154,13 @@ class MediaTest extends ApiTestCase
             ->assertNoContent();
 
         $this->assertSame(0, Media::query()->count());
-        $this->assertSame([], Storage::disk('public')->allFiles());
+        $this->assertSoftDeleted('media', ['id' => $id]);
+        $this->assertCount(3, Storage::disk('public')->allFiles());
+
+        // Gone as far as the API is concerned.
+        $this->withToken($token)
+            ->deleteJson(route('api.v1.admin.media.destroy', $id))
+            ->assertNotFound();
     }
 
     public function test_deleting_requires_the_permission(): void

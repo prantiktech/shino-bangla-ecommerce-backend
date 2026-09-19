@@ -33,6 +33,24 @@ enum ErrorCode: string
     /** The caller tried to delete or deactivate their own account. */
     case SelfModification = 'SELF_MODIFICATION';
 
+    /** The password was right, but the account's email or phone is not yet verified. A code has been sent. */
+    case AccountNotVerified = 'ACCOUNT_NOT_VERIFIED';
+
+    /** The one-time code is wrong, or none was issued. */
+    case OtpInvalid = 'OTP_INVALID';
+
+    /** The one-time code was right but has expired. Request a new one. */
+    case OtpExpired = 'OTP_EXPIRED';
+
+    /** Too many wrong guesses; the code is void. Request a new one. */
+    case OtpAttemptsExceeded = 'OTP_ATTEMPTS_EXCEEDED';
+
+    /** A code was sent to this address or number too recently. See Retry-After. */
+    case OtpCooldown = 'OTP_COOLDOWN';
+
+    /** The Google sign-in token is invalid, expired, or was issued for another app. */
+    case SocialTokenInvalid = 'SOCIAL_TOKEN_INVALID';
+
     /** An uploaded file could not be read as an image, or is not an allowed kind. */
     case MediaInvalid = 'MEDIA_INVALID';
 

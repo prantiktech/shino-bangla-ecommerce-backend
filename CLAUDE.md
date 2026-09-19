@@ -172,6 +172,16 @@ checklist. What follows is only what a reader of the code could get wrong.
 - Errors are rendered centrally as `{message, code, request_id, errors?}`. New
   failure modes get a new case in `app/Enums/ErrorCode.php`. Existing `code`
   values are a public API the frontend branches on — add, never rename.
+- **Deletes are soft** (owner's decision, 2026-09-20). Every delete endpoint sets
+  `deleted_at` (`SoftDeletes`) and the record then disappears from every API
+  response. Unique values must stay reusable after a delete: put the unique
+  index on a `live_<column>` generated column (`case when deleted_at is null
+  then <column> end`), never on the column itself, and add `->withoutTrashed()`
+  / `->whereNull('deleted_at')` to `Rule::unique` / `Rule::exists`. Import
+  `App\Models\Role`, never Spatie's `Role` - a query on Spatie's class returns
+  deleted roles. Two exceptions erase for real: access tokens (logout, revoke
+  device), and cleanup of things that were never real data (abandoned
+  unverified sign-ups, unclaimed uploads, expired codes).
 - **Never call `env()` outside `config/`.** Production runs `config:cache`,
   which stops `.env` from being read at all.
 

@@ -35,4 +35,13 @@ return [
         ],
     ],
 
+    /*
+    | Google sign-in. The frontend obtains an ID token with this client id
+    | (Google Identity Services) and posts it to /api/v1/auth/google; the API
+    | accepts only tokens issued for this exact client.
+    */
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+    ],
+
 ];

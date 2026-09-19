@@ -2,9 +2,9 @@
 
 namespace App\Http\Requests\Api\V1\Auth;
 
+use App\Rules\ContactIdentifier;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 class ResetPasswordRequest extends FormRequest
@@ -20,16 +20,9 @@ class ResetPasswordRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'token' => ['required', 'string'],
-            'email' => ['required', 'string', 'email:rfc', 'max:255'],
+            'login' => ['required', 'string', 'max:255', new ContactIdentifier],
+            'code' => ['required', 'string', 'digits:6'],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
         ];
-    }
-
-    protected function prepareForValidation(): void
-    {
-        if (is_string($this->input('email'))) {
-            $this->merge(['email' => Str::lower(trim($this->input('email')))]);
-        }
     }
 }

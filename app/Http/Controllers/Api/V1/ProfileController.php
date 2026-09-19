@@ -23,29 +23,16 @@ class ProfileController extends Controller
     }
 
     /**
-     * Update the authenticated user's own name or email address.
+     * Update the authenticated user's own name.
      *
-     * Changing the address un-verifies it and sends a fresh verification mail:
-     * an unproven address must never inherit the trust of the proven one.
+     * Email address and mobile number are changed through `POST /me/contact`,
+     * which proves the new one with a code before switching to it.
      */
     public function update(UpdateProfileRequest $request): UserResource
     {
         $user = $this->authenticatedUser($request);
-        $newEmail = $request->string('email')->toString();
 
-        $emailChanged = $request->has('email') && $newEmail !== $user->email;
-
-        $user->fill($request->only('name', 'email'));
-
-        if ($emailChanged) {
-            $user->email_verified_at = null;
-        }
-
-        $user->save();
-
-        if ($emailChanged) {
-            $user->sendEmailVerificationNotification();
-        }
+        $user->fill($request->only('name'))->save();
 
         return new UserResource($user->load('roles.permissions'));
     }

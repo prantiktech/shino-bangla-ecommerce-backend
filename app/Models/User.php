@@ -6,11 +6,11 @@ use App\Enums\AccountType;
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use Database\Factories\UserFactory;
-use Illuminate\Contracts\Auth\MustVerifyEmail as MustVerifyEmailContract;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
@@ -24,23 +24,32 @@ use Spatie\Permission\Traits\HasRoles;
  * hold: a shopper carries the "customer" role and no permissions, while staff
  * carry one or more back office roles.
  *
+ * Deleting a user only marks it deleted. A deleted user cannot sign in, is
+ * left out of every query, and no longer holds on to its email address, phone
+ * number or Google account - see the `live_*` columns in the migration.
+ *
  * @property int $id
  * @property string $name
- * @property string $email
+ * @property string|null $email
  * @property \Illuminate\Support\Carbon|null $email_verified_at
- * @property string $password
+ * @property string|null $phone
+ * @property \Illuminate\Support\Carbon|null $phone_verified_at
+ * @property string|null $password
+ * @property string|null $google_id
+ * @property string|null $avatar_url
  * @property bool $is_active
  * @property \Illuminate\Support\Carbon|null $last_login_at
  * @property AccountType $account_type
  * @property int|null $customer_group_id
  * @property \Illuminate\Support\Carbon|null $customer_group_approved_at
+ * @property \Illuminate\Support\Carbon|null $deleted_at
  */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable implements MustVerifyEmailContract
+#[Hidden(['password', 'remember_token', 'google_id'])]
+class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, HasRoles, Notifiable;
+    use HasApiTokens, HasFactory, HasRoles, Notifiable, SoftDeletes;
 
     /**
      * Mirrors the column default, so a user created in this request reads the
@@ -49,6 +58,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
      * @var array<string, mixed>
      */
     protected $attributes = [
+        'is_active' => true,
         'account_type' => 'retail',
     ];
 
@@ -61,12 +71,30 @@ class User extends Authenticatable implements MustVerifyEmailContract
     {
         return [
             'email_verified_at' => 'datetime',
+            'phone_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
             'account_type' => AccountType::class,
             'customer_group_approved_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Whether the account has proven it owns an email address or phone number,
+     * by one-time code or through Google. Until then it cannot sign in.
+     */
+    public function hasVerifiedContact(): bool
+    {
+        return $this->email_verified_at !== null || $this->phone_verified_at !== null;
+    }
+
+    /**
+     * Where text messages for this account go.
+     */
+    public function routeNotificationForSms(): ?string
+    {
+        return $this->phone_verified_at !== null ? $this->phone : null;
     }
 
     /**

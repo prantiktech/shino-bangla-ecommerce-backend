@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Spatie\Permission\Models\Role;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -27,17 +27,31 @@ return new class extends Migration
         'support',
     ];
 
+    /**
+     * Written against the tables rather than the Role model: a migration must
+     * keep working as the models change, and later ones made roles and users
+     * soft deleting, which this migration predates.
+     */
     public function up(): void
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        Role::query()
+        $roles = (string) config('permission.table_names.roles');
+        $modelHasRoles = (string) config('permission.table_names.model_has_roles');
+        $roleHasPermissions = (string) config('permission.table_names.role_has_permissions');
+        $pivotRole = app(PermissionRegistrar::class)->pivotRole;
+
+        $unheld = DB::table($roles)
             ->whereIn('name', $this->presets)
-            ->whereDoesntHave('users')
-            ->each(static function (Role $role): void {
-                $role->syncPermissions([]);
-                $role->delete();
-            });
+            ->whereNotExists(static function ($query) use ($modelHasRoles, $roles, $pivotRole): void {
+                $query->selectRaw('1')
+                    ->from($modelHasRoles)
+                    ->whereColumn("{$modelHasRoles}.{$pivotRole}", "{$roles}.id");
+            })
+            ->pluck('id');
+
+        DB::table($roleHasPermissions)->whereIn($pivotRole, $unheld)->delete();
+        DB::table($roles)->whereIn('id', $unheld)->delete();
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }

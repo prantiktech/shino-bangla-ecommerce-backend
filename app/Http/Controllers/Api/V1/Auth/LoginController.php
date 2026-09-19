@@ -2,12 +2,17 @@
 
 namespace App\Http\Controllers\Api\V1\Auth;
 
+use App\Enums\ActivityLogName;
+use App\Enums\OtpPurpose;
 use App\Exceptions\AccountInactiveException;
+use App\Exceptions\AccountNotVerifiedException;
+use App\Exceptions\OtpCooldownException;
+use App\Http\Controllers\Api\V1\Auth\Concerns\StartsSessions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Auth\LoginRequest;
-use App\Http\Resources\Api\V1\IssuedTokenResource;
-use App\Http\Resources\Api\V1\UserResource;
-use App\Models\User;
+use App\Services\Audit\AuditLogger;
+use App\Services\Auth\IdentifierNormalizer;
+use App\Services\Auth\OtpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -15,44 +20,60 @@ use Illuminate\Validation\ValidationException;
 
 class LoginController extends Controller
 {
+    use StartsSessions;
+
     /**
      * A valid bcrypt hash of a value nobody knows.
      *
      * An unknown address is still checked against this, so that answering
      * "no such user" costs the same wall clock time as answering "wrong
      * password". Without it, response timing alone reveals which addresses are
-     * registered.
+     * registered. Accounts created through Google, which have no password,
+     * are checked against it too.
      */
     private const string DUMMY_HASH = '$2y$12$pEgAQkPsB91HiWr3IksUa.DxiOnXrSkMnrv17Jv96NMZdDTjxPzoG';
 
     /**
-     * Exchange credentials for a bearer token.
+     * Exchange an email address or mobile number and password for a bearer
+     * token.
      *
-     * @throws ValidationException|AccountInactiveException
+     * An account that never verified its contact details answers `403
+     * ACCOUNT_NOT_VERIFIED` - only once the password is right - and a fresh
+     * code is sent; finish with `POST /auth/otp/verify`.
+     *
+     * @throws ValidationException|AccountInactiveException|AccountNotVerifiedException
      */
-    public function __invoke(LoginRequest $request): JsonResponse
-    {
-        $email = $request->string('email')->toString();
-
-        $user = User::query()->where('email', $email)->first();
+    public function __invoke(
+        LoginRequest $request,
+        IdentifierNormalizer $normalizer,
+        OtpService $otp,
+        AuditLogger $audit,
+    ): JsonResponse {
+        $identifier = $normalizer->normalize($request->string('login')->toString());
+        $user = $identifier === null ? null : $normalizer->findUser($identifier);
 
         // Always run the hash comparison, even for an unknown address, so that
         // both outcomes take the same time.
         $passwordMatches = Hash::check(
             $request->string('password')->toString(),
-            $user === null ? self::DUMMY_HASH : $user->password,
+            $user->password ?? self::DUMMY_HASH,
         );
 
-        if ($user === null || ! $passwordMatches) {
-            Log::info('Failed login attempt.', [
-                'email' => $email,
-                'ip' => $request->ip(),
-            ]);
+        if ($identifier === null || $user === null || $user->password === null || ! $passwordMatches) {
+            Log::info('Failed login attempt.', ['login' => $identifier?->masked(), 'ip' => $request->ip()]);
+
+            $audit->record(
+                ActivityLogName::Security,
+                'login_failed',
+                'Failed sign-in attempt',
+                subject: $user,
+                properties: ['login' => $identifier?->masked()],
+            );
 
             // One message for both "no such account" and "wrong password", so a
             // caller cannot enumerate registered addresses.
             throw ValidationException::withMessages([
-                'email' => [__('auth.failed')],
+                'login' => [__('auth.failed')],
             ]);
         }
 
@@ -60,15 +81,17 @@ class LoginController extends Controller
             throw new AccountInactiveException;
         }
 
-        $user->forceFill(['last_login_at' => now()])->save();
+        if (! $user->hasVerifiedContact()) {
+            try {
+                $otp->throttle($identifier);
+                $otp->send(OtpPurpose::Verify, $identifier, $user);
+            } catch (OtpCooldownException) {
+                // The code sent moments ago is still valid.
+            }
 
-        $token = $user->issueAccessToken($request->string('device_name')->toString());
+            throw new AccountNotVerifiedException;
+        }
 
-        return response()->json([
-            'data' => [
-                'token' => new IssuedTokenResource($token),
-                'user' => new UserResource($user->load('roles.permissions')),
-            ],
-        ]);
+        return $this->startSession($user, $request->string('device_name')->toString());
     }
 }

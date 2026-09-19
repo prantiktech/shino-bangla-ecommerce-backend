@@ -103,10 +103,10 @@ class ApiConventionsTest extends ApiTestCase
 
     public function test_validation_failures_use_the_documented_shape(): void
     {
-        $response = $this->postJson(route('api.v1.auth.login'), ['email' => 'not-an-address'])
+        $response = $this->postJson(route('api.v1.auth.login'), ['login' => 'someone@example.com'])
             ->assertStatus(422);
 
-        $response->assertJsonStructure(['message', 'code', 'request_id', 'errors' => ['email', 'password']]);
+        $response->assertJsonStructure(['message', 'code', 'request_id', 'errors' => ['password']]);
         $this->assertSame('VALIDATION_FAILED', $response->json('code'));
     }
 
@@ -183,7 +183,7 @@ class ApiConventionsTest extends ApiTestCase
         $user = User::factory()->customer()->create(['password' => self::VALID_PASSWORD]);
 
         $expiresAt = $this->postJson(route('api.v1.auth.login'), [
-            'email' => $user->email,
+            'login' => $user->email,
             'password' => self::VALID_PASSWORD,
         ])->assertOk()->json('data.token.expires_at');
 

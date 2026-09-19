@@ -3,9 +3,9 @@
 namespace App\Http\Resources\Api\V1;
 
 use App\Enums\RoleName;
+use App\Models\Role;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Spatie\Permission\Models\Role;
 
 /**
  * @mixin Role

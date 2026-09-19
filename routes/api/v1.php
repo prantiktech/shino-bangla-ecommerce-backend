@@ -4,12 +4,14 @@ use App\Http\Controllers\Api\V1\Admin\MediaController;
 use App\Http\Controllers\Api\V1\Admin\SettingAssetController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
 use App\Http\Controllers\Api\V1\Auth\AccessTokenController;
-use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
+use App\Http\Controllers\Api\V1\Auth\GoogleLoginController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
+use App\Http\Controllers\Api\V1\Auth\OtpController;
 use App\Http\Controllers\Api\V1\Auth\PasswordController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\ContactController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\PermissionController;
 use App\Http\Controllers\Api\V1\ProfileController;
@@ -55,28 +57,38 @@ Route::prefix('auth')->name('auth.')->group(function (): void {
 
     /*
      * Public. Each carries its own tight rate limit on top of the global one.
+     *
+     * `login` is an email address or a Bangladeshi mobile number throughout.
+     * Registering sends a six digit code; the account is usable once
+     * `otp/verify` confirms it, which is also what returns the first token.
      */
     Route::post('register', RegisterController::class)
         ->middleware('throttle:register')
         ->name('register');
 
+    Route::post('otp/verify', [OtpController::class, 'verify'])
+        ->middleware('throttle:otp-verify')
+        ->name('otp.verify');
+
+    Route::post('otp/resend', [OtpController::class, 'resend'])
+        ->middleware('throttle:otp-send')
+        ->name('otp.resend');
+
     Route::post('login', LoginController::class)
         ->middleware('throttle:login')
         ->name('login');
 
-    Route::post('forgot-password', [PasswordResetController::class, 'sendLink'])
+    Route::post('google', GoogleLoginController::class)
+        ->middleware('throttle:google')
+        ->name('google');
+
+    Route::post('forgot-password', [PasswordResetController::class, 'sendCode'])
         ->middleware('throttle:password-reset')
         ->name('password.forgot');
 
     Route::post('reset-password', [PasswordResetController::class, 'reset'])
-        ->middleware('throttle:password-reset')
+        ->middleware('throttle:otp-verify')
         ->name('password.reset');
-
-    // The signature is the credential here, so no token is required: the link
-    // has to work in whatever browser the recipient opens their mail in.
-    Route::get('email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
-        ->middleware(['signed', 'throttle:email-verification'])
-        ->name('email.verify');
 
     /*
      * Authenticated.
@@ -87,10 +99,6 @@ Route::prefix('auth')->name('auth.')->group(function (): void {
 
         Route::post('logout-all', [LogoutController::class, 'destroyAll'])
             ->name('logout.all');
-
-        Route::post('email/verification-notification', [EmailVerificationController::class, 'resend'])
-            ->middleware('throttle:email-verification')
-            ->name('email.resend');
 
         Route::put('password', [PasswordController::class, 'update'])
             ->name('password.update');
@@ -108,6 +116,16 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
 
     Route::get('me', [ProfileController::class, 'show'])->name('me.show');
     Route::put('me', [ProfileController::class, 'update'])->name('me.update');
+
+    // Changing email address or mobile number: a code goes to the new one,
+    // and the account switches over only once it is entered.
+    Route::post('me/contact', [ContactController::class, 'store'])
+        ->middleware('throttle:otp-send')
+        ->name('me.contact.store');
+
+    Route::post('me/contact/verify', [ContactController::class, 'verify'])
+        ->middleware('throttle:otp-verify')
+        ->name('me.contact.verify');
 
     /*
      * Back office. The store's catalogue, orders and customers routes belong

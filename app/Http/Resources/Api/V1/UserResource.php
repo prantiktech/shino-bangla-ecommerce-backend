@@ -29,6 +29,13 @@ class UserResource extends JsonResource
             'email' => $this->email,
             'email_verified' => $this->email_verified_at !== null,
             'email_verified_at' => $this->email_verified_at?->toAtomString(),
+            'phone' => $this->phone,
+            'phone_verified' => $this->phone_verified_at !== null,
+            'avatar_url' => $this->avatar_url,
+            // A Google sign-up has none until they choose one; the account page
+            // then offers "set a password" rather than "change password".
+            'has_password' => $this->password !== null,
+            'google_linked' => $this->google_id !== null,
             'is_active' => $this->is_active,
             'is_staff' => $this->whenLoaded('roles', fn (): bool => $this->isStaff()),
             'roles' => $this->whenLoaded(

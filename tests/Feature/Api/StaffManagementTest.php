@@ -56,7 +56,7 @@ class StaffManagementTest extends ApiTestCase
 
         $this->asFreshRequest()
             ->postJson(route('api.v1.auth.login'), [
-                'email' => 'ada@example.com',
+                'login' => 'ada@example.com',
                 'password' => self::VALID_PASSWORD,
             ])
             ->assertOk()
@@ -300,6 +300,7 @@ class StaffManagementTest extends ApiTestCase
             ->assertNoContent();
 
         $this->assertNull(User::query()->find($staff->getKey()));
+        $this->assertSoftDeleted($staff);
         $this->assertDatabaseCount('personal_access_tokens', 1);
 
         $this->asFreshRequest()
@@ -319,7 +320,7 @@ class StaffManagementTest extends ApiTestCase
 
         $this->asFreshRequest()
             ->postJson(route('api.v1.auth.login'), [
-                'email' => $staff->email,
+                'login' => $staff->email,
                 'password' => 'Rese7-Passw0rd!',
             ])
             ->assertOk();

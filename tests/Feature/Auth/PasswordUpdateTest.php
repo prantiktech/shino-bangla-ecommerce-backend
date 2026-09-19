@@ -20,7 +20,7 @@ class PasswordUpdateTest extends ApiTestCase
             ])
             ->assertOk();
 
-        $this->assertTrue(Hash::check('An0ther-Passw0rd!', $user->refresh()->password));
+        $this->assertTrue(Hash::check('An0ther-Passw0rd!', $user->refresh()->password ?? ''));
     }
 
     public function test_changing_the_password_signs_other_devices_out_but_not_this_one(): void
@@ -55,7 +55,7 @@ class PasswordUpdateTest extends ApiTestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('current_password');
 
-        $this->assertTrue(Hash::check(self::VALID_PASSWORD, $user->refresh()->password));
+        $this->assertTrue(Hash::check(self::VALID_PASSWORD, $user->refresh()->password ?? ''));
     }
 
     public function test_the_new_password_must_differ_from_the_current_one(): void
@@ -70,5 +70,32 @@ class PasswordUpdateTest extends ApiTestCase
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('password');
+    }
+
+    public function test_a_google_account_sets_its_first_password_without_a_current_one(): void
+    {
+        $user = User::factory()->customer()->viaGoogle()->create();
+
+        $this->withToken($this->tokenFor($user))
+            ->putJson(route('api.v1.auth.password.update'), [
+                'password' => 'N3w-Passw0rd-123!',
+                'password_confirmation' => 'N3w-Passw0rd-123!',
+            ])
+            ->assertOk();
+
+        $this->assertTrue(Hash::check('N3w-Passw0rd-123!', $user->refresh()->password ?? ''));
+    }
+
+    public function test_an_account_with_a_password_must_still_confirm_it(): void
+    {
+        $user = User::factory()->customer()->create(['password' => self::VALID_PASSWORD]);
+
+        $this->withToken($this->tokenFor($user))
+            ->putJson(route('api.v1.auth.password.update'), [
+                'password' => 'N3w-Passw0rd-123!',
+                'password_confirmation' => 'N3w-Passw0rd-123!',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['current_password']);
     }
 }

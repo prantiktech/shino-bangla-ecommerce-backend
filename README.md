@@ -73,11 +73,13 @@ never hand-writes a request or response shape.
 
 ### Authentication
 
-Bearer tokens, issued by Laravel Sanctum.
+Bearer tokens, issued by Laravel Sanctum. Shoppers sign in with an email
+address **or** a Bangladeshi mobile number - always sent as `login` - and a
+password, or with Google.
 
 ```http
 POST /api/v1/auth/login
-{ "email": "…", "password": "…", "device_name": "web" }
+{ "login": "01712345678", "password": "…", "device_name": "web" }
 
 → 200
 {
@@ -93,6 +95,34 @@ Send it on every subsequent call as `Authorization: Bearer <token>`. The value
 is shown once and never again; only its hash is stored. Tokens expire after
 `SANCTUM_TOKEN_EXPIRATION` minutes (7 days by default) and `expires_at` says
 exactly when, so the client can sign in again before a request fails.
+
+**Mobile numbers** are accepted in any common spelling - `01712345678`,
+`8801712345678`, `+880 1712-345678`, Bangla digits - and always returned as
+`+8801712345678`.
+
+**Signing up is two steps.** Registering answers `202` and sends a six digit
+code to the email or phone; `POST /auth/otp/verify` with that code returns the
+first token. Signing in to an account that was never verified answers
+`403 ACCOUNT_NOT_VERIFIED` (only after the password is right) and sends a new
+code - move to the code entry screen.
+
+```http
+POST /api/v1/auth/register
+{ "name": "Ada", "login": "ada@example.com", "password": "…", "password_confirmation": "…" }
+
+→ 202
+{ "message": "…", "data": { "verification": {
+    "channel": "email", "destination": "ad*@example.com", "expires_in_minutes": 5 } } }
+```
+
+Codes expire after 5 minutes, die after 5 wrong guesses
+(`OTP_ATTEMPTS_EXCEEDED`), and only the most recent one works. Requesting
+another within a minute answers `429 OTP_COOLDOWN` with `Retry-After`.
+
+**Google:** run Google Identity Services in the frontend with the client id in
+`GOOGLE_CLIENT_ID` and post the ID token to `POST /auth/google`. A Google
+sign-up has no password (`user.has_password: false`) until it sets one with
+`PUT /auth/password`, which then needs no `current_password`.
 
 ### Errors
 
@@ -120,19 +150,22 @@ Every failure has the same shape:
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | `GET` | `/api/v1/health` | – | Liveness check, `{"status":"healthy"}` |
-| `POST` | `/api/v1/auth/register` | – | Create a shopper account |
-| `POST` | `/api/v1/auth/login` | – | Exchange credentials for a token |
-| `POST` | `/api/v1/auth/forgot-password` | – | Email a reset link |
-| `POST` | `/api/v1/auth/reset-password` | – | Set a new password from a link |
-| `GET` | `/api/v1/auth/email/verify/{id}/{hash}` | signed | Confirm an address |
+| `POST` | `/api/v1/auth/register` | – | Create a shopper account; sends a code (`202`) |
+| `POST` | `/api/v1/auth/otp/verify` | – | Confirm the account with its code; returns a token |
+| `POST` | `/api/v1/auth/otp/resend` | – | Send a new code (`purpose`: `verify` or `password_reset`) |
+| `POST` | `/api/v1/auth/login` | – | Exchange email or mobile number and password for a token |
+| `POST` | `/api/v1/auth/google` | – | Sign in or up with a Google ID token |
+| `POST` | `/api/v1/auth/forgot-password` | – | Send a password reset code |
+| `POST` | `/api/v1/auth/reset-password` | – | Set a new password with the code |
 | `POST` | `/api/v1/auth/logout` | token | Revoke the token in use |
 | `POST` | `/api/v1/auth/logout-all` | token | Revoke every token |
-| `POST` | `/api/v1/auth/email/verification-notification` | token | Resend the link |
-| `PUT` | `/api/v1/auth/password` | token | Change own password |
+| `PUT` | `/api/v1/auth/password` | token | Change own password, or set a first one after Google sign-up |
 | `GET` | `/api/v1/auth/tokens` | token | List signed-in devices |
 | `DELETE` | `/api/v1/auth/tokens/{id}` | token | Revoke one device |
 | `GET` | `/api/v1/me` | token | Profile, roles and permissions |
-| `PUT` | `/api/v1/me` | token | Update own name or email |
+| `PUT` | `/api/v1/me` | token | Update own name |
+| `POST` | `/api/v1/me/contact` | token | Send a code to a new email or mobile number |
+| `POST` | `/api/v1/me/contact/verify` | token | Switch to it with the code |
 | `GET` | `/api/v1/permissions` | `roles.view` | Permission catalogue, by page |
 | `GET` | `/api/v1/roles` | `roles.view` | Roles, with holder counts |
 | `GET` | `/api/v1/roles/{id}` | `roles.view` | One role |
@@ -150,6 +183,12 @@ Every failure has the same shape:
 | `POST` | `/api/v1/admin/settings/assets/{logo\|favicon\|invoice-logo}` | `settings.update` | Replace a store file (multipart `file`) |
 | `POST` | `/api/v1/admin/media` | `media.upload` | Upload an image (multipart `file`, optional `alt`) |
 | `DELETE` | `/api/v1/admin/media/{id}` | `media.delete` | Delete an image and all its sizes |
+
+**Deleting never erases.** Every `DELETE` marks the record deleted; from then on
+it answers `404` and is left out of every list, exactly as if it were gone, but
+the data is kept. A deleted account's email address and phone number, and a
+deleted role's name, can be used again straight away. (Signing out and revoking
+a device do remove the token for real.)
 
 **Back office endpoints live under `/api/v1/admin/`.** The role and staff
 endpoints above predate that prefix and keep their paths.
@@ -173,14 +212,15 @@ Both are liveness checks: they report that the process is serving requests and
 deliberately touch no database, cache or queue, so a dependency outage does not
 page whoever owns the API.
 
-### Emails link to the frontend, not the API
+### Codes, not links
 
-Password reset and verification mails point at `APP_FRONTEND_URL`:
+Verification, password reset and contact changes all work by a six digit code
+sent by email or SMS, never by a link, so they work the same for an account
+that only has a phone number. Nothing the API sends points at a URL.
 
-- `/reset-password?token=…&email=…` - post both back to
-  `POST /api/v1/auth/reset-password` along with the new password.
-- `/verify-email?verify_url=…` - `verify_url` is a complete, signed API URL.
-  Request it **verbatim**; rebuilding it invalidates the signature.
+Text messages go through the SMS driver in `config/sms.php`. Until a gateway is
+connected it is `log`: messages, codes included, are written to
+`storage/logs` instead of being sent.
 
 ---
 
@@ -260,9 +300,12 @@ the back office should use to decide what to render.
 | Concern | How it is handled |
 |---|---|
 | Password policy | 12 chars, mixed case, digit, symbol, and checked against haveibeenpwned outside local. `config/security.php` |
-| Brute force | Per-minute limits on login (by email **and** by host), registration, password reset and verification |
+| Brute force | Per-minute limits on login (by email or number **and** by host), registration, password reset, code requests and code guesses. Every spelling of a mobile number shares one bucket |
+| One-time codes | Six digits, stored only as a keyed hash, valid 5 minutes, void after 5 wrong guesses, only the latest works. Sending is capped per address or number (1 a minute, 5 an hour) whether or not an account exists there |
+| Account takeover by pre-registration | An unverified sign-up cannot hold an address: registering it again takes the account over, and a Google sign-in wipes any password set on it. Unverified sign-ups are deleted after 48 hours |
+| Google sign-in | Only ID tokens issued for this store's own client id, with a Google-verified email, are accepted |
 | Probing with bad tokens | A `guest` limiter runs *before* authentication. Laravel's default priority puts `auth` ahead of `throttle`, which would otherwise leave failed authentication entirely unlimited |
-| Account enumeration | Login answers identically for a wrong password and an unknown address, and runs a hash comparison either way so the timing matches. Password reset always answers the same |
+| Account enumeration | Login answers identically for a wrong password and an unknown address, and runs a hash comparison either way so the timing matches. Password reset and code resends always answer the same |
 | Token theft | Tokens expire; changing a password revokes every other token; resetting one revokes all of them; `/auth/tokens` lists and revokes devices individually |
 | Deactivation | `is_active` is re-checked on every request, so revoking access is immediate rather than effective at the next sign in |
 | Response hardening | `nosniff`, `DENY`, `no-referrer`, a `default-src 'none'` CSP, and `no-store` on anything user-scoped |
@@ -285,6 +328,8 @@ the back office should use to decide what to render.
 - [ ] A cron entry running `php artisan schedule:run` every minute (activity-log
       pruning, unattached upload cleanup, and later order expiry)
 - [ ] A queue worker running permanently (`php artisan queue:work`)
+- [ ] `SMS_DRIVER` set to a real gateway before customers sign up by phone - the `log` driver writes codes to the log
+- [ ] `GOOGLE_CLIENT_ID` set to the frontend's Google OAuth client id
 - [ ] PHP's GD extension built with WebP support (`php -r 'var_dump(gd_info()["WebP Support"]);'`)
 
 > `config:cache` stops `.env` from being read at all. Every setting here is

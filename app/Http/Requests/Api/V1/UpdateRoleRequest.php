@@ -4,11 +4,11 @@ namespace App\Http\Requests\Api\V1;
 
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Spatie\Permission\Models\Role;
 
 class UpdateRoleRequest extends FormRequest
 {
@@ -37,7 +37,8 @@ class UpdateRoleRequest extends FormRequest
                 Rule::notIn(RoleName::values()),
                 Rule::unique(config('permission.table_names.roles'), 'name')
                     ->where('guard_name', User::permissionGuard())
-                    ->ignore($role instanceof Role ? $role->getKey() : null),
+                    ->ignore($role instanceof Role ? $role->getKey() : null)
+                    ->withoutTrashed(),
             ],
             'permissions' => ['sometimes', 'present', 'array'],
             'permissions.*' => ['string', 'distinct', Rule::in(PermissionName::values())],

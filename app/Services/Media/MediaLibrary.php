@@ -65,30 +65,28 @@ class MediaLibrary
     }
 
     /**
-     * Remove an image everywhere: its files, through the driver that stored
-     * them, and its row.
+     * Delete an image through the API: it is marked deleted and disappears
+     * from every response, but its files and record are kept.
      */
-    public function delete(Media $media, ?User $actor = null): void
+    public function delete(Media $media, User $actor): void
     {
-        $this->drivers->driver($media->driver)->delete($media->path);
-
         $media->delete();
 
-        if ($actor !== null) {
-            $this->audit->record(
-                ActivityLogName::Admin,
-                'deleted',
-                'Deleted an image',
-                subject: $media,
-                properties: ['url' => $media->url],
-                causer: $actor,
-            );
-        }
+        $this->audit->record(
+            ActivityLogName::Admin,
+            'deleted',
+            'Deleted an image',
+            subject: $media,
+            properties: ['url' => $media->url],
+            causer: $actor,
+        );
     }
 
     /**
-     * Delete uploads nothing claimed within the grace period - images picked
-     * in a form that was then abandoned.
+     * Permanently remove uploads nothing claimed within the grace period -
+     * images picked in a form that was then abandoned. Unlike a delete through
+     * the API these are erased, files and all: they were never part of the
+     * store.
      *
      * @return int the number removed
      */
@@ -101,7 +99,8 @@ class MediaLibrary
             ->where('created_at', '<', $olderThan)
             ->chunkById(100, function ($uploads) use (&$removed): void {
                 foreach ($uploads as $media) {
-                    $this->delete($media);
+                    $this->drivers->driver($media->driver)->delete($media->path);
+                    $media->forceDelete();
                     $removed++;
                 }
             });

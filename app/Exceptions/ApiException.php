@@ -33,4 +33,14 @@ abstract class ApiException extends RuntimeException
     {
         return $this->status;
     }
+
+    /**
+     * Extra response headers, such as `Retry-After` on a cooldown.
+     *
+     * @return array<string, string>
+     */
+    public function headers(): array
+    {
+        return [];
+    }
 }

@@ -2,96 +2,154 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Enums\OtpPurpose;
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
+use App\Notifications\OneTimeCodeNotification;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Tests\ApiTestCase;
 
 class PasswordResetTest extends ApiTestCase
 {
-    public function test_a_reset_link_is_emailed(): void
+    protected function setUp(): void
     {
+        parent::setUp();
+
         Notification::fake();
-
-        $user = User::factory()->create(['email' => 'ada@example.com']);
-
-        $this->postJson(route('api.v1.auth.password.forgot'), ['email' => 'ada@example.com'])
-            ->assertOk();
-
-        Notification::assertSentTo($user, ResetPassword::class);
     }
 
-    public function test_the_emailed_link_points_at_the_frontend(): void
+    protected function sentCode(): string
     {
-        $user = User::factory()->create(['email' => 'ada@example.com']);
+        $code = null;
 
-        $actionUrl = (new ResetPassword('a-token'))->toMail($user)->actionUrl;
+        Notification::assertSentOnDemand(
+            OneTimeCodeNotification::class,
+            function (OneTimeCodeNotification $notification) use (&$code): bool {
+                $code = $notification->code;
 
-        $this->assertStringStartsWith(config('app.frontend_url').'/reset-password?', $actionUrl);
-        $this->assertStringContainsString('token=a-token', $actionUrl);
-        $this->assertStringContainsString('email=ada%40example.com', $actionUrl);
+                return $notification->purpose === OtpPurpose::PasswordReset;
+            },
+        );
+
+        $this->assertIsString($code);
+
+        return $code;
+    }
+
+    public function test_a_reset_code_is_sent_by_email(): void
+    {
+        User::factory()->create(['email' => 'ada@example.com']);
+
+        $this->postJson(route('api.v1.auth.password.forgot'), ['login' => 'ada@example.com'])
+            ->assertAccepted()
+            ->assertJsonPath('data.verification.channel', 'email');
+
+        $this->sentCode();
+    }
+
+    public function test_a_reset_code_is_sent_by_sms_to_a_phone_account(): void
+    {
+        User::factory()->withPhone('+8801812345678')->create();
+
+        $this->postJson(route('api.v1.auth.password.forgot'), ['login' => '01812345678'])
+            ->assertAccepted()
+            ->assertJsonPath('data.verification.channel', 'phone');
+
+        $this->sentCode();
     }
 
     public function test_an_unknown_address_gets_the_same_answer_as_a_known_one(): void
     {
-        Notification::fake();
-
-        $known = $this->postJson(route('api.v1.auth.password.forgot'), ['email' => 'nobody@example.com']);
-
         User::factory()->create(['email' => 'ada@example.com']);
 
-        $unknown = $this->postJson(route('api.v1.auth.password.forgot'), ['email' => 'ada@example.com']);
+        $known = $this->postJson(route('api.v1.auth.password.forgot'), ['login' => 'ada@example.com'])->assertAccepted();
+        $unknown = $this->postJson(route('api.v1.auth.password.forgot'), ['login' => 'nobody@example.com'])->assertAccepted();
 
-        $known->assertOk();
-        $unknown->assertOk();
-        $this->assertSame($known->json(), $unknown->json());
+        $this->assertSame($known->json('message'), $unknown->json('message'));
+        Notification::assertSentTimes(OneTimeCodeNotification::class, 1);
     }
 
-    public function test_a_valid_token_sets_a_new_password_and_revokes_every_session(): void
+    public function test_a_valid_code_sets_a_new_password_and_revokes_every_session(): void
     {
-        Notification::fake();
-
         $user = User::factory()->customer()->create(['email' => 'ada@example.com']);
-        $staleToken = $this->tokenFor($user, 'old-laptop');
+        $token = $this->tokenFor($user);
 
-        $this->postJson(route('api.v1.auth.password.forgot'), ['email' => 'ada@example.com'])->assertOk();
+        $this->postJson(route('api.v1.auth.password.forgot'), ['login' => 'ada@example.com'])->assertAccepted();
 
-        $resetToken = null;
-        Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use (&$resetToken): bool {
-            $resetToken = $notification->token;
+        $this->postJson(route('api.v1.auth.password.reset'), [
+            'login' => 'ada@example.com',
+            'code' => $this->sentCode(),
+            'password' => 'N3w-Passw0rd-123!',
+            'password_confirmation' => 'N3w-Passw0rd-123!',
+        ])->assertOk();
+
+        $this->assertTrue(Hash::check('N3w-Passw0rd-123!', $user->refresh()->password ?? ''));
+        $this->assertSame(0, $user->tokens()->count());
+
+        $this->asFreshRequest()
+            ->withToken($token)
+            ->getJson(route('api.v1.me.show'))
+            ->assertUnauthorized();
+    }
+
+    public function test_resetting_verifies_an_account_that_never_was(): void
+    {
+        $user = User::factory()->customer()->unverified()->create(['email' => 'ada@example.com']);
+
+        $this->postJson(route('api.v1.auth.password.forgot'), ['login' => 'ada@example.com'])->assertAccepted();
+
+        $this->postJson(route('api.v1.auth.password.reset'), [
+            'login' => 'ada@example.com',
+            'code' => $this->sentCode(),
+            'password' => 'N3w-Passw0rd-123!',
+            'password_confirmation' => 'N3w-Passw0rd-123!',
+        ])->assertOk();
+
+        $this->assertTrue($user->refresh()->hasVerifiedContact());
+    }
+
+    public function test_an_invalid_code_is_rejected(): void
+    {
+        $user = User::factory()->create(['email' => 'ada@example.com']);
+        $originalHash = $user->password;
+
+        $this->postJson(route('api.v1.auth.password.forgot'), ['login' => 'ada@example.com'])->assertAccepted();
+        $code = $this->sentCode();
+
+        $this->postJson(route('api.v1.auth.password.reset'), [
+            'login' => 'ada@example.com',
+            'code' => $code === '000000' ? '111111' : '000000',
+            'password' => 'N3w-Passw0rd-123!',
+            'password_confirmation' => 'N3w-Passw0rd-123!',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonPath('code', 'OTP_INVALID');
+
+        $this->assertSame($originalHash, $user->refresh()->password);
+    }
+
+    public function test_a_verification_code_cannot_be_used_to_reset_a_password(): void
+    {
+        $this->postJson(route('api.v1.auth.register'), [
+            'name' => 'Ada',
+            'login' => 'ada@example.com',
+            'password' => self::VALID_PASSWORD,
+            'password_confirmation' => self::VALID_PASSWORD,
+        ])->assertAccepted();
+
+        $verificationCode = null;
+        Notification::assertSentOnDemand(OneTimeCodeNotification::class, function (OneTimeCodeNotification $n) use (&$verificationCode): bool {
+            $verificationCode = $n->code;
 
             return true;
         });
 
         $this->postJson(route('api.v1.auth.password.reset'), [
-            'token' => $resetToken,
-            'email' => 'ada@example.com',
-            'password' => 'Rot4ted-Passw0rd!',
-            'password_confirmation' => 'Rot4ted-Passw0rd!',
-        ])->assertOk();
-
-        $this->assertTrue(Hash::check('Rot4ted-Passw0rd!', $user->refresh()->password));
-        $this->assertSame(0, $user->tokens()->count());
-
-        $this->asFreshRequest()
-            ->withToken($staleToken)
-            ->getJson(route('api.v1.me.show'))
-            ->assertUnauthorized();
-    }
-
-    public function test_an_invalid_token_is_rejected(): void
-    {
-        User::factory()->create(['email' => 'ada@example.com']);
-
-        $this->postJson(route('api.v1.auth.password.reset'), [
-            'token' => 'not-a-real-token',
-            'email' => 'ada@example.com',
-            'password' => 'Rot4ted-Passw0rd!',
-            'password_confirmation' => 'Rot4ted-Passw0rd!',
-        ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('email');
+            'login' => 'ada@example.com',
+            'code' => $verificationCode,
+            'password' => 'N3w-Passw0rd-123!',
+            'password_confirmation' => 'N3w-Passw0rd-123!',
+        ])->assertJsonPath('code', 'OTP_INVALID');
     }
 
     public function test_the_new_password_must_satisfy_the_policy(): void
@@ -99,12 +157,12 @@ class PasswordResetTest extends ApiTestCase
         User::factory()->create(['email' => 'ada@example.com']);
 
         $this->postJson(route('api.v1.auth.password.reset'), [
-            'token' => 'irrelevant',
-            'email' => 'ada@example.com',
-            'password' => 'short',
-            'password_confirmation' => 'short',
+            'login' => 'ada@example.com',
+            'code' => '123456',
+            'password' => 'weak',
+            'password_confirmation' => 'weak',
         ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('password');
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['password']);
     }
 }

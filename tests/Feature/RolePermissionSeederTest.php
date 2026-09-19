@@ -4,10 +4,10 @@ namespace Tests\Feature;
 
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
+use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 use Tests\ApiTestCase;
 
 class RolePermissionSeederTest extends ApiTestCase

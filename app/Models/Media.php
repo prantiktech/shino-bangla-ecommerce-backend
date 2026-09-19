@@ -9,12 +9,16 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * An uploaded image: the links to it, not the file.
  *
  * Uploads start unattached and are claimed by the product, category, banner or
  * review they belong to when that record is saved.
+ *
+ * Deleting one through the API only marks it deleted; its files stay, so the
+ * record and the image remain available should they be needed again.
  *
  * @property int $id
  * @property string $driver
@@ -33,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property int|null $uploaded_by
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property \Illuminate\Support\Carbon|null $deleted_at
  */
 #[Fillable([
     'driver', 'path', 'url', 'sizes', 'width', 'height', 'mime_type', 'size_bytes',
@@ -41,7 +46,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 class Media extends Model
 {
     /** @use HasFactory<MediaFactory> */
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     /**
      * @return array<string, string>

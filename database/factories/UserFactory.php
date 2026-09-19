@@ -4,11 +4,11 @@ namespace Database\Factories;
 
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use Spatie\Permission\Models\Role;
 
 /**
  * @extends Factory<User>
@@ -51,6 +51,30 @@ class UserFactory extends Factory
     /**
      * Indicate that the account has been deactivated.
      */
+    /**
+     * An account registered with a mobile number and no email address.
+     */
+    public function withPhone(?string $phone = null, bool $verified = true): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'email' => null,
+            'email_verified_at' => null,
+            'phone' => $phone ?? '+88017'.fake()->unique()->numerify('########'),
+            'phone_verified_at' => $verified ? now() : null,
+        ]);
+    }
+
+    /**
+     * An account created through Google, with no password of its own.
+     */
+    public function viaGoogle(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'password' => null,
+            'google_id' => fake()->unique()->numerify('1############'),
+        ]);
+    }
+
     public function inactive(): static
     {
         return $this->state(fn (array $attributes): array => [
