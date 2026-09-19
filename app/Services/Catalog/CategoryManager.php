@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Services\Catalog;
+
+use App\Exceptions\CategoryCycleException;
+use App\Exceptions\CategoryNotEmptyException;
+use App\Models\Category;
+use App\Services\Media\MediaAttacher;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Creates, edits, moves and deletes categories while keeping the nested set
+ * intact.
+ */
+class CategoryManager
+{
+    protected const array ATTRIBUTES = [
+        'name', 'description', 'vat_rate_bp', 'is_active', 'seo_title', 'seo_description', 'seo_keywords',
+    ];
+
+    public function __construct(
+        protected SlugGenerator $slugs,
+        protected MediaAttacher $media,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function create(array $data): Category
+    {
+        return DB::transaction(function () use ($data): Category {
+            $category = new Category(Arr::only($data, self::ATTRIBUTES));
+            $category->slug = $this->slugs->unique(Category::class, (string) ($data['slug'] ?? $data['name']));
+
+            $parent = isset($data['parent_id']) ? Category::query()->findOrFail((int) $data['parent_id']) : null;
+            $parent === null ? $category->saveAsRoot() : $category->appendToNode($parent)->save();
+
+            $this->syncImages($category, $data);
+
+            return $category->refresh();
+        });
+    }
+
+    /**
+     * Edit the details. Where a category sits in the tree changes only through
+     * {@see move()}.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function update(Category $category, array $data): Category
+    {
+        return DB::transaction(function () use ($category, $data): Category {
+            $category->fill(Arr::only($data, self::ATTRIBUTES));
+
+            if (isset($data['slug']) && is_string($data['slug']) && $data['slug'] !== '') {
+                $category->slug = $this->slugs->unique(Category::class, $data['slug'], $category->id);
+            }
+
+            $category->save();
+            $this->syncImages($category, $data);
+
+            return $category->refresh();
+        });
+    }
+
+    /**
+     * Move a category, with everything beneath it, under a new parent (or to
+     * the top level when `$parentId` is null) at a position among its new
+     * siblings: 0 is first, null or anything past the end is last.
+     *
+     * @throws CategoryCycleException
+     */
+    public function move(Category $category, ?int $parentId, ?int $position): Category
+    {
+        return DB::transaction(function () use ($category, $parentId, $position): Category {
+            $parent = $parentId === null ? null : Category::query()->findOrFail($parentId);
+
+            if ($parent !== null && ($parent->is($category) || $parent->isDescendantOf($category))) {
+                throw new CategoryCycleException;
+            }
+
+            // Siblings in display order, which for a nested set is `_lft`.
+            $siblings = Category::query()
+                ->where('parent_id', $parent?->id)
+                ->whereKeyNot($category->id)
+                ->orderBy('_lft')
+                ->get();
+
+            $before = $position === null ? null : $siblings->get($position);
+            $last = $siblings->last();
+
+            match (true) {
+                $before !== null => $category->insertBeforeNode($before),
+                $last !== null => $category->insertAfterNode($last),
+                $parent !== null => $category->appendToNode($parent)->save(),
+                default => $category->saveAsRoot(),
+            };
+
+            return $category->refresh();
+        });
+    }
+
+    /**
+     * Mark a category deleted. Only an empty one: its subcategories and
+     * products would otherwise be left with nowhere to live.
+     *
+     * @throws CategoryNotEmptyException
+     */
+    public function delete(Category $category): void
+    {
+        if ($category->children()->exists() || $category->products()->exists()) {
+            throw new CategoryNotEmptyException;
+        }
+
+        $category->delete();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function syncImages(Category $category, array $data): void
+    {
+        foreach (['icon' => 'icon_image_id', 'banner' => 'banner_image_id'] as $collection => $field) {
+            if (array_key_exists($field, $data)) {
+                $this->media->sync($category, $collection, is_numeric($data[$field]) ? [(int) $data[$field]] : [], $field);
+            }
+        }
+    }
+}

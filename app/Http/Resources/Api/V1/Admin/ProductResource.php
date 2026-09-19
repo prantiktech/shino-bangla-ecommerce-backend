@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Http\Resources\Api\V1\Admin;
+
+use App\Enums\ProductLinkType;
+use App\Http\Resources\Api\V1\ImageResource;
+use App\Models\Product;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * A product as the back office edits it. The shape mirrors what the create
+ * and edit endpoints accept, so the edit form can be filled straight from it
+ * and sent back. Money in poisha.
+ *
+ * @mixin Product
+ */
+class ProductResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'slug' => $this->slug,
+            'status' => $this->status->value,
+            'brand_id' => $this->brand_id,
+            'category_id' => $this->category_id,
+            'brand' => $this->whenLoaded('brand', fn () => $this->brand === null ? null : ['id' => $this->brand->id, 'name' => $this->brand->name]),
+            'category' => $this->whenLoaded('category', fn () => $this->category === null ? null : ['id' => $this->category->id, 'name' => $this->category->name]),
+            'short_description' => $this->short_description,
+            'description' => $this->description,
+            'specifications' => $this->specifications ?? [],
+            'video_url' => $this->video_url,
+            'is_featured' => $this->is_featured,
+            'is_trending' => $this->is_trending,
+            'is_new_arrival' => $this->is_new_arrival,
+            'is_best_seller' => $this->is_best_seller,
+            'seo_title' => $this->seo_title,
+            'seo_description' => $this->seo_description,
+            'seo_keywords' => $this->seo_keywords,
+            'tags' => $this->whenLoaded('tags', fn () => $this->tags->pluck('name')->values()->all()),
+            'option_type_id' => $this->whenLoaded('option', fn () => $this->option?->option_type_id),
+            'option_name' => $this->whenLoaded('option', fn () => $this->option?->optionType?->name),
+            'variants' => ProductVariantResource::collection($this->whenLoaded('variants')),
+            'main_image' => ImageResource::make($this->whenLoaded('mainImage')),
+            'gallery' => ImageResource::collection($this->whenLoaded('gallery')),
+            'links' => $this->whenLoaded('links', fn (): array => $this->groupLinks()),
+            'min_price' => $this->min_price,
+            'max_price' => $this->max_price,
+            'in_stock' => $this->in_stock,
+            'rating_avg' => (float) $this->rating_avg,
+            'rating_count' => $this->rating_count,
+            'sold_count' => $this->sold_count,
+            'view_count' => $this->view_count,
+            'published_at' => $this->published_at?->toAtomString(),
+            'created_at' => $this->created_at?->toAtomString(),
+            'updated_at' => $this->updated_at?->toAtomString(),
+        ];
+    }
+
+    /**
+     * @return array<string, list<array{id: int, name: string}>>
+     */
+    protected function groupLinks(): array
+    {
+        $groups = [];
+
+        foreach (ProductLinkType::cases() as $type) {
+            $groups[$type->value] = [];
+        }
+
+        foreach ($this->links as $linked) {
+            /** @var \Illuminate\Database\Eloquent\Relations\Pivot $pivot */
+            $pivot = $linked->getRelation('pivot');
+            $groups[(string) $pivot->getAttribute('type')][] = ['id' => $linked->id, 'name' => $linked->name];
+        }
+
+        return $groups;
+    }
+}

@@ -28,4 +28,13 @@ abstract class Controller
 
         return $user;
     }
+
+    /**
+     * The page size a list endpoint was asked for: `per_page`, 25 by
+     * default, never more than 100.
+     */
+    protected function perPage(Request $request): int
+    {
+        return min(max($request->integer('per_page', 25), 1), 100);
+    }
 }

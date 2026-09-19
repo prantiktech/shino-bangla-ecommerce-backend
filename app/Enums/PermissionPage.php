@@ -17,6 +17,7 @@ enum PermissionPage: string
 {
     case Products = 'products';
     case Categories = 'categories';
+    case Brands = 'brands';
     case Inventory = 'inventory';
     case Orders = 'orders';
     case Customers = 'customers';
@@ -36,6 +37,7 @@ enum PermissionPage: string
         return match ($this) {
             self::Products => 'Products',
             self::Categories => 'Categories',
+            self::Brands => 'Brands',
             self::Inventory => 'Inventory',
             self::Orders => 'Orders',
             self::Customers => 'Customers',

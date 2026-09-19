@@ -1,0 +1,373 @@
+<?php
+
+namespace App\Services\Catalog;
+
+use App\Enums\ProductLinkType;
+use App\Enums\ProductStatus;
+use App\Models\Product;
+use App\Models\ProductOption;
+use App\Models\ProductOptionValue;
+use App\Models\ProductVariant;
+use App\Models\Tag;
+use App\Services\Content\HtmlSanitizer;
+use App\Services\Media\MediaAttacher;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Creates, edits and copies products together with everything that hangs off
+ * them - option, variants, tags, images - in one transaction, so a product is
+ * never left half-saved or without a variant.
+ *
+ * Input is the validated request payload. A product sold in one form has
+ * `option_type_id` null and exactly one variant; a product sold in sizes names
+ * its option type and gives each variant a `value` (and optional `unit`). The
+ * first variant is the default one.
+ */
+class ProductWriter
+{
+    /**
+     * Product columns taken straight from the payload.
+     */
+    protected const array ATTRIBUTES = [
+        'name', 'brand_id', 'category_id', 'short_description', 'specifications', 'video_url',
+        'is_featured', 'is_trending', 'is_new_arrival', 'is_best_seller',
+        'seo_title', 'seo_description', 'seo_keywords',
+    ];
+
+    public function __construct(
+        protected SlugGenerator $slugs,
+        protected HtmlSanitizer $sanitizer,
+        protected MediaAttacher $media,
+        protected ProductSummaryRefresher $summary,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function create(array $data): Product
+    {
+        return DB::transaction(function () use ($data): Product {
+            $product = new Product;
+            $this->fill($product, $data);
+            $product->save();
+
+            $this->syncRelations($product, $data);
+
+            return $product->refresh();
+        });
+    }
+
+    /**
+     * Anything left out of the payload is left as it was. Sending `variants`
+     * replaces the whole set: variants not listed are deleted.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function update(Product $product, array $data): Product
+    {
+        return DB::transaction(function () use ($product, $data): Product {
+            $this->fill($product, $data);
+            $product->save();
+
+            $this->syncRelations($product, $data);
+
+            return $product->refresh();
+        });
+    }
+
+    /**
+     * Mark a product deleted, with its variants, so their SKUs are free to be
+     * used again. Nothing is erased.
+     */
+    public function delete(Product $product): void
+    {
+        DB::transaction(static function () use ($product): void {
+            $product->variants()->get()->each(static fn (ProductVariant $variant) => $variant->delete());
+            $product->delete();
+        });
+    }
+
+    /**
+     * A copy to edit into a new product: same details, variants, tags and
+     * images, saved as a draft with its own slug and SKUs.
+     */
+    public function duplicate(Product $source): Product
+    {
+        return DB::transaction(function () use ($source): Product {
+            $source->load(['tags', 'option.values', 'variants.optionValues']);
+
+            // Generated columns (`live_*`) are computed by the database and
+            // cannot be written, so they are left out of every copy.
+            $copy = $source->replicate(['live_slug', 'published_at', 'rating_avg', 'rating_count', 'sold_count', 'view_count', 'search_text']);
+            $copy->name = Str::limit($source->name.' (copy)', 255, '');
+            $copy->slug = $this->slugs->unique(Product::class, $copy->name);
+            $copy->status = ProductStatus::Draft;
+            $copy->save();
+
+            $copy->tags()->sync($source->tags->modelKeys());
+
+            $valueMap = [];
+
+            if ($source->option !== null) {
+                $option = $copy->option()->create([
+                    'option_type_id' => $source->option->option_type_id,
+                    'position' => $source->option->position,
+                ]);
+
+                foreach ($source->option->values as $value) {
+                    $valueMap[$value->id] = $option->values()->create(Arr::except($value->getAttributes(), ['id', 'product_option_id', 'created_at', 'updated_at']))->id;
+                }
+            }
+
+            foreach ($source->variants as $variant) {
+                $newVariant = $variant->replicate(['live_sku']);
+                $newVariant->product_id = $copy->id;
+                $newVariant->sku = $this->copySku($variant->sku);
+                $newVariant->save();
+
+                $newVariant->optionValues()->sync(array_values(array_intersect_key(
+                    $valueMap,
+                    array_flip($variant->optionValues->modelKeys()),
+                )));
+
+                $this->media->copy($variant, $newVariant);
+            }
+
+            $this->media->copy($source, $copy);
+            $this->summary->refresh($copy);
+
+            return $copy->refresh();
+        });
+    }
+
+    /**
+     * Replace one type of hand-picked link with this list of product ids.
+     *
+     * @param  list<int>  $productIds
+     */
+    public function syncLinks(Product $product, ProductLinkType $type, array $productIds): void
+    {
+        $productIds = array_values(array_diff(array_unique($productIds), [$product->id]));
+
+        DB::transaction(function () use ($product, $type, $productIds): void {
+            DB::table('product_links')->where('product_id', $product->id)->where('type', $type->value)->delete();
+
+            DB::table('product_links')->insert(array_map(
+                static fn (int $id, int $position): array => [
+                    'product_id' => $product->id,
+                    'linked_product_id' => $id,
+                    'type' => $type->value,
+                    'position' => $position,
+                ],
+                $productIds,
+                array_keys($productIds),
+            ));
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function fill(Product $product, array $data): void
+    {
+        $product->fill(Arr::only($data, self::ATTRIBUTES));
+
+        if (array_key_exists('description', $data)) {
+            $product->description = $this->sanitizer->clean(is_string($data['description']) ? $data['description'] : null);
+        }
+
+        if (isset($data['slug']) && is_string($data['slug']) && $data['slug'] !== '') {
+            $product->slug = $this->slugs->unique(Product::class, $data['slug'], $product->id);
+        } elseif (! $product->exists) {
+            $product->slug = $this->slugs->unique(Product::class, $product->name);
+        }
+
+        if (isset($data['status'])) {
+            $product->status = ProductStatus::from((string) $data['status']);
+        }
+
+        // First time on sale: this is what "newest" sorts by.
+        if ($product->status === ProductStatus::Active && $product->published_at === null) {
+            $product->published_at = now();
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function syncRelations(Product $product, array $data): void
+    {
+        if (array_key_exists('tags', $data)) {
+            $product->tags()->sync($this->tagIds(array_values((array) $data['tags'])));
+        }
+
+        if (array_key_exists('main_image_id', $data)) {
+            $this->media->sync($product, 'main', $this->ids([$data['main_image_id']]), 'main_image_id');
+        }
+
+        if (array_key_exists('gallery_image_ids', $data)) {
+            $this->media->sync($product, 'gallery', $this->ids((array) $data['gallery_image_ids']), 'gallery_image_ids');
+        }
+
+        if (array_key_exists('variants', $data)) {
+            /** @var list<array<string, mixed>> $variants */
+            $variants = array_values((array) $data['variants']);
+            $optionTypeId = isset($data['option_type_id']) ? (int) $data['option_type_id'] : null;
+
+            $valueIds = $this->syncOption($product, $optionTypeId, $variants);
+            $this->syncVariants($product, $variants, $valueIds);
+        }
+
+        $product->unsetRelations();
+        $this->summary->refresh($product);
+    }
+
+    /**
+     * Make the product's option and its values match the variants, returning
+     * the option value id for each variant (or null for a single-form product).
+     *
+     * @param  list<array<string, mixed>>  $variants
+     * @return list<int|null>
+     */
+    protected function syncOption(Product $product, ?int $optionTypeId, array $variants): array
+    {
+        if ($optionTypeId === null) {
+            $product->option()->delete();
+
+            return array_fill(0, count($variants), null);
+        }
+
+        $option = $product->option()->first() ?? new ProductOption(['product_id' => $product->id]);
+        $option->option_type_id = $optionTypeId;
+        $option->save();
+
+        $existing = $option->values()->get()->keyBy('normalized');
+        $valueIds = [];
+
+        foreach ($variants as $position => $variant) {
+            $value = trim((string) ($variant['value'] ?? ''));
+            $unit = isset($variant['unit']) && trim((string) $variant['unit']) !== '' ? trim((string) $variant['unit']) : null;
+            $normalized = ProductOptionValue::normalize($value, $unit);
+
+            $optionValue = $existing->get($normalized) ?? new ProductOptionValue([
+                'product_option_id' => $option->id,
+                'normalized' => $normalized,
+            ]);
+
+            $optionValue->fill([
+                'option_type_id' => $optionTypeId,
+                'value' => $value,
+                'unit' => $unit,
+                'position' => $position,
+            ])->save();
+
+            $valueIds[] = $optionValue->id;
+        }
+
+        $option->values()->whereKeyNot($valueIds)->delete();
+
+        return $valueIds;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $variants
+     * @param  list<int|null>  $valueIds
+     *
+     * @throws ValidationException
+     */
+    protected function syncVariants(Product $product, array $variants, array $valueIds): void
+    {
+        $existing = $product->variants()->get()->keyBy('id');
+        $listed = [];
+
+        foreach ($variants as $position => $data) {
+            $id = isset($data['id']) ? (int) $data['id'] : null;
+
+            if ($id !== null && ! $existing->has($id)) {
+                throw ValidationException::withMessages([
+                    "variants.{$position}.id" => ['This variant does not belong to the product.'],
+                ]);
+            }
+
+            if ($id !== null) {
+                $listed[] = $id;
+            }
+        }
+
+        // Variants left out are deleted first, so a new variant may take over
+        // the SKU of one it replaces. Soft deleted, like every delete: orders
+        // will keep pointing at them.
+        $existing->except($listed)->each(static fn (ProductVariant $variant) => $variant->delete());
+
+        foreach ($variants as $position => $data) {
+            $id = isset($data['id']) ? (int) $data['id'] : null;
+
+            $variant = ($id !== null ? $existing->get($id) : null) ?? new ProductVariant;
+            $variant->fill(Arr::only($data, [
+                'sku', 'price', 'discount_price', 'cost_price', 'stock', 'low_stock_threshold',
+                'min_order_qty', 'max_order_qty', 'weight_grams', 'is_active',
+            ]));
+            $variant->product_id = $product->id;
+            $variant->position = $position;
+            $variant->is_default = $position === 0;
+            $variant->save();
+
+            $variant->optionValues()->sync(array_filter([$valueIds[$position] ?? null]));
+
+            if (array_key_exists('image_id', $data)) {
+                $this->media->sync($variant, 'image', $this->ids([$data['image_id']]), "variants.{$position}.image_id");
+            }
+        }
+    }
+
+    /**
+     * @param  list<mixed>  $names
+     * @return list<int>
+     */
+    protected function tagIds(array $names): array
+    {
+        $ids = [];
+
+        foreach ($names as $name) {
+            $name = trim((string) $name);
+
+            if ($name === '') {
+                continue;
+            }
+
+            $slug = Str::slug($name) !== '' ? Str::slug($name) : md5($name);
+
+            $ids[] = Tag::query()->firstOrCreate(['slug' => $slug], ['name' => $name])->id;
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * Image ids from the payload, blanks dropped.
+     *
+     * @param  array<mixed>  $values
+     * @return list<int>
+     */
+    protected function ids(array $values): array
+    {
+        return array_values(array_map('intval', array_filter($values, static fn (mixed $id): bool => is_numeric($id))));
+    }
+
+    protected function copySku(string $sku): string
+    {
+        $base = Str::limit($sku, 56, '').'-COPY';
+        $candidate = $base;
+        $suffix = 2;
+
+        while (ProductVariant::query()->where('sku', $candidate)->exists()) {
+            $candidate = "{$base}{$suffix}";
+            $suffix++;
+        }
+
+        return $candidate;
+    }
+}

@@ -5,8 +5,10 @@ namespace Tests;
 use App\Enums\PermissionName;
 use App\Models\Role;
 use App\Models\User;
+use Closure;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Base class for tests that exercise HTTP endpoints.
@@ -76,5 +78,39 @@ abstract class ApiTestCase extends TestCase
     protected function tokenFor(User $user, ?string $device = null): string
     {
         return $user->issueAccessToken($device)->plainTextToken;
+    }
+
+    /**
+     * Fail if the callback runs more than `$max` database queries.
+     *
+     * This is what keeps list endpoints fast as the catalogue grows: an N+1
+     * - one query per row - passes every functional test on a handful of
+     * rows and falls over on ten thousand. Pin list endpoints with enough
+     * rows that a per-row query would blow the ceiling.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $callback
+     * @return TResult
+     */
+    protected function assertQueryCountAtMost(int $max, Closure $callback): mixed
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        try {
+            $result = $callback();
+            $queries = DB::getQueryLog();
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->assertLessThanOrEqual(
+            $max,
+            count($queries),
+            'Too many queries ('.count($queries).'):'.PHP_EOL.implode(PHP_EOL, array_column($queries, 'query')),
+        );
+
+        return $result;
     }
 }

@@ -3,12 +3,19 @@
 namespace App\Providers;
 
 use App\Enums\RoleName;
+use App\Models\Brand;
+use App\Models\Category;
+use App\Models\Media;
+use App\Models\OptionType;
+use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use App\Services\Auth\IdentifierNormalizer;
 use App\Services\Media\MediaManager;
 use App\Services\Media\MediaStorage;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -82,6 +89,20 @@ class AppServiceProvider extends ServiceProvider
     {
         Model::shouldBeStrict(! $this->app->isProduction());
         Model::automaticallyEagerLoadRelationships();
+
+        // Short, stable names in polymorphic columns (which image belongs to
+        // what, what an activity log entry is about) instead of class names
+        // that break on a rename. Deliberately not enforced: User and Role are
+        // left out because rows already stored against their class names -
+        // tokens, role assignments - would stop resolving.
+        Relation::morphMap([
+            'brand' => Brand::class,
+            'category' => Category::class,
+            'media' => Media::class,
+            'option_type' => OptionType::class,
+            'product' => Product::class,
+            'product_variant' => ProductVariant::class,
+        ]);
     }
 
     protected function configureCommands(): void

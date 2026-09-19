@@ -1,6 +1,10 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\BrandController;
+use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\MediaController;
+use App\Http\Controllers\Api\V1\Admin\OptionTypeController;
+use App\Http\Controllers\Api\V1\Admin\ProductController;
 use App\Http\Controllers\Api\V1\Admin\SettingAssetController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
 use App\Http\Controllers\Api\V1\Auth\AccessTokenController;
@@ -232,4 +236,114 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:media.delete')
         ->whereNumber('media')
         ->name('media.destroy');
+
+    /*
+     * Catalogue.
+     */
+    Route::get('brands', [BrandController::class, 'index'])
+        ->middleware('permission:brands.view')
+        ->name('brands.index');
+
+    Route::get('brands/{brand}', [BrandController::class, 'show'])
+        ->middleware('permission:brands.view')
+        ->whereNumber('brand')
+        ->name('brands.show');
+
+    Route::post('brands', [BrandController::class, 'store'])
+        ->middleware('permission:brands.create')
+        ->name('brands.store');
+
+    Route::put('brands/{brand}', [BrandController::class, 'update'])
+        ->middleware('permission:brands.update')
+        ->whereNumber('brand')
+        ->name('brands.update');
+
+    Route::delete('brands/{brand}', [BrandController::class, 'destroy'])
+        ->middleware('permission:brands.delete')
+        ->whereNumber('brand')
+        ->name('brands.destroy');
+
+    Route::get('categories', [CategoryController::class, 'index'])
+        ->middleware('permission:categories.view')
+        ->name('categories.index');
+
+    Route::get('categories/{category}', [CategoryController::class, 'show'])
+        ->middleware('permission:categories.view')
+        ->whereNumber('category')
+        ->name('categories.show');
+
+    Route::post('categories', [CategoryController::class, 'store'])
+        ->middleware('permission:categories.create')
+        ->name('categories.store');
+
+    Route::put('categories/{category}', [CategoryController::class, 'update'])
+        ->middleware('permission:categories.update')
+        ->whereNumber('category')
+        ->name('categories.update');
+
+    Route::put('categories/{category}/move', [CategoryController::class, 'move'])
+        ->middleware('permission:categories.update')
+        ->whereNumber('category')
+        ->name('categories.move');
+
+    Route::delete('categories/{category}', [CategoryController::class, 'destroy'])
+        ->middleware('permission:categories.delete')
+        ->whereNumber('category')
+        ->name('categories.destroy');
+
+    Route::get('option-types', [OptionTypeController::class, 'index'])
+        ->middleware('permission:products.view')
+        ->name('option-types.index');
+
+    Route::post('option-types', [OptionTypeController::class, 'store'])
+        ->middleware('permission:products.update')
+        ->name('option-types.store');
+
+    Route::put('option-types/{optionType}', [OptionTypeController::class, 'update'])
+        ->middleware('permission:products.update')
+        ->whereNumber('optionType')
+        ->name('option-types.update');
+
+    Route::delete('option-types/{optionType}', [OptionTypeController::class, 'destroy'])
+        ->middleware('permission:products.update')
+        ->whereNumber('optionType')
+        ->name('option-types.destroy');
+
+    Route::get('products', [ProductController::class, 'index'])
+        ->middleware('permission:products.view')
+        ->name('products.index');
+
+    Route::get('products/{product}', [ProductController::class, 'show'])
+        ->middleware('permission:products.view')
+        ->whereNumber('product')
+        ->name('products.show');
+
+    Route::post('products', [ProductController::class, 'store'])
+        ->middleware('permission:products.create')
+        ->name('products.store');
+
+    Route::put('products/{product}', [ProductController::class, 'update'])
+        ->middleware('permission:products.update')
+        ->whereNumber('product')
+        ->name('products.update');
+
+    Route::patch('products/{product}/status', [ProductController::class, 'updateStatus'])
+        ->middleware('permission:products.update')
+        ->whereNumber('product')
+        ->name('products.status');
+
+    Route::post('products/{product}/duplicate', [ProductController::class, 'duplicate'])
+        ->middleware('permission:products.create')
+        ->whereNumber('product')
+        ->name('products.duplicate');
+
+    Route::put('products/{product}/links', [ProductController::class, 'updateLinks'])
+        ->middleware('permission:products.update')
+        ->whereNumber('product')
+        ->name('products.links');
+
+    Route::delete('products/{product}', [ProductController::class, 'destroy'])
+        ->middleware('permission:products.delete')
+        ->whereNumber('product')
+        ->name('products.destroy');
 });

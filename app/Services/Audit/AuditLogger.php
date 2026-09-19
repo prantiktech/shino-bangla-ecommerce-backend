@@ -60,7 +60,7 @@ class AuditLogger
      *
      * @return array<string, string|null>
      */
-    protected function context(): array
+    public function context(): array
     {
         if (app()->runningInConsole() && ! app()->runningUnitTests()) {
             return [];

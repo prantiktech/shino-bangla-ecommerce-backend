@@ -51,6 +51,18 @@ enum ErrorCode: string
     /** The Google sign-in token is invalid, expired, or was issued for another app. */
     case SocialTokenInvalid = 'SOCIAL_TOKEN_INVALID';
 
+    /** A category still has subcategories or products, so it cannot be deleted. */
+    case CategoryNotEmpty = 'CATEGORY_NOT_EMPTY';
+
+    /** A category cannot be moved inside itself or one of its own subcategories. */
+    case CategoryCycle = 'CATEGORY_CYCLE';
+
+    /** A brand still has products, so it cannot be deleted. */
+    case BrandInUse = 'BRAND_IN_USE';
+
+    /** An option type (Size, Weight...) is still used by products, so it cannot be deleted. */
+    case OptionTypeInUse = 'OPTION_TYPE_IN_USE';
+
     /** An uploaded file could not be read as an image, or is not an allowed kind. */
     case MediaInvalid = 'MEDIA_INVALID';
 

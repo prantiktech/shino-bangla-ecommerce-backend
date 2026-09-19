@@ -99,7 +99,14 @@ class MediaLibrary
             ->where('created_at', '<', $olderThan)
             ->chunkById(100, function ($uploads) use (&$removed): void {
                 foreach ($uploads as $media) {
-                    $this->drivers->driver($media->driver)->delete($media->path);
+                    // A duplicated product's images share files with the
+                    // original's; only erase files nothing else points at.
+                    $shared = Media::withTrashed()->where('path', $media->path)->whereKeyNot($media->getKey())->exists();
+
+                    if (! $shared) {
+                        $this->drivers->driver($media->driver)->delete($media->path);
+                    }
+
                     $media->forceDelete();
                     $removed++;
                 }

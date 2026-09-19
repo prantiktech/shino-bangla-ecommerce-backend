@@ -182,7 +182,30 @@ Every failure has the same shape:
 | `PUT` | `/api/v1/admin/settings` | `settings.update` | Change settings; send only the keys being changed |
 | `POST` | `/api/v1/admin/settings/assets/{logo\|favicon\|invoice-logo}` | `settings.update` | Replace a store file (multipart `file`) |
 | `POST` | `/api/v1/admin/media` | `media.upload` | Upload an image (multipart `file`, optional `alt`) |
-| `DELETE` | `/api/v1/admin/media/{id}` | `media.delete` | Delete an image and all its sizes |
+| `DELETE` | `/api/v1/admin/media/{id}` | `media.delete` | Delete an image |
+| `GET` | `/api/v1/admin/brands` | `brands.view` | Brands, with product counts (`q` to search) |
+| `GET` | `/api/v1/admin/brands/{id}` | `brands.view` | One brand |
+| `POST` | `/api/v1/admin/brands` | `brands.create` | Create a brand (logo/banner by media id) |
+| `PUT` | `/api/v1/admin/brands/{id}` | `brands.update` | Edit a brand |
+| `DELETE` | `/api/v1/admin/brands/{id}` | `brands.delete` | Delete a brand no product carries |
+| `GET` | `/api/v1/admin/categories` | `categories.view` | The whole tree, flattened with `depth` |
+| `GET` | `/api/v1/admin/categories/{id}` | `categories.view` | One category |
+| `POST` | `/api/v1/admin/categories` | `categories.create` | Create a category (`parent_id` to nest) |
+| `PUT` | `/api/v1/admin/categories/{id}` | `categories.update` | Edit details, VAT rate, SEO, images |
+| `PUT` | `/api/v1/admin/categories/{id}/move` | `categories.update` | Move under `parent_id` at `position` |
+| `DELETE` | `/api/v1/admin/categories/{id}` | `categories.delete` | Delete an empty category |
+| `GET` | `/api/v1/admin/option-types` | `products.view` | Size, Weight, Volume... |
+| `POST` | `/api/v1/admin/option-types` | `products.update` | Add one |
+| `PUT` | `/api/v1/admin/option-types/{id}` | `products.update` | Rename one |
+| `DELETE` | `/api/v1/admin/option-types/{id}` | `products.update` | Delete one no product uses |
+| `GET` | `/api/v1/admin/products` | `products.view` | Products, drafts included, with filters |
+| `GET` | `/api/v1/admin/products/{id}` | `products.view` | One product, everything the edit form needs |
+| `POST` | `/api/v1/admin/products` | `products.create` | Create a product with its variants |
+| `PUT` | `/api/v1/admin/products/{id}` | `products.update` | Edit; `variants` replaces the whole set |
+| `PATCH` | `/api/v1/admin/products/{id}/status` | `products.update` | `active`, `hidden` or `draft` |
+| `POST` | `/api/v1/admin/products/{id}/duplicate` | `products.create` | Copy into a new draft |
+| `PUT` | `/api/v1/admin/products/{id}/links` | `products.update` | Related, cross-sell and upsell products |
+| `DELETE` | `/api/v1/admin/products/{id}` | `products.delete` | Delete a product |
 
 **Deleting never erases.** Every `DELETE` marks the record deleted; from then on
 it answers `404` and is left out of every list, exactly as if it were gone, but
@@ -196,6 +219,13 @@ endpoints above predate that prefix and keep their paths.
 **Money is always an integer number of poisha** (৳12.50 is `1250`) and rates are
 integer basis points (15% is `1500`), in requests and responses alike. Format
 for display in the frontend.
+
+**Products and variants.** What a shopper buys is a *variant*. A product sold
+in one form has `option_type_id: null` and exactly one variant; a product sold
+in sizes names its option type (Weight, Size...) and sends one variant per size
+with a `value` and optional `unit` (`"5"` + `"kg"`). The first variant is the
+default. `GET /admin/products/{id}` returns the same shape `PUT` accepts, so an
+edit form can be filled from one and sent to the other.
 
 **Images** are uploaded first, then attached by `id` to whatever they belong to.
 The response carries a link per size - `thumb` (200px), `card` (600px) and

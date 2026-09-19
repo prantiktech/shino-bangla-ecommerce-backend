@@ -25,6 +25,11 @@ enum PermissionName: string
     case CategoriesUpdate = 'categories.update';
     case CategoriesDelete = 'categories.delete';
 
+    case BrandsView = 'brands.view';
+    case BrandsCreate = 'brands.create';
+    case BrandsUpdate = 'brands.update';
+    case BrandsDelete = 'brands.delete';
+
     case InventoryView = 'inventory.view';
     case InventoryAdjust = 'inventory.adjust';
 
