@@ -144,6 +144,24 @@ Every failure has the same shape:
 | `POST` | `/api/v1/staff` | `staff.create` | Create a staff account |
 | `PUT` | `/api/v1/staff/{id}` | `staff.update` | Update, re-role, reset password |
 | `DELETE` | `/api/v1/staff/{id}` | `staff.delete` | Delete a staff account |
+| `GET` | `/api/v1/settings` | – | Store name, contact details, logo, payment methods on offer (publicly cacheable) |
+| `GET` | `/api/v1/admin/settings` | `settings.view` | Every store setting |
+| `PUT` | `/api/v1/admin/settings` | `settings.update` | Change settings; send only the keys being changed |
+| `POST` | `/api/v1/admin/settings/assets/{logo\|favicon\|invoice-logo}` | `settings.update` | Replace a store file (multipart `file`) |
+| `POST` | `/api/v1/admin/media` | `media.upload` | Upload an image (multipart `file`, optional `alt`) |
+| `DELETE` | `/api/v1/admin/media/{id}` | `media.delete` | Delete an image and all its sizes |
+
+**Back office endpoints live under `/api/v1/admin/`.** The role and staff
+endpoints above predate that prefix and keep their paths.
+
+**Money is always an integer number of poisha** (৳12.50 is `1250`) and rates are
+integer basis points (15% is `1500`), in requests and responses alike. Format
+for display in the frontend.
+
+**Images** are uploaded first, then attached by `id` to whatever they belong to.
+The response carries a link per size - `thumb` (200px), `card` (600px) and
+`full` (1600px), all WebP - so load the smallest that fits. Uploads nothing
+claims within a day are deleted.
 
 There are two health checks, both public:
 
@@ -263,6 +281,11 @@ the back office should use to decide what to render.
 - [ ] `ADMIN_PASSWORD` cleared from the environment after the first seed
 - [ ] `CACHE_STORE`/`QUEUE_CONNECTION`/`SESSION_DRIVER` moved to `redis`
 - [ ] `php artisan config:cache route:cache event:cache` in the release step
+- [ ] `php artisan storage:link` once, so uploaded images are served
+- [ ] A cron entry running `php artisan schedule:run` every minute (activity-log
+      pruning, unattached upload cleanup, and later order expiry)
+- [ ] A queue worker running permanently (`php artisan queue:work`)
+- [ ] PHP's GD extension built with WebP support (`php -r 'var_dump(gd_info()["WebP Support"]);'`)
 
 > `config:cache` stops `.env` from being read at all. Every setting here is
 > reached through `config()`, never `env()` outside a config file, so caching is

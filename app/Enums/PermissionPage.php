@@ -26,6 +26,7 @@ enum PermissionPage: string
     case Settings = 'settings';
     case Staff = 'staff';
     case Roles = 'roles';
+    case Media = 'media';
 
     /**
      * The page's name as the back office should display it.
@@ -44,6 +45,7 @@ enum PermissionPage: string
             self::Settings => 'Settings',
             self::Staff => 'Staff',
             self::Roles => 'Roles & permissions',
+            self::Media => 'Media library',
         };
     }
 

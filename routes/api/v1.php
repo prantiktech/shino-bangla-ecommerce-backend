@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\MediaController;
+use App\Http\Controllers\Api\V1\Admin\SettingAssetController;
+use App\Http\Controllers\Api\V1\Admin\SettingController;
 use App\Http\Controllers\Api\V1\Auth\AccessTokenController;
 use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
@@ -10,6 +13,7 @@ use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\PermissionController;
 use App\Http\Controllers\Api\V1\ProfileController;
+use App\Http\Controllers\Api\V1\PublicSettingsController;
 use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\StaffController;
 use Illuminate\Support\Facades\Route;
@@ -38,6 +42,14 @@ use Illuminate\Support\Facades\Route;
  * JSON, for callers that speak only to this API.
  */
 Route::get('health', HealthController::class)->name('health');
+
+/*
+ * Store name, contact details, logo and the payment methods on offer. The same
+ * for every visitor, so browsers and a CDN may cache it.
+ */
+Route::get('settings', PublicSettingsController::class)
+    ->middleware('cache.public:300,600')
+    ->name('settings.public');
 
 Route::prefix('auth')->name('auth.')->group(function (): void {
 
@@ -162,4 +174,44 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
         ->middleware('permission:staff.delete')
         ->whereNumber('staff')
         ->name('staff.destroy');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Back office
+|--------------------------------------------------------------------------
+|
+| Everything staff use to run the store sits under /admin, so it can never
+| collide with the public storefront URL for the same thing: /products is the
+| shop window, /admin/products is the stock room. Each route carries its own
+| `permission:` middleware.
+|
+| The role and staff endpoints above predate this prefix and stay where they
+| are, since v1 cannot move them.
+|
+*/
+
+Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->group(function (): void {
+
+    Route::get('settings', [SettingController::class, 'show'])
+        ->middleware('permission:settings.view')
+        ->name('settings.show');
+
+    Route::put('settings', [SettingController::class, 'update'])
+        ->middleware('permission:settings.update')
+        ->name('settings.update');
+
+    Route::post('settings/assets/{asset}', SettingAssetController::class)
+        ->middleware('permission:settings.update')
+        ->whereIn('asset', array_keys(SettingAssetController::ASSETS))
+        ->name('settings.assets.store');
+
+    Route::post('media', [MediaController::class, 'store'])
+        ->middleware('permission:media.upload')
+        ->name('media.store');
+
+    Route::delete('media/{media}', [MediaController::class, 'destroy'])
+        ->middleware('permission:media.delete')
+        ->whereNumber('media')
+        ->name('media.destroy');
 });

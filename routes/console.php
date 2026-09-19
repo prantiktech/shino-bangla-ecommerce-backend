@@ -1,8 +1,18 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+/*
+|--------------------------------------------------------------------------
+| Scheduled tasks
+|--------------------------------------------------------------------------
+|
+| Production needs a single cron entry running `php artisan schedule:run`
+| every minute; see the deployment checklist in the README.
+|
+*/
+
+// The activity log is kept for a year (config/activitylog.php).
+Schedule::command('activitylog:clean')->dailyAt('02:30')->onOneServer();
+
+Schedule::command('media:prune-unattached')->dailyAt('03:00')->onOneServer();

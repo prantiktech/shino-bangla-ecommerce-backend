@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Enums\RoleName;
 use App\Models\User;
+use App\Services\Media\MediaManager;
+use App\Services\Media\MediaStorage;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -25,7 +27,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(MediaManager::class);
+
+        // The driver chosen in config/media.php; swapping to an external media
+        // service changes this binding and nothing that depends on it.
+        $this->app->bind(MediaStorage::class, static fn ($app): MediaStorage => $app->make(MediaManager::class)->driver());
     }
 
     /**

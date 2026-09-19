@@ -33,6 +33,9 @@ enum ErrorCode: string
     /** The caller tried to delete or deactivate their own account. */
     case SelfModification = 'SELF_MODIFICATION';
 
+    /** An uploaded file could not be read as an image, or is not an allowed kind. */
+    case MediaInvalid = 'MEDIA_INVALID';
+
     case NotFound = 'NOT_FOUND';
     case MethodNotAllowed = 'METHOD_NOT_ALLOWED';
     case Conflict = 'CONFLICT';

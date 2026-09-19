@@ -62,6 +62,9 @@ enum PermissionName: string
     case RolesDelete = 'roles.delete';
     case RolesAssign = 'roles.assign';
 
+    case MediaUpload = 'media.upload';
+    case MediaDelete = 'media.delete';
+
     /**
      * Every permission name, in declaration order.
      *
@@ -115,6 +118,7 @@ enum PermissionName: string
             'refund' => 'Refund',
             'moderate' => 'Moderate',
             'assign' => 'Assign to staff',
+            'upload' => 'Upload',
             default => ucfirst($this->action()),
         };
     }
