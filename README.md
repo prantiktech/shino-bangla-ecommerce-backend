@@ -48,6 +48,31 @@ The seeder creates a super administrator from `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 It does nothing if `ADMIN_PASSWORD` is empty, so a production database can never
 quietly acquire an account with a known password.
 
+### Trying it by hand
+
+```sh
+php artisan db:seed --class=DemoStoreSeeder
+```
+
+Fills a small shop to click through: nine products (single-form, sold in sizes,
+one out of stock, one on offer, one Bangla, one draft, one in a zero-rated
+category), two delivery zones, two coupons, a home page, three pages, and a
+**customer who is already verified** - `customer@example.com` /
+`Demo-Password-1!` - so the API can be used without digging a one-time code out
+of the log. It leaves an existing catalogue alone, so running it twice is safe.
+
+`postman/ecommerce-api.postman_collection.json` imports into Postman with every
+endpoint in the order you would use them. Each request saves what the next one
+needs - tokens, the variant id, the order number - so the folders run top to
+bottom without anything being copied by hand. Import
+`postman/local.postman_environment.json` alongside it and put your
+`ADMIN_PASSWORD` in it.
+
+Two things need a queue worker (`php artisan queue:work`): report files, and the
+emails and SMS an order sends. Everything else works without one. With
+`SMS_DRIVER=log` and `MAIL_MAILER=log`, codes and messages are written to
+`storage/logs/laravel.log` instead of being sent.
+
 ---
 
 ## API documentation
