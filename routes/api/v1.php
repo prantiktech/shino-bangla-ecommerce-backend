@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\V1\Admin\BrandController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
+use App\Http\Controllers\Api\V1\Admin\CouponController;
+use App\Http\Controllers\Api\V1\Admin\FlashSaleController;
 use App\Http\Controllers\Api\V1\Admin\InventoryController;
 use App\Http\Controllers\Api\V1\Admin\MediaController;
 use App\Http\Controllers\Api\V1\Admin\OptionTypeController;
@@ -12,6 +14,7 @@ use App\Http\Controllers\Api\V1\Admin\ProductTransferController;
 use App\Http\Controllers\Api\V1\Admin\PurchaseController;
 use App\Http\Controllers\Api\V1\Admin\SettingAssetController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
+use App\Http\Controllers\Api\V1\Admin\ShippingZoneController;
 use App\Http\Controllers\Api\V1\Auth\AccessTokenController;
 use App\Http\Controllers\Api\V1\Auth\GoogleLoginController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
@@ -29,6 +32,11 @@ use App\Http\Controllers\Api\V1\PermissionController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\PublicSettingsController;
 use App\Http\Controllers\Api\V1\RoleController;
+use App\Http\Controllers\Api\V1\Shop\AddressController;
+use App\Http\Controllers\Api\V1\Shop\CartController;
+use App\Http\Controllers\Api\V1\Shop\RecentlyViewedController;
+use App\Http\Controllers\Api\V1\Shop\ShippingController;
+use App\Http\Controllers\Api\V1\Shop\WishlistController;
 use App\Http\Controllers\Api\V1\StaffController;
 use Illuminate\Support\Facades\Route;
 
@@ -84,7 +92,38 @@ Route::name('catalog.')->middleware(['throttle:catalog', 'cache.public:60,300'])
     Route::get('products/suggest', [CatalogProductController::class, 'suggest'])->name('products.suggest');
     Route::get('products/{slug}', [CatalogProductController::class, 'show'])->name('products.show');
     Route::get('products/{slug}/related', [CatalogProductController::class, 'related'])->name('products.related');
+
+    Route::get('locations', [ShippingController::class, 'locations'])->name('locations.index');
+    Route::get('shipping/zones', [ShippingController::class, 'zones'])->name('shipping.zones');
 });
+
+/*
+ * The cart. Visitors and signed-in customers use the same endpoints: a
+ * visitor's cart is held by the token issued with their first item and sent
+ * back as `X-Cart-Token`, and is folded into their account by `cart/claim`
+ * when they sign in.
+ */
+Route::prefix('cart')->name('cart.')->middleware('optional.auth')->group(function (): void {
+    Route::get('/', [CartController::class, 'show'])->name('show');
+    Route::post('items', [CartController::class, 'store'])->name('items.store');
+    Route::patch('items/{item}', [CartController::class, 'update'])->whereNumber('item')->name('items.update');
+    Route::delete('items/{item}', [CartController::class, 'destroy'])->whereNumber('item')->name('items.destroy');
+
+    Route::post('items/{item}/save-for-later', [CartController::class, 'saveForLater'])
+        ->whereNumber('item')
+        ->name('items.save');
+
+    Route::post('items/{item}/move-to-cart', [CartController::class, 'moveToCart'])
+        ->whereNumber('item')
+        ->name('items.unsave');
+
+    Route::put('coupon', [CartController::class, 'applyCoupon'])->name('coupon.apply');
+    Route::delete('coupon', [CartController::class, 'removeCoupon'])->name('coupon.remove');
+});
+
+Route::post('cart/claim', [CartController::class, 'claim'])
+    ->middleware(['auth:sanctum', 'active'])
+    ->name('cart.claim');
 
 Route::prefix('auth')->name('auth.')->group(function (): void {
 
@@ -159,6 +198,21 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
     Route::post('me/contact/verify', [ContactController::class, 'verify'])
         ->middleware('throttle:otp-verify')
         ->name('me.contact.verify');
+
+    /*
+     * The customer's own things.
+     */
+    Route::get('me/addresses', [AddressController::class, 'index'])->name('me.addresses.index');
+    Route::post('me/addresses', [AddressController::class, 'store'])->name('me.addresses.store');
+    Route::put('me/addresses/{address}', [AddressController::class, 'update'])->whereNumber('address')->name('me.addresses.update');
+    Route::delete('me/addresses/{address}', [AddressController::class, 'destroy'])->whereNumber('address')->name('me.addresses.destroy');
+
+    Route::get('me/wishlist', [WishlistController::class, 'index'])->name('me.wishlist.index');
+    Route::post('me/wishlist', [WishlistController::class, 'store'])->name('me.wishlist.store');
+    Route::delete('me/wishlist/{product}', [WishlistController::class, 'destroy'])->whereNumber('product')->name('me.wishlist.destroy');
+
+    Route::get('me/recently-viewed', [RecentlyViewedController::class, 'index'])->name('me.recently-viewed.index');
+    Route::post('me/recently-viewed', [RecentlyViewedController::class, 'store'])->name('me.recently-viewed.store');
 
     /*
      * Back office. The store's catalogue, orders and customers routes belong
@@ -433,4 +487,76 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
     Route::post('inventory/purchases', [PurchaseController::class, 'store'])
         ->middleware('permission:inventory.receive')
         ->name('inventory.purchases.store');
+
+    /*
+     * Delivery, discounts and sales.
+     */
+    Route::get('shipping-zones', [ShippingZoneController::class, 'index'])
+        ->middleware('permission:shipping.view')
+        ->name('shipping-zones.index');
+
+    Route::get('shipping-zones/{shippingZone}', [ShippingZoneController::class, 'show'])
+        ->middleware('permission:shipping.view')
+        ->whereNumber('shippingZone')
+        ->name('shipping-zones.show');
+
+    Route::post('shipping-zones', [ShippingZoneController::class, 'store'])
+        ->middleware('permission:shipping.update')
+        ->name('shipping-zones.store');
+
+    Route::put('shipping-zones/{shippingZone}', [ShippingZoneController::class, 'update'])
+        ->middleware('permission:shipping.update')
+        ->whereNumber('shippingZone')
+        ->name('shipping-zones.update');
+
+    Route::delete('shipping-zones/{shippingZone}', [ShippingZoneController::class, 'destroy'])
+        ->middleware('permission:shipping.update')
+        ->whereNumber('shippingZone')
+        ->name('shipping-zones.destroy');
+
+    Route::get('coupons', [CouponController::class, 'index'])
+        ->middleware('permission:discounts.view')
+        ->name('coupons.index');
+
+    Route::get('coupons/{coupon}', [CouponController::class, 'show'])
+        ->middleware('permission:discounts.view')
+        ->whereNumber('coupon')
+        ->name('coupons.show');
+
+    Route::post('coupons', [CouponController::class, 'store'])
+        ->middleware('permission:discounts.create')
+        ->name('coupons.store');
+
+    Route::put('coupons/{coupon}', [CouponController::class, 'update'])
+        ->middleware('permission:discounts.update')
+        ->whereNumber('coupon')
+        ->name('coupons.update');
+
+    Route::delete('coupons/{coupon}', [CouponController::class, 'destroy'])
+        ->middleware('permission:discounts.delete')
+        ->whereNumber('coupon')
+        ->name('coupons.destroy');
+
+    Route::get('flash-sales', [FlashSaleController::class, 'index'])
+        ->middleware('permission:discounts.view')
+        ->name('flash-sales.index');
+
+    Route::get('flash-sales/{flashSale}', [FlashSaleController::class, 'show'])
+        ->middleware('permission:discounts.view')
+        ->whereNumber('flashSale')
+        ->name('flash-sales.show');
+
+    Route::post('flash-sales', [FlashSaleController::class, 'store'])
+        ->middleware('permission:discounts.create')
+        ->name('flash-sales.store');
+
+    Route::put('flash-sales/{flashSale}', [FlashSaleController::class, 'update'])
+        ->middleware('permission:discounts.update')
+        ->whereNumber('flashSale')
+        ->name('flash-sales.update');
+
+    Route::delete('flash-sales/{flashSale}', [FlashSaleController::class, 'destroy'])
+        ->middleware('permission:discounts.delete')
+        ->whereNumber('flashSale')
+        ->name('flash-sales.destroy');
 });

@@ -36,6 +36,9 @@ enum PermissionName: string
     case InventoryAdjust = 'inventory.adjust';
     case InventoryReceive = 'inventory.receive';
 
+    case ShippingView = 'shipping.view';
+    case ShippingUpdate = 'shipping.update';
+
     case OrdersView = 'orders.view';
     case OrdersUpdate = 'orders.update';
     case OrdersFulfil = 'orders.fulfil';

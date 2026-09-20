@@ -5,6 +5,7 @@ use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\CachePublicly;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\ForceJsonResponse;
+use App\Http\Middleware\OptionalAuth;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\ThrottleGuestRequests;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -53,6 +54,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'active' => EnsureUserIsActive::class,
             'cache.public' => CachePublicly::class,
+            'optional.auth' => OptionalAuth::class,
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,

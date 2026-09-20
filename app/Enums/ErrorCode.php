@@ -63,6 +63,30 @@ enum ErrorCode: string
     /** An option type (Size, Weight...) is still used by products, so it cannot be deleted. */
     case OptionTypeInUse = 'OPTION_TYPE_IN_USE';
 
+    /** The cart token is unknown or no longer usable; start a new cart. */
+    case CartTokenInvalid = 'CART_TOKEN_INVALID';
+
+    /** The quantity is below the variant's minimum or above its maximum. */
+    case QuantityOutOfRange = 'QUANTITY_OUT_OF_RANGE';
+
+    /** The variant is no longer on sale. */
+    case VariantUnavailable = 'VARIANT_UNAVAILABLE';
+
+    /** No such coupon, or it is not active. */
+    case CouponInvalid = 'COUPON_INVALID';
+
+    /** The coupon has expired, or has not started yet. */
+    case CouponExpired = 'COUPON_EXPIRED';
+
+    /** The coupon has been used as often as it may be. */
+    case CouponUsageExceeded = 'COUPON_USAGE_EXCEEDED';
+
+    /** The order is below the coupon's minimum purchase. */
+    case CouponMinimumNotMet = 'COUPON_MINIMUM_NOT_MET';
+
+    /** Nothing delivers to that address. */
+    case ShippingUnavailable = 'SHIPPING_UNAVAILABLE';
+
     /** Not enough stock for the quantity asked for. `errors` lists what is available. */
     case InsufficientStock = 'INSUFFICIENT_STOCK';
 

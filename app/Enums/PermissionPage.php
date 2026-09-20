@@ -19,6 +19,7 @@ enum PermissionPage: string
     case Categories = 'categories';
     case Brands = 'brands';
     case Inventory = 'inventory';
+    case Shipping = 'shipping';
     case Orders = 'orders';
     case Customers = 'customers';
     case Discounts = 'discounts';
@@ -39,6 +40,7 @@ enum PermissionPage: string
             self::Categories => 'Categories',
             self::Brands => 'Brands',
             self::Inventory => 'Inventory',
+            self::Shipping => 'Shipping',
             self::Orders => 'Orders',
             self::Customers => 'Customers',
             self::Discounts => 'Discounts',

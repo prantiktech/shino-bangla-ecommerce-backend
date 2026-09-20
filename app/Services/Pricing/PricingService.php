@@ -17,11 +17,14 @@ use Illuminate\Support\Collection;
  */
 class PricingService
 {
-    public function __construct(protected CustomerGroupResolver $groups) {}
+    public function __construct(
+        protected CustomerGroupResolver $groups,
+        protected FlashSaleIndex $flashSales,
+    ) {}
 
     public function quote(?User $customer, ProductVariant $variant, int $quantity = 1): PriceQuote
     {
-        return $this->resolve($variant, $this->groups->for($customer)->slug);
+        return $this->resolve($variant, $this->groups->for($customer)->slug, $this->flashSales->activePrices());
     }
 
     /**
@@ -34,10 +37,11 @@ class PricingService
     public function quoteMany(?User $customer, iterable $variants): array
     {
         $group = $this->groups->for($customer)->slug;
+        $flashPrices = $this->flashSales->activePrices();
         $quotes = [];
 
         foreach ($variants as $variant) {
-            $quotes[$variant->id] = $this->resolve($variant, $group);
+            $quotes[$variant->id] = $this->resolve($variant, $group, $flashPrices);
         }
 
         return $quotes;
@@ -60,14 +64,28 @@ class PricingService
         return $min === null || $max === null ? null : ['min' => $min, 'max' => $max];
     }
 
-    protected function resolve(ProductVariant $variant, string $group): PriceQuote
+    /**
+     * @param  array<int, int>  $flashPrices
+     */
+    protected function resolve(ProductVariant $variant, string $group, array $flashPrices): PriceQuote
     {
         $discounted = $variant->discount_price !== null && $variant->discount_price < $variant->price;
+        $price = $discounted ? (int) $variant->discount_price : $variant->price;
+        $source = $discounted ? 'discount' : 'base';
+
+        // A flash sale wins only while it actually undercuts the shelf price.
+        $flash = $flashPrices[$variant->id] ?? null;
+
+        if ($flash !== null && $flash < $price) {
+            $price = $flash;
+            $source = 'flash_sale';
+            $discounted = true;
+        }
 
         return new PriceQuote(
-            unitPrice: $discounted ? (int) $variant->discount_price : $variant->price,
+            unitPrice: $price,
             compareAt: $discounted ? $variant->price : null,
-            source: $discounted ? 'discount' : 'base',
+            source: $source,
             minQty: max(1, $variant->min_order_qty),
             maxQty: $variant->max_order_qty,
             priceGroup: $group,

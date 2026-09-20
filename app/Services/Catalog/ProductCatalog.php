@@ -140,6 +140,26 @@ class ProductCatalog
     }
 
     /**
+     * Of these products, the ones still on sale, in the order given.
+     *
+     * Lists built from ids a customer collected earlier - a wishlist, what
+     * they viewed - must not show products since hidden or deleted.
+     *
+     * @param  array<int>  $ids
+     * @return list<int>
+     */
+    public function visibleAmong(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $visible = $this->visible()->whereIn('id', $ids)->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+
+        return array_values(array_filter($ids, static fn (int $id): bool => in_array($id, $visible, true)));
+    }
+
+    /**
      * Products by id, in that order, loaded for display as cards.
      *
      * @param  array<int>  $ids

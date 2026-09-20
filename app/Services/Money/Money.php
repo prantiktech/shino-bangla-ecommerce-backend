@@ -31,6 +31,20 @@ final class Money
     }
 
     /**
+     * Poisha as taka for a person to read, without trailing zeros: 350000 is
+     * "3500", 350050 is "3500.5". Currency symbols and thousands separators
+     * are the frontend's business; this is for spreadsheets and messages.
+     */
+    public static function toTaka(?int $poisha): string
+    {
+        if ($poisha === null) {
+            return '';
+        }
+
+        return rtrim(rtrim(number_format($poisha / 100, 2, '.', ''), '0'), '.');
+    }
+
+    /**
      * Split a total into parts proportional to the weights, such that the parts
      * add up to the total exactly.
      *

@@ -186,6 +186,38 @@ Every failure has the same shape:
 | `GET` | `/api/v1/products/suggest?q=` | – | Live search: products, categories, brands |
 | `GET` | `/api/v1/products/{slug}` | – | Product page, every variant priced |
 | `GET` | `/api/v1/products/{slug}/related` | – | `type=related` (default), `cross_sell` or `upsell` |
+| `GET` | `/api/v1/locations` | – | Divisions, or the districts of one (`parent_id`) |
+| `GET` | `/api/v1/shipping/zones` | – | Delivery zones, charges and estimated days |
+| `GET` | `/api/v1/cart` | optional | The cart (`X-Cart-Token` for visitors) |
+| `POST` | `/api/v1/cart/items` | optional | Add an item; a visitor's first call returns a `token` |
+| `PATCH` | `/api/v1/cart/items/{id}` | optional | Change a line's quantity |
+| `DELETE` | `/api/v1/cart/items/{id}` | optional | Remove a line |
+| `POST` | `/api/v1/cart/items/{id}/save-for-later` | optional | Set a line aside |
+| `POST` | `/api/v1/cart/items/{id}/move-to-cart` | optional | Put it back |
+| `PUT` | `/api/v1/cart/coupon` | optional | Apply a coupon code |
+| `DELETE` | `/api/v1/cart/coupon` | optional | Remove the coupon |
+| `POST` | `/api/v1/cart/claim` | token | Fold a visitor's cart into the account |
+| `GET` | `/api/v1/me/addresses` | token | The address book |
+| `POST` | `/api/v1/me/addresses` | token | Save an address |
+| `PUT` | `/api/v1/me/addresses/{id}` | token | Edit an address |
+| `DELETE` | `/api/v1/me/addresses/{id}` | token | Delete an address |
+| `GET` | `/api/v1/me/wishlist` | token | Saved products |
+| `POST` | `/api/v1/me/wishlist` | token | Save a product |
+| `DELETE` | `/api/v1/me/wishlist/{product}` | token | Unsave a product |
+| `GET` | `/api/v1/me/recently-viewed` | token | Recently viewed products |
+| `POST` | `/api/v1/me/recently-viewed` | token | Note that a product was viewed |
+| `GET` | `/api/v1/admin/shipping-zones` | `shipping.view` | Delivery zones with their charges |
+| `POST` | `/api/v1/admin/shipping-zones` | `shipping.update` | Create a zone |
+| `PUT` | `/api/v1/admin/shipping-zones/{id}` | `shipping.update` | Edit a zone (sending `rates` replaces them) |
+| `DELETE` | `/api/v1/admin/shipping-zones/{id}` | `shipping.update` | Delete a zone |
+| `GET` | `/api/v1/admin/coupons` | `discounts.view` | Coupons (`status`: active, scheduled, expired, used_up) |
+| `POST` | `/api/v1/admin/coupons` | `discounts.create` | Create a coupon |
+| `PUT` | `/api/v1/admin/coupons/{id}` | `discounts.update` | Edit a coupon |
+| `DELETE` | `/api/v1/admin/coupons/{id}` | `discounts.delete` | Delete a coupon |
+| `GET` | `/api/v1/admin/flash-sales` | `discounts.view` | Flash sales (`running=1` for live ones) |
+| `POST` | `/api/v1/admin/flash-sales` | `discounts.create` | Create a sale with its prices |
+| `PUT` | `/api/v1/admin/flash-sales/{id}` | `discounts.update` | Edit a sale (sending `items` replaces them) |
+| `DELETE` | `/api/v1/admin/flash-sales/{id}` | `discounts.delete` | Delete a sale |
 | `GET` | `/api/v1/settings` | – | Store name, contact details, logo, payment methods on offer (publicly cacheable) |
 | `GET` | `/api/v1/admin/settings` | `settings.view` | Every store setting |
 | `PUT` | `/api/v1/admin/settings` | `settings.update` | Change settings; send only the keys being changed |
@@ -228,6 +260,21 @@ Every failure has the same shape:
 | `GET` | `/api/v1/admin/inventory/purchases` | `inventory.view` | Deliveries received |
 | `GET` | `/api/v1/admin/inventory/purchases/{id}` | `inventory.view` | One delivery with its lines |
 | `POST` | `/api/v1/admin/inventory/purchases` | `inventory.receive` | Record a delivery; adds the stock |
+
+**The cart works the same for visitors and customers.** A visitor's first
+`POST /cart/items` answers `201` with a `token`; send it back as
+`X-Cart-Token`. After signing in, `POST /cart/claim` with that header folds the
+visitor's cart into the customer's own - quantities are added up and trimmed to
+what may be bought, and doing it twice changes nothing. Pass `location_id` (a
+district) on any cart call to see the delivery charge in the totals.
+
+**Totals are worked out in one place** for the cart, Buy Now and checkout: each
+line is priced, a coupon's discount is split across the lines in proportion to
+their value (the odd poisha going to the largest remainders, so the parts add up
+exactly), VAT is charged per line on what is left at that product's category
+rate, then delivery is added - with VAT on delivery only if the store charges
+it. A coupon that stops applying is set aside in the cart with a note, and
+refused outright at checkout.
 
 **Stock only ever changes through the stock service**, which locks the row,
 refuses to go below zero (`409 INSUFFICIENT_STOCK`, with what is left per

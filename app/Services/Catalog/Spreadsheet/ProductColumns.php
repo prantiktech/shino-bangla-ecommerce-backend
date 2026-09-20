@@ -2,6 +2,8 @@
 
 namespace App\Services\Catalog\Spreadsheet;
 
+use App\Services\Money\Money;
+
 /**
  * The columns of a product spreadsheet, shared by import, export and the
  * blank template - so an exported file can be edited and imported straight
@@ -64,11 +66,7 @@ final class ProductColumns
      */
     public static function toTaka(?int $poisha): string
     {
-        if ($poisha === null) {
-            return '';
-        }
-
-        return rtrim(rtrim(number_format($poisha / 100, 2, '.', ''), '0'), '.');
+        return Money::toTaka($poisha);
     }
 
     /**
