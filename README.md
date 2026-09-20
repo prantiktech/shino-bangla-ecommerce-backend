@@ -206,6 +206,15 @@ Every failure has the same shape:
 | `DELETE` | `/api/v1/me/wishlist/{product}` | token | Unsave a product |
 | `GET` | `/api/v1/me/recently-viewed` | token | Recently viewed products |
 | `POST` | `/api/v1/me/recently-viewed` | token | Note that a product was viewed |
+| `POST` | `/api/v1/checkout/quote` | token | What the cart comes to, with the ways of paying on offer |
+| `POST` | `/api/v1/checkout` | token | Place the cart as an order (`Idempotency-Key`) |
+| `POST` | `/api/v1/buy-now/quote` | optional | What one item comes to |
+| `POST` | `/api/v1/buy-now` | optional | Order one item; a visitor must give a mobile number |
+| `GET` | `/api/v1/orders/track?number=&phone=` | – | Track an order without signing in |
+| `GET` | `/api/v1/me/orders` | token | The customer's orders, newest first |
+| `GET` | `/api/v1/me/orders/{number}` | token | One order with its timeline |
+| `POST` | `/api/v1/me/orders/{number}/cancel` | token | Cancel while pending or confirmed |
+| `GET` | `/api/v1/me/orders/{number}/invoice` | token | The invoice, as a PDF |
 | `GET` | `/api/v1/admin/shipping-zones` | `shipping.view` | Delivery zones with their charges |
 | `POST` | `/api/v1/admin/shipping-zones` | `shipping.update` | Create a zone |
 | `PUT` | `/api/v1/admin/shipping-zones/{id}` | `shipping.update` | Edit a zone (sending `rates` replaces them) |
@@ -260,6 +269,11 @@ Every failure has the same shape:
 | `GET` | `/api/v1/admin/inventory/purchases` | `inventory.view` | Deliveries received |
 | `GET` | `/api/v1/admin/inventory/purchases/{id}` | `inventory.view` | One delivery with its lines |
 | `POST` | `/api/v1/admin/inventory/purchases` | `inventory.receive` | Record a delivery; adds the stock |
+| `GET` | `/api/v1/admin/orders` | `orders.view` | Orders, filtered by status, payment, date or `q` |
+| `GET` | `/api/v1/admin/orders/{id}` | `orders.view` | One order, its lines, history and allowed next steps |
+| `POST` | `/api/v1/admin/orders/{id}/status` | depends | Move the order on (see below) |
+| `POST` | `/api/v1/admin/orders/{id}/payment` | `orders.update` | Record a cash or bank payment; confirms the order |
+| `GET` | `/api/v1/admin/orders/{id}/invoice` | `orders.view` | The invoice, as a PDF |
 
 **The cart works the same for visitors and customers.** A visitor's first
 `POST /cart/items` answers `201` with a `token`; send it back as
@@ -275,6 +289,51 @@ exactly), VAT is charged per line on what is left at that product's category
 rate, then delivery is added - with VAT on delivery only if the store charges
 it. A coupon that stops applying is set aside in the cart with a note, and
 refused outright at checkout.
+
+**Orders keep their own copy of everything.** Product names, prices, VAT rates
+and the delivery address are written onto the order as they were at the moment
+it was placed, so putting prices up, editing a product or moving house never
+rewrites a past order. Orders are addressed by their number (`260920-K4M2P`),
+never by a row id.
+
+**Every order starts Pending**, however it is paid for. Cash on delivery and
+bank transfer wait for staff to confirm them - that is the shop's rule. An
+online payment confirms the order by itself, but only once the gateway has been
+asked and agrees it was paid. Stock is held from the moment the order is
+placed, and put back exactly once when it is cancelled or returned. An online
+order nobody pays for is cancelled when its payment window passes
+(`order_payment_timeout_minutes`, default 30).
+
+Where an order may go next, and what each step needs:
+
+| From | May become | Permission |
+|---|---|---|
+| Pending | Confirmed, Cancelled | `orders.update`, `orders.cancel` |
+| Confirmed | Processing, Cancelled | `orders.update`, `orders.cancel` |
+| Processing | Packed, Cancelled | `orders.fulfil`, `orders.cancel` |
+| Packed | Shipped, Cancelled | `orders.fulfil`, `orders.cancel` |
+| Shipped | Delivered, Returned | `orders.fulfil`, `orders.refund` |
+| Delivered | Returned | `orders.refund` |
+| Cancelled, Returned | Refunded | `orders.refund` |
+
+Anything else is refused with `409 INVALID_ORDER_TRANSITION`. Each order's
+detail carries `allowed_transitions`, each with the permission it needs, so the
+status screen can offer only what this member of staff may actually do. A
+customer may cancel their own order only while it is Pending or Confirmed
+(`409 ORDER_NOT_CANCELLABLE` after that).
+
+**Buy Now takes an order without an account.** One item, a name, a **mobile
+number** (required) and where it goes. The number is what the shop rings to
+confirm, what tracks the order at `GET /orders/track`, and what later joins the
+order to an account - but only once that account has proved the number is
+theirs by verifying it with a code. Tracking answers the same `404` for a wrong
+number as for an order that does not exist, so it cannot be used to find out
+who shops here.
+
+**Send an `Idempotency-Key` header when placing an order.** If the connection
+drops and the app retries, the same key returns the order already placed rather
+than placing a second one; the same key with a different order is refused with
+`409 IDEMPOTENCY_CONFLICT`.
 
 **Stock only ever changes through the stock service**, which locks the row,
 refuses to go below zero (`409 INSUFFICIENT_STOCK`, with what is left per
@@ -454,8 +513,9 @@ the back office should use to decide what to render.
 - [ ] `php artisan config:cache route:cache event:cache` in the release step
 - [ ] `php artisan storage:link` once, so uploaded images are served
 - [ ] A cron entry running `php artisan schedule:run` every minute (activity-log
-      pruning, unattached upload cleanup, and later order expiry)
-- [ ] A queue worker running permanently (`php artisan queue:work`) - spreadsheet imports and mail need it
+      pruning, unattached upload cleanup, and unpaid-order expiry every five
+      minutes - without it, abandoned online payments hold their stock for good)
+- [ ] A queue worker running permanently (`php artisan queue:work`) - spreadsheet imports, order emails and SMS need it
 - [ ] `SMS_DRIVER` set to a real gateway before customers sign up by phone - the `log` driver writes codes to the log
 - [ ] `GOOGLE_CLIENT_ID` set to the frontend's Google OAuth client id
 - [ ] PHP's GD extension built with WebP support (`php -r 'var_dump(gd_info()["WebP Support"]);'`)

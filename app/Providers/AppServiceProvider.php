@@ -3,6 +3,11 @@
 namespace App\Providers;
 
 use App\Enums\RoleName;
+use App\Events\ContactVerified;
+use App\Events\OrderPlaced;
+use App\Events\OrderStatusChanged;
+use App\Listeners\LinkGuestOrders;
+use App\Listeners\SendOrderNotifications;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Media;
@@ -21,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
@@ -54,6 +60,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configurePasswordPolicy();
         $this->configureAuthorization();
         $this->configureRateLimiting();
+        $this->configureEventListeners();
     }
 
     /**
@@ -80,6 +87,17 @@ class AppServiceProvider extends ServiceProvider
         if ($proxies !== null && $proxies !== []) {
             TrustProxies::at($proxies);
         }
+    }
+
+    /**
+     * Who listens for what. Kept explicit rather than discovered, so the
+     * consequences of an event are visible in one place.
+     */
+    protected function configureEventListeners(): void
+    {
+        Event::listen(ContactVerified::class, LinkGuestOrders::class);
+        Event::listen(OrderPlaced::class, [SendOrderNotifications::class, 'placed']);
+        Event::listen(OrderStatusChanged::class, [SendOrderNotifications::class, 'statusChanged']);
     }
 
     /**
@@ -226,6 +244,26 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('google', static fn (Request $request): Limit => Limit::perMinute(
             (int) config('security.rate_limits.google')
         )->by('google:'.$request->ip()));
+
+        // Buy Now is the one way to order without an account, so it is capped
+        // both per mobile number and per host: a number cannot be used to
+        // place order after order, and one host cannot work through numbers.
+        RateLimiter::for('guest-order', function (Request $request): array {
+            $perMinute = (int) config('security.rate_limits.guest_order');
+            $phone = (string) $request->input('phone');
+
+            return [
+                Limit::perMinute($perMinute)->by('guest-order:'.$phone),
+                Limit::perMinute($perMinute * 2)->by('guest-order-host:'.$request->ip()),
+            ];
+        });
+
+        // Tracking answers the same way for a wrong pair as for an unknown
+        // order, so the only way to learn anything from it is to try many -
+        // which this stops.
+        RateLimiter::for('order-track', static fn (Request $request): Limit => Limit::perMinute(
+            (int) config('security.rate_limits.order_track')
+        )->by('order-track:'.$request->ip()));
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\Admin\FlashSaleController;
 use App\Http\Controllers\Api\V1\Admin\InventoryController;
 use App\Http\Controllers\Api\V1\Admin\MediaController;
 use App\Http\Controllers\Api\V1\Admin\OptionTypeController;
+use App\Http\Controllers\Api\V1\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Api\V1\Admin\ProductBulkController;
 use App\Http\Controllers\Api\V1\Admin\ProductController;
 use App\Http\Controllers\Api\V1\Admin\ProductImageController;
@@ -33,7 +34,10 @@ use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\PublicSettingsController;
 use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\Shop\AddressController;
+use App\Http\Controllers\Api\V1\Shop\BuyNowController;
 use App\Http\Controllers\Api\V1\Shop\CartController;
+use App\Http\Controllers\Api\V1\Shop\CheckoutController;
+use App\Http\Controllers\Api\V1\Shop\OrderController;
 use App\Http\Controllers\Api\V1\Shop\RecentlyViewedController;
 use App\Http\Controllers\Api\V1\Shop\ShippingController;
 use App\Http\Controllers\Api\V1\Shop\WishlistController;
@@ -125,6 +129,29 @@ Route::post('cart/claim', [CartController::class, 'claim'])
     ->middleware(['auth:sanctum', 'active'])
     ->name('cart.claim');
 
+/*
+ * Buy Now: one item, ordered from its product page without an account.
+ *
+ * A visitor must give a mobile number - it confirms the order, tracks it, and
+ * is what joins the order to an account later. Placing one is limited per
+ * number and per address, since it is the only way to order without signing in.
+ */
+Route::prefix('buy-now')->name('buy-now.')->middleware('optional.auth')->group(function (): void {
+    Route::post('quote', [BuyNowController::class, 'quote'])->name('quote');
+
+    Route::post('/', [BuyNowController::class, 'store'])
+        ->middleware('throttle:guest-order')
+        ->name('store');
+});
+
+/*
+ * Tracking an order without signing in: its number and the mobile number it
+ * was placed with. A wrong pair answers exactly as an unknown order does.
+ */
+Route::get('orders/track', [OrderController::class, 'track'])
+    ->middleware('throttle:order-track')
+    ->name('orders.track');
+
 Route::prefix('auth')->name('auth.')->group(function (): void {
 
     /*
@@ -206,6 +233,18 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
     Route::post('me/addresses', [AddressController::class, 'store'])->name('me.addresses.store');
     Route::put('me/addresses/{address}', [AddressController::class, 'update'])->whereNumber('address')->name('me.addresses.update');
     Route::delete('me/addresses/{address}', [AddressController::class, 'destroy'])->whereNumber('address')->name('me.addresses.destroy');
+
+    /*
+     * Checkout. `Idempotency-Key` on the order makes a retried request return
+     * the order already placed instead of placing a second one.
+     */
+    Route::post('checkout/quote', [CheckoutController::class, 'quote'])->name('checkout.quote');
+    Route::post('checkout', [CheckoutController::class, 'store'])->name('checkout.store');
+
+    Route::get('me/orders', [OrderController::class, 'index'])->name('me.orders.index');
+    Route::get('me/orders/{number}', [OrderController::class, 'show'])->name('me.orders.show');
+    Route::post('me/orders/{number}/cancel', [OrderController::class, 'cancel'])->name('me.orders.cancel');
+    Route::get('me/orders/{number}/invoice', [OrderController::class, 'invoice'])->name('me.orders.invoice');
 
     Route::get('me/wishlist', [WishlistController::class, 'index'])->name('me.wishlist.index');
     Route::post('me/wishlist', [WishlistController::class, 'store'])->name('me.wishlist.store');
@@ -559,4 +598,33 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:discounts.delete')
         ->whereNumber('flashSale')
         ->name('flash-sales.destroy');
+
+    /*
+     * Orders. Reading them needs `orders.view`; moving one on needs whichever
+     * permission that step calls for, which the controller checks against the
+     * status being moved to.
+     */
+    Route::get('orders', [AdminOrderController::class, 'index'])
+        ->middleware('permission:orders.view')
+        ->name('orders.index');
+
+    Route::get('orders/{order}', [AdminOrderController::class, 'show'])
+        ->middleware('permission:orders.view')
+        ->whereNumber('order')
+        ->name('orders.show');
+
+    Route::post('orders/{order}/status', [AdminOrderController::class, 'updateStatus'])
+        ->middleware('permission:orders.view')
+        ->whereNumber('order')
+        ->name('orders.status');
+
+    Route::post('orders/{order}/payment', [AdminOrderController::class, 'markPaid'])
+        ->middleware('permission:orders.update')
+        ->whereNumber('order')
+        ->name('orders.payment');
+
+    Route::get('orders/{order}/invoice', [AdminOrderController::class, 'invoice'])
+        ->middleware('permission:orders.view')
+        ->whereNumber('order')
+        ->name('orders.invoice');
 });

@@ -1,0 +1,112 @@
+<?php
+
+namespace App\Http\Resources\Api\V1\Admin;
+
+use App\Enums\OrderStatus;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\OrderStatusHistory;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * An order in the back office: everything the customer sees, plus what it
+ * cost the shop, who has touched it, and where it may go next.
+ *
+ * `allowed_transitions` is the list the status screen offers; each entry names
+ * the permission it needs, so the frontend can grey out what this member of
+ * staff may not do. The API checks it again either way.
+ *
+ * @mixin Order
+ */
+class OrderResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'number' => $this->number,
+            'status' => $this->status,
+            'payment_status' => $this->payment_status,
+            'payment_method' => $this->payment_method,
+            'payment_method_label' => $this->payment_method->label(),
+            'source' => $this->source,
+
+            'customer' => [
+                'id' => $this->user_id,
+                'is_guest' => $this->is_guest,
+                'name' => $this->contact_name,
+                'phone' => $this->contact_phone,
+                'email' => $this->contact_email,
+                'account_type' => $this->account_type,
+                'group' => $this->customer_group_name,
+            ],
+
+            'shipping_address' => $this->shipping_address,
+            'billing_address' => $this->billing_address ?? $this->shipping_address,
+            'delivery' => [
+                'zone_id' => $this->shipping_zone_id,
+                'zone' => $this->shipping_zone_name,
+                'days_min' => $this->delivery_days_min,
+                'days_max' => $this->delivery_days_max,
+                'weight_grams' => $this->weight_grams,
+            ],
+
+            'items' => $this->whenLoaded('items', fn () => $this->items->map(fn (OrderItem $item): array => [
+                'id' => $item->id,
+                'product_id' => $item->product_id,
+                'variant_id' => $item->product_variant_id,
+                'name' => $item->product_name,
+                'label' => $item->variant_label,
+                'sku' => $item->sku,
+                'image' => $item->image_url,
+                'quantity' => $item->quantity,
+                'unit_price' => $item->unit_price,
+                'unit_cost' => $item->unit_cost,
+                'price_source' => $item->price_source,
+                'discount' => $item->discount_amount,
+                'vat_rate_bp' => $item->vat_rate_bp,
+                'vat' => $item->vat_amount,
+                'line_total' => $item->line_total,
+            ])->all()),
+
+            'totals' => [
+                'subtotal' => $this->subtotal,
+                'discount' => $this->discount_total,
+                'vat' => $this->vat_total,
+                'shipping' => $this->shipping_total,
+                'shipping_vat' => $this->shipping_vat,
+                'grand_total' => $this->grand_total,
+                'cost' => $this->whenLoaded('items', fn (): int => (int) $this->items->sum(
+                    static fn (OrderItem $item): int => ($item->unit_cost ?? 0) * $item->quantity,
+                )),
+            ],
+            'coupon_code' => $this->coupon_code,
+            'currency' => $this->currency,
+            'customer_note' => $this->customer_note,
+
+            'allowed_transitions' => array_map(static fn (OrderStatus $status): array => [
+                'status' => $status,
+                'permission' => $status->permission(),
+            ], $this->status->allowedNext()),
+
+            'payment_expires_at' => $this->payment_expires_at,
+            'stock_released_at' => $this->stock_released_at,
+            'placed_at' => $this->placed_at,
+            'confirmed_at' => $this->confirmed_at,
+            'delivered_at' => $this->delivered_at,
+            'cancelled_at' => $this->cancelled_at,
+
+            'history' => $this->whenLoaded('history', fn () => $this->history->map(fn (OrderStatusHistory $entry): array => [
+                'from' => $entry->from_status,
+                'to' => $entry->to_status,
+                'note' => $entry->note,
+                'by' => $entry->user?->name,
+                'at' => $entry->created_at,
+            ])->all()),
+        ];
+    }
+}

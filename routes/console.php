@@ -23,3 +23,6 @@ Schedule::command('accounts:prune-unverified')->dailyAt('03:15')->onOneServer();
 Schedule::command('model:prune', ['--model' => [App\Models\OtpCode::class]])->dailyAt('03:30')->onOneServer();
 
 Schedule::command('inventory:low-stock-digest')->dailyAt('08:00')->onOneServer();
+
+// An online order that was never paid for holds stock nobody is buying.
+Schedule::command('orders:expire-unpaid')->everyFiveMinutes()->onOneServer()->withoutOverlapping();

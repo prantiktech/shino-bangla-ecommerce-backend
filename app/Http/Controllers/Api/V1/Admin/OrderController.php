@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Admin;
+
+use App\Enums\OrderSource;
+use App\Enums\OrderStatus;
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentStatus;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Admin\MarkOrderPaidRequest;
+use App\Http\Requests\Api\V1\Admin\UpdateOrderStatusRequest;
+use App\Http\Resources\Api\V1\Admin\OrderListResource;
+use App\Http\Resources\Api\V1\Admin\OrderResource;
+use App\Models\Order;
+use App\Services\Orders\InvoiceRenderer;
+use App\Services\Orders\OrderStatusService;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Orders, as the shop works through them.
+ *
+ * Reading needs `orders.view`. Moving an order on needs whichever permission
+ * that step calls for - packing is `orders.fulfil`, cancelling is
+ * `orders.cancel`, refunding is `orders.refund` - so a packer cannot write off
+ * an order and a bookkeeper cannot mark one shipped.
+ */
+class OrderController extends Controller
+{
+    public function __construct(
+        protected OrderStatusService $statuses,
+        protected InvoiceRenderer $invoices,
+    ) {}
+
+    /**
+     * The order list, newest first. Requires `orders.view`.
+     *
+     * Filters: `status`, `payment_status`, `payment_method`, `source`,
+     * `customer_id`, `zone_id` (delivery zone), `from` and `to` (dates), and `q` - an
+     * order number, a mobile number or a customer's name.
+     */
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $query = Order::query()->withCount('items');
+
+        if ($request->filled('q')) {
+            $term = '%'.addcslashes($request->string('q')->toString(), '%_\\').'%';
+
+            $query->where(static fn (Builder $query) => $query
+                ->where('number', 'like', $term)
+                ->orWhere('contact_phone', 'like', $term)
+                ->orWhere('contact_name', 'like', $term));
+        }
+
+        $filters = [
+            'status' => OrderStatus::tryFrom($request->string('status')->toString()),
+            'payment_status' => PaymentStatus::tryFrom($request->string('payment_status')->toString()),
+            'payment_method' => PaymentMethod::tryFrom($request->string('payment_method')->toString()),
+            'source' => OrderSource::tryFrom($request->string('source')->toString()),
+        ];
+
+        foreach ($filters as $field => $value) {
+            if ($value !== null) {
+                $query->where($field, $value->value);
+            }
+        }
+
+        if ($request->filled('customer_id')) {
+            $query->where('user_id', $request->integer('customer_id'));
+        }
+
+        if ($request->filled('zone_id')) {
+            $query->where('shipping_zone_id', $request->integer('zone_id'));
+        }
+
+        if ($request->filled('from')) {
+            $query->where('placed_at', '>=', $request->date('from'));
+        }
+
+        if ($request->filled('to')) {
+            $query->where('placed_at', '<=', $request->date('to'));
+        }
+
+        $query->orderByDesc('placed_at')->orderByDesc('id');
+
+        return OrderListResource::collection($query->paginate($this->perPage($request)));
+    }
+
+    /**
+     * One order in full, with its lines and everything that has happened to
+     * it. Requires `orders.view`.
+     */
+    public function show(Order $order): OrderResource
+    {
+        return new OrderResource($order->load(['items', 'history.user:id,name']));
+    }
+
+    /**
+     * Move the order on: confirm, pack, ship, deliver, cancel, return, refund.
+     *
+     * Only the steps allowed from where it is now are accepted; anything else
+     * is refused with `INVALID_ORDER_TRANSITION` rather than being forced.
+     * Cancelling or returning puts the stock back.
+     */
+    public function updateStatus(UpdateOrderStatusRequest $request, Order $order): OrderResource
+    {
+        $actor = $this->authenticatedUser($request);
+        $status = OrderStatus::from($request->string('status')->toString());
+        $needed = $status->permission();
+
+        if (! $actor->can($needed->value)) {
+            throw new AuthorizationException("Moving an order to {$status->value} needs the {$needed->value} permission.");
+        }
+
+        $this->statuses->transition(
+            $order,
+            $status,
+            $actor,
+            $request->filled('note') ? $request->string('note')->toString() : null,
+        );
+
+        return new OrderResource($order->refresh()->load(['items', 'history.user:id,name']));
+    }
+
+    /**
+     * Record that a cash or bank-transfer order has been paid for. Requires
+     * `orders.update`. An order still waiting is confirmed at the same time -
+     * there is nothing left for the shop to check.
+     */
+    public function markPaid(MarkOrderPaidRequest $request, Order $order): OrderResource
+    {
+        $actor = $this->authenticatedUser($request);
+
+        $this->statuses->markPaid(
+            $order,
+            $actor,
+            $request->filled('note') ? $request->string('note')->toString() : null,
+        );
+
+        return new OrderResource($order->refresh()->load(['items', 'history.user:id,name']));
+    }
+
+    /**
+     * The order's invoice, as a PDF. Requires `orders.view`.
+     */
+    public function invoice(Order $order): Response
+    {
+        return new Response($this->invoices->render($order), Response::HTTP_OK, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$this->invoices->filename($order).'"',
+        ]);
+    }
+}

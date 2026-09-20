@@ -210,6 +210,17 @@ class CartService
     }
 
     /**
+     * Whether this many of a variant may be bought right now - used by Buy
+     * Now, which has no cart line to have checked it already.
+     *
+     * @throws QuantityOutOfRangeException|InsufficientStockException
+     */
+    public function assertBuyable(ProductVariant $variant, int $quantity): void
+    {
+        $this->assertQuantityAllowed($variant, $quantity);
+    }
+
+    /**
      * @throws QuantityOutOfRangeException|InsufficientStockException
      */
     protected function assertQuantityAllowed(ProductVariant $variant, int $quantity): void

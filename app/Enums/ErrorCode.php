@@ -87,6 +87,21 @@ enum ErrorCode: string
     /** Nothing delivers to that address. */
     case ShippingUnavailable = 'SHIPPING_UNAVAILABLE';
 
+    /** The order cannot move from where it is to that status. */
+    case InvalidOrderTransition = 'INVALID_ORDER_TRANSITION';
+
+    /** The order has gone too far to be cancelled by the customer. */
+    case OrderNotCancellable = 'ORDER_NOT_CANCELLABLE';
+
+    /** The same Idempotency-Key was used for a different order. */
+    case IdempotencyConflict = 'IDEMPOTENCY_CONFLICT';
+
+    /** There is nothing to order. */
+    case EmptyCart = 'EMPTY_CART';
+
+    /** That way of paying is switched off. */
+    case PaymentMethodUnavailable = 'PAYMENT_METHOD_UNAVAILABLE';
+
     /** Not enough stock for the quantity asked for. `errors` lists what is available. */
     case InsufficientStock = 'INSUFFICIENT_STOCK';
 

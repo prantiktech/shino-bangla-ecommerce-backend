@@ -1,0 +1,240 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Enums\OrderSource;
+use App\Enums\OrderStatus;
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentStatus;
+use App\Enums\PermissionName;
+use App\Models\Category;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\User;
+use App\Services\Checkout\OrderDraft;
+use App\Services\Checkout\PlaceOrder;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Notification;
+use Tests\ApiTestCase;
+
+/**
+ * Working through orders in the back office: who may move one on, where it may
+ * go, and what happens to the stock when it stops.
+ */
+class OrderManagementTest extends ApiTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Notification::fake();
+    }
+
+    protected function variant(int $stock = 10): ProductVariant
+    {
+        $category = Category::factory()->create(['vat_rate_bp' => 0]);
+        $variant = Product::factory()->create(['category_id' => $category->id])->variants()->firstOrFail();
+        $variant->forceFill(['price' => 100_000, 'stock' => $stock])->save();
+
+        return $variant->load('product');
+    }
+
+    protected function order(?ProductVariant $variant = null, int $quantity = 1, PaymentMethod $method = PaymentMethod::CashOnDelivery): Order
+    {
+        $variant ??= $this->variant();
+
+        return app(PlaceOrder::class)->place(new OrderDraft(
+            lines: [['variant' => $variant, 'quantity' => $quantity]],
+            customer: null,
+            contactName: 'Rafi Ahmed',
+            contactPhone: '+8801712345678',
+            contactEmail: null,
+            shippingAddress: ['name' => 'Rafi Ahmed', 'phone' => '+8801712345678', 'line1' => 'House 12'],
+            billingAddress: null,
+            districtId: null,
+            paymentMethod: $method,
+            source: OrderSource::BuyNow,
+        ));
+    }
+
+    protected function staff(PermissionName ...$permissions): string
+    {
+        return $this->tokenFor(User::factory()->withPermissions(...$permissions)->create());
+    }
+
+    public function test_staff_see_the_order_list_and_can_filter_it(): void
+    {
+        $this->order();
+        $paid = $this->order();
+        $paid->forceFill(['status' => OrderStatus::Confirmed, 'payment_status' => PaymentStatus::Paid])->save();
+
+        $token = $this->staff(PermissionName::OrdersView);
+
+        $this->withToken($token)->getJson(route('api.v1.admin.orders.index'))
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.item_count', 1);
+
+        $this->withToken($token)->getJson(route('api.v1.admin.orders.index', ['status' => 'confirmed']))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.number', $paid->number);
+
+        $this->withToken($token)->getJson(route('api.v1.admin.orders.index', ['q' => '01712345678']))
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $this->withToken($token)->getJson(route('api.v1.admin.orders.index', ['q' => 'nobody']))
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_an_order_moves_only_where_its_status_allows(): void
+    {
+        $order = $this->order();
+        $token = $this->staff(
+            PermissionName::OrdersView,
+            PermissionName::OrdersUpdate,
+            PermissionName::OrdersFulfil,
+        );
+
+        // Pending cannot jump straight to delivered.
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.status', $order), ['status' => 'delivered'])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'INVALID_ORDER_TRANSITION');
+
+        foreach (['confirmed', 'processing', 'packed', 'shipped', 'delivered'] as $step) {
+            $this->withToken($token)
+                ->postJson(route('api.v1.admin.orders.status', $order), ['status' => $step])
+                ->assertOk()
+                ->assertJsonPath('data.status', $step);
+        }
+
+        $order->refresh();
+
+        $this->assertNotNull($order->confirmed_at);
+        $this->assertNotNull($order->delivered_at);
+        $this->assertCount(6, $order->history()->get(), 'Placing it and five moves.');
+    }
+
+    public function test_each_step_needs_its_own_permission(): void
+    {
+        $order = $this->order();
+
+        // May confirm, but not cancel.
+        $token = $this->staff(PermissionName::OrdersView, PermissionName::OrdersUpdate);
+
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.status', $order), ['status' => 'cancelled'])
+            ->assertForbidden();
+
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.status', $order), ['status' => 'confirmed'])
+            ->assertOk();
+
+        // Packing is a different job again.
+        $this->asFreshRequest()->withToken($token)
+            ->postJson(route('api.v1.admin.orders.status', $order), ['status' => 'processing'])
+            ->assertOk();
+
+        $this->asFreshRequest()->withToken($token)
+            ->postJson(route('api.v1.admin.orders.status', $order), ['status' => 'packed'])
+            ->assertForbidden();
+    }
+
+    public function test_cancelling_puts_the_stock_back_once(): void
+    {
+        $variant = $this->variant(stock: 10);
+        $order = $this->order($variant, quantity: 3);
+
+        $this->assertSame(7, $variant->refresh()->stock);
+
+        $token = $this->staff(PermissionName::OrdersView, PermissionName::OrdersCancel, PermissionName::OrdersRefund);
+
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.status', $order), ['status' => 'cancelled', 'note' => 'Customer unreachable'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'cancelled');
+
+        $this->assertSame(10, $variant->refresh()->stock);
+
+        // Refunding a cancelled order must not hand the stock back twice.
+        $this->asFreshRequest()->withToken($token)
+            ->postJson(route('api.v1.admin.orders.status', $order), ['status' => 'refunded'])
+            ->assertOk();
+
+        $this->assertSame(10, $variant->refresh()->stock);
+    }
+
+    public function test_marking_a_cash_order_paid_confirms_it(): void
+    {
+        $order = $this->order();
+        $token = $this->staff(PermissionName::OrdersView, PermissionName::OrdersUpdate);
+
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.payment', $order), ['note' => 'Cash received at the counter'])
+            ->assertOk()
+            ->assertJsonPath('data.payment_status', PaymentStatus::Paid->value)
+            ->assertJsonPath('data.status', OrderStatus::Confirmed->value);
+    }
+
+    public function test_the_order_detail_offers_only_the_steps_that_are_allowed(): void
+    {
+        $order = $this->order();
+
+        $this->withToken($this->staff(PermissionName::OrdersView))
+            ->getJson(route('api.v1.admin.orders.show', $order))
+            ->assertOk()
+            ->assertJsonPath('data.allowed_transitions.0.status', 'confirmed')
+            ->assertJsonPath('data.allowed_transitions.0.permission', 'orders.update')
+            ->assertJsonPath('data.allowed_transitions.1.status', 'cancelled')
+            ->assertJsonPath('data.allowed_transitions.1.permission', 'orders.cancel')
+            ->assertJsonCount(2, 'data.allowed_transitions');
+    }
+
+    public function test_orders_need_their_permissions(): void
+    {
+        $order = $this->order();
+        $token = $this->staff(PermissionName::ProductsView);
+
+        $this->withToken($token)->getJson(route('api.v1.admin.orders.index'))->assertForbidden();
+        $this->withToken($token)->getJson(route('api.v1.admin.orders.show', $order))->assertForbidden();
+        $this->withToken($token)->getJson(route('api.v1.admin.orders.invoice', $order))->assertForbidden();
+        $this->withToken($token)->postJson(route('api.v1.admin.orders.payment', $order), [])->assertForbidden();
+    }
+
+    public function test_the_back_office_can_download_an_invoice(): void
+    {
+        $order = $this->order();
+
+        $response = $this->withToken($this->staff(PermissionName::OrdersView))
+            ->get(route('api.v1.admin.orders.invoice', $order))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        $this->assertStringStartsWith('%PDF-', (string) $response->getContent());
+    }
+
+    public function test_unpaid_online_orders_are_cancelled_when_their_window_passes(): void
+    {
+        $variant = $this->variant(stock: 5);
+
+        config(['services.sslcommerz.store_id' => 'testbox']);
+        $online = $this->order($variant, quantity: 2, method: PaymentMethod::SslCommerz);
+        $cash = $this->order($this->variant(), quantity: 1);
+
+        $this->assertSame(3, $variant->refresh()->stock);
+        $this->assertNotNull($online->payment_expires_at);
+
+        $this->travelTo(now()->addHour());
+        $this->assertSame(0, Artisan::call('orders:expire-unpaid'));
+
+        $this->assertSame(OrderStatus::Cancelled, $online->refresh()->status);
+        $this->assertSame(5, $variant->refresh()->stock, 'The stock goes back on the shelf.');
+
+        // Cash orders are not waiting on a gateway, so they are left alone.
+        $this->assertSame(OrderStatus::Pending, $cash->refresh()->status);
+    }
+}
