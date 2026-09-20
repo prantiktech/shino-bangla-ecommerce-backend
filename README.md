@@ -798,6 +798,10 @@ under a shipped frontend.
 
 ## Deployment
 
+**[DEPLOYMENT.md](DEPLOYMENT.md) is the step-by-step guide**: packages, MySQL,
+the `.env` line by line, nginx, the queue worker, cron, and what changes when
+the SMS gateway and SSLCommerz credentials arrive.
+
 Development is native (`php artisan serve`) but nothing is tied to it: every
 setting is environment-driven, and there are no host-specific paths, so Docker
 or Laravel Sail can be dropped in later without touching application code.
