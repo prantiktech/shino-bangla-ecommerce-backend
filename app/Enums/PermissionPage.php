@@ -34,6 +34,8 @@ enum PermissionPage: string
     case Storefront = 'storefront';
     case Content = 'content';
     case Marketing = 'marketing';
+    case Dashboard = 'dashboard';
+    case ActivityLog = 'activity-log';
 
     /**
      * The page's name as the back office should display it.
@@ -58,6 +60,8 @@ enum PermissionPage: string
             self::Storefront => 'Home page & banners',
             self::Content => 'Pages & FAQs',
             self::Marketing => 'Newsletter',
+            self::Dashboard => 'Dashboard',
+            self::ActivityLog => 'Activity log',
         };
     }
 

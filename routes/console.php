@@ -30,3 +30,6 @@ Schedule::command('orders:expire-unpaid')->everyFiveMinutes()->onOneServer()->wi
 // The gateway never says when a refund has actually gone through, so it is
 // asked.
 Schedule::command('payments:poll-refunds')->hourly()->onOneServer()->withoutOverlapping();
+
+// Report files hold every sale the shop has made; they do not linger.
+Schedule::command('reports:prune-exports')->dailyAt('04:00')->onOneServer();

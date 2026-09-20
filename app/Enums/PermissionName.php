@@ -59,6 +59,7 @@ enum PermissionName: string
     case ReviewsDelete = 'reviews.delete';
 
     case ReportsView = 'reports.view';
+    case ReportsExport = 'reports.export';
 
     case SettingsView = 'settings.view';
     case SettingsUpdate = 'settings.update';
@@ -87,6 +88,10 @@ enum PermissionName: string
 
     case MarketingView = 'marketing.view';
     case MarketingUpdate = 'marketing.update';
+
+    case DashboardView = 'dashboard.view';
+
+    case ActivityLogView = 'activity-log.view';
 
     /**
      * Every permission name, in declaration order.

@@ -286,6 +286,13 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('review-photo', static fn (Request $request): Limit => Limit::perMinute(
             (int) config('security.rate_limits.review_photo')
         )->by('review-photo:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
+        // View tracking is called on every page a shopper opens, so its
+        // ceiling is generous - it exists to stop one machine inventing
+        // traffic, not to police browsing.
+        RateLimiter::for('track', static fn (Request $request): Limit => Limit::perMinute(
+            (int) config('security.rate_limits.track')
+        )->by('track:'.$request->ip()));
     }
 
     /**

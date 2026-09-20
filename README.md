@@ -197,6 +197,7 @@ Every failure has the same shape:
 | `POST` | `/api/v1/contact` | optional | Send a message to the shop |
 | `POST` | `/api/v1/newsletter/subscribe` | – | Join the mailing list |
 | `POST` | `/api/v1/newsletter/unsubscribe` | – | Leave it, by the token in the email |
+| `POST` | `/api/v1/track/view` | – | Note a page or product view (counted after the response) |
 | `GET` | `/api/v1/cart` | optional | The cart (`X-Cart-Token` for visitors) |
 | `POST` | `/api/v1/cart/items` | optional | Add an item; a visitor's first call returns a `token` |
 | `PATCH` | `/api/v1/cart/items/{id}` | optional | Change a line's quantity |
@@ -320,6 +321,18 @@ Every failure has the same shape:
 | `GET` | `/api/v1/admin/newsletter/subscribers` | `marketing.view` | The mailing list |
 | `GET`/`POST`/`PUT` | `/api/v1/admin/newsletter/campaigns[/{id}]` | `marketing.*` | Write a mailing |
 | `POST` | `/api/v1/admin/newsletter/campaigns/{id}/send` | `marketing.update` | Send it (queued, in chunks) |
+| `GET` | `/api/v1/admin/dashboard` | `dashboard.view` | Sales, visitors, queues and the chart |
+| `GET` | `/api/v1/admin/reports` | `reports.view` | The reports that can be asked for |
+| `GET` | `/api/v1/admin/reports/{type}` | `reports.view` | One report: `columns`, `rows`, `totals` |
+| `POST` | `/api/v1/admin/reports/{type}/exports` | `reports.export` | Ask for it as a file (queued) |
+| `GET` | `/api/v1/admin/report-exports` | `reports.export` | Files asked for, and whether they are ready |
+| `GET` | `/api/v1/admin/report-exports/{id}/download` | `reports.export` | Download one |
+| `GET` | `/api/v1/admin/activity-log` | `activity-log.view` | Who did what, with before and after |
+| `GET` | `/api/v1/admin/activity-log/{type}/{id}` | `activity-log.view` | Everything that happened to one record |
+| `GET` | `/api/v1/admin/customers` | `customers.view` | Customers, with what each has spent |
+| `GET` | `/api/v1/admin/customers/{id}` | `customers.view` | One customer, with their addresses |
+| `PUT` | `/api/v1/admin/customers/{id}` | `customers.update` | Rename or deactivate |
+| `DELETE` | `/api/v1/admin/customers/{id}` | `customers.delete` | Delete a customer |
 
 **The cart works the same for visitors and customers.** A visitor's first
 `POST /cart/items` answers `201` with a `token`; send it back as
@@ -451,6 +464,31 @@ can write to, so both carry a honeypot field (`website`, which must be empty)
 and a tight rate limit. Subscribing answers the same way whether the address
 was already on the list or not. Every newsletter carries that reader's own
 unsubscribe link, which works without signing in.
+
+**Visitors are counted, not recorded.** `POST /track/view` reduces the caller
+to an HMAC of their address, their user agent **and the date**, which is stored
+instead of any of those. The date inside the hash is the point: the same person
+tomorrow hashes to something unrelated, so nobody can be followed from one day
+to the next, and no hash can be turned back into an address. Counting happens
+after the response is sent, so no shopper waits for the shop's bookkeeping.
+
+**Revenue means what the shop keeps.** Every figure on the dashboard and in the
+reports excludes orders that were cancelled, returned or refunded, and excludes
+VAT, which was never the shop's money. The one exception is the order report,
+which lists everything - that is the report people reconcile against.
+
+Reports are built from the figures each order recorded at the time - its
+prices, VAT rates and costs - never from today's catalogue, so a price rise
+cannot change what last month earned. Each comes back as `columns`, `rows` and
+`totals`, so one table component in the frontend renders any of them. Asking
+for one as a file (`xlsx`, `csv` or `pdf`) queues the work and returns an id to
+poll; **money in a file is written in taka, not poisha**, because a person
+opens it. Files are deleted after seven days by `reports:prune-exports`.
+
+**The activity log** has four streams (`admin`, `account`, `security`,
+`system`), keeps a year, and records the before and after of every change staff
+make - not that somebody changed a price, but what it was and what it became.
+It never contains passwords, tokens or one-time codes.
 
 **Stock only ever changes through the stock service**, which locks the row,
 refuses to go below zero (`409 INSUFFICIENT_STOCK`, with what is left per
@@ -632,7 +670,7 @@ the back office should use to decide what to render.
 - [ ] A cron entry running `php artisan schedule:run` every minute (activity-log
       pruning, unattached upload cleanup, unpaid-order expiry every five
       minutes - without it, abandoned online payments hold their stock for
-      good - and hourly refund polling)
+      good - hourly refund polling and daily deletion of expired report files)
 - [ ] A queue worker running permanently (`php artisan queue:work`) - spreadsheet imports, order emails and SMS need it
 - [ ] `SSLCOMMERZ_STORE_ID`/`_STORE_PASSWORD` set and `SSLCOMMERZ_SANDBOX=false`
       for live payments; with no store id the online method is simply not

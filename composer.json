@@ -71,7 +71,7 @@
             "@php artisan test"
         ],
         "docs": [
-            "@php artisan scramble:export"
+            "@php -d memory_limit=512M artisan scramble:export"
         ],
         "ci": [
             "@php artisan config:clear --ansi",

@@ -1,10 +1,13 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\ActivityLogController;
 use App\Http\Controllers\Api\V1\Admin\BannerController;
 use App\Http\Controllers\Api\V1\Admin\BrandController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\ContactMessageController as AdminContactMessageController;
 use App\Http\Controllers\Api\V1\Admin\CouponController;
+use App\Http\Controllers\Api\V1\Admin\CustomerController;
+use App\Http\Controllers\Api\V1\Admin\DashboardController;
 use App\Http\Controllers\Api\V1\Admin\FaqController as AdminFaqController;
 use App\Http\Controllers\Api\V1\Admin\FlashSaleController;
 use App\Http\Controllers\Api\V1\Admin\HomeSectionController;
@@ -20,6 +23,7 @@ use App\Http\Controllers\Api\V1\Admin\ProductImageController;
 use App\Http\Controllers\Api\V1\Admin\ProductTransferController;
 use App\Http\Controllers\Api\V1\Admin\PurchaseController;
 use App\Http\Controllers\Api\V1\Admin\RefundController;
+use App\Http\Controllers\Api\V1\Admin\ReportController;
 use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Api\V1\Admin\SettingAssetController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
@@ -59,6 +63,7 @@ use App\Http\Controllers\Api\V1\Storefront\NewsletterController;
 use App\Http\Controllers\Api\V1\Storefront\ReviewController;
 use App\Http\Controllers\Api\V1\Storefront\ReviewPhotoController;
 use App\Http\Controllers\Api\V1\Storefront\SitemapController;
+use App\Http\Controllers\Api\V1\Storefront\TrackViewController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -150,6 +155,14 @@ Route::post('newsletter/subscribe', [NewsletterController::class, 'subscribe'])
 
 Route::post('newsletter/unsubscribe', [NewsletterController::class, 'unsubscribe'])
     ->name('newsletter.unsubscribe');
+
+/*
+ * "Somebody is looking at this." Counted after the response is sent, and
+ * stored as a one-day hash - the shop counts visitors without recording them.
+ */
+Route::post('track/view', TrackViewController::class)
+    ->middleware('throttle:track')
+    ->name('track.view');
 
 /*
  * The cart. Visitors and signed-in customers use the same endpoints: a
@@ -932,4 +945,60 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:marketing.update')
         ->whereNumber('campaign')
         ->name('newsletter.campaigns.destroy');
+
+    /*
+     * The dashboard, the reports, the log and the customer list.
+     */
+    Route::get('dashboard', DashboardController::class)
+        ->middleware('permission:dashboard.view')
+        ->name('dashboard');
+
+    Route::get('reports', [ReportController::class, 'types'])
+        ->middleware('permission:reports.view')
+        ->name('reports.types');
+
+    Route::get('report-exports', [ReportController::class, 'exports'])
+        ->middleware('permission:reports.export')
+        ->name('reports.exports.index');
+
+    Route::get('report-exports/{reportExport}/download', [ReportController::class, 'download'])
+        ->middleware('permission:reports.export')
+        ->whereNumber('reportExport')
+        ->name('reports.exports.download');
+
+    Route::get('reports/{type}', [ReportController::class, 'show'])
+        ->middleware('permission:reports.view')
+        ->name('reports.show');
+
+    Route::post('reports/{type}/exports', [ReportController::class, 'export'])
+        ->middleware('permission:reports.export')
+        ->name('reports.exports.store');
+
+    Route::get('activity-log', [ActivityLogController::class, 'index'])
+        ->middleware('permission:activity-log.view')
+        ->name('activity-log.index');
+
+    Route::get('activity-log/{type}/{id}', [ActivityLogController::class, 'forSubject'])
+        ->middleware('permission:activity-log.view')
+        ->whereNumber('id')
+        ->name('activity-log.subject');
+
+    Route::get('customers', [CustomerController::class, 'index'])
+        ->middleware('permission:customers.view')
+        ->name('customers.index');
+
+    Route::get('customers/{customer}', [CustomerController::class, 'show'])
+        ->middleware('permission:customers.view')
+        ->whereNumber('customer')
+        ->name('customers.show');
+
+    Route::put('customers/{customer}', [CustomerController::class, 'update'])
+        ->middleware('permission:customers.update')
+        ->whereNumber('customer')
+        ->name('customers.update');
+
+    Route::delete('customers/{customer}', [CustomerController::class, 'destroy'])
+        ->middleware('permission:customers.delete')
+        ->whereNumber('customer')
+        ->name('customers.destroy');
 });
