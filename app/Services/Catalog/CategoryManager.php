@@ -81,9 +81,15 @@ class CategoryManager
             }
 
             // Siblings in display order, which for a nested set is `_lft`.
+            //
+            // Their `parent` is loaded because inserting next to one reads it
+            // when the moved category is changing parent - and lazy loading is
+            // refused outside production, so leaving it unloaded turns an
+            // ordinary move into a 500 everywhere but the live server.
             $siblings = Category::query()
                 ->where('parent_id', $parent?->id)
                 ->whereKeyNot($category->id)
+                ->with('parent')
                 ->orderBy('_lft')
                 ->get();
 

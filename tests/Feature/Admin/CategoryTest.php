@@ -77,6 +77,41 @@ class CategoryTest extends ApiTestCase
             ->assertJsonPath('data.*.name', ['Third', 'First', 'Second']);
     }
 
+    public function test_a_category_moves_to_a_new_parent_at_a_chosen_position(): void
+    {
+        $first = Category::factory()->create(['name' => 'First']);
+        Category::factory()->create(['name' => 'Second']);
+
+        $parent = Category::factory()->create(['name' => 'Parent']);
+        $child = Category::factory()->create(['name' => 'Child', 'parent_id' => $parent->id]);
+
+        $token = $this->manager();
+
+        // Changing parent *and* position at once: inserting next to a sibling
+        // reads that sibling's own parent, which is the case the reordering
+        // test above never reaches because those categories already share one.
+        $this->withToken($token)
+            ->putJson(route('api.v1.admin.categories.move', $child), ['parent_id' => null, 'position' => 0])
+            ->assertOk();
+
+        $this->withToken($token)->getJson(route('api.v1.admin.categories.index'))
+            ->assertJsonPath('data.*.name', ['Child', 'First', 'Second', 'Parent']);
+
+        // And back under a parent, in front of an existing child.
+        $sibling = Category::factory()->create(['name' => 'Sibling', 'parent_id' => $first->id]);
+
+        $this->withToken($token)
+            ->putJson(route('api.v1.admin.categories.move', $child), ['parent_id' => $first->id, 'position' => 0])
+            ->assertOk();
+
+        $this->assertSame(
+            ['Child', 'Sibling'],
+            Category::tree()->descendantsOf($first->id)->pluck('name')->all(),
+        );
+
+        $this->assertNotNull($sibling->id);
+    }
+
     public function test_a_category_cannot_be_moved_inside_itself(): void
     {
         $parent = Category::factory()->create();
