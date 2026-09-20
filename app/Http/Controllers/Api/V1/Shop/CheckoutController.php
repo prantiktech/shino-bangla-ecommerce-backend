@@ -16,6 +16,7 @@ use App\Services\Cart\CartResolver;
 use App\Services\Checkout\DraftBuilder;
 use App\Services\Checkout\PlaceOrder;
 use App\Services\Checkout\QuotePresenter;
+use App\Services\Payments\PaymentInitiator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -35,6 +36,7 @@ class CheckoutController extends Controller
         protected DraftBuilder $drafts,
         protected QuotePresenter $quotes,
         protected PlaceOrder $orders,
+        protected PaymentInitiator $payments,
     ) {}
 
     /**
@@ -80,6 +82,8 @@ class CheckoutController extends Controller
         }
 
         return OrderResource::make($placed->load(['items', 'history']))
+            // An online order comes back with where to send the shopper to pay.
+            ->additional(['payment' => $this->payments->tryStart($placed)])
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
     }

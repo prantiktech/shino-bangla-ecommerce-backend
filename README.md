@@ -215,6 +215,11 @@ Every failure has the same shape:
 | `GET` | `/api/v1/me/orders/{number}` | token | One order with its timeline |
 | `POST` | `/api/v1/me/orders/{number}/cancel` | token | Cancel while pending or confirmed |
 | `GET` | `/api/v1/me/orders/{number}/invoice` | token | The invoice, as a PDF |
+| `POST` | `/api/v1/orders/{number}/pay` | optional | Start or retry an online payment; returns `gateway_url` |
+| `POST` | `/api/v1/payments/sslcommerz/success` | – | Gateway redirect; confirms, then `303` into the frontend |
+| `POST` | `/api/v1/payments/sslcommerz/fail` | – | Gateway redirect for a refused payment |
+| `POST` | `/api/v1/payments/sslcommerz/cancel` | – | Gateway redirect when the shopper backs out |
+| `POST` | `/api/v1/payments/sslcommerz/ipn` | – | The gateway's own server-to-server callback |
 | `GET` | `/api/v1/admin/shipping-zones` | `shipping.view` | Delivery zones with their charges |
 | `POST` | `/api/v1/admin/shipping-zones` | `shipping.update` | Create a zone |
 | `PUT` | `/api/v1/admin/shipping-zones/{id}` | `shipping.update` | Edit a zone (sending `rates` replaces them) |
@@ -274,6 +279,8 @@ Every failure has the same shape:
 | `POST` | `/api/v1/admin/orders/{id}/status` | depends | Move the order on (see below) |
 | `POST` | `/api/v1/admin/orders/{id}/payment` | `orders.update` | Record a cash or bank payment; confirms the order |
 | `GET` | `/api/v1/admin/orders/{id}/invoice` | `orders.view` | The invoice, as a PDF |
+| `GET` | `/api/v1/admin/orders/{id}/refunds` | `orders.view` | Refunds made, and what is left to refund |
+| `POST` | `/api/v1/admin/orders/{id}/refunds` | `orders.refund` | Send money back (partial by default) |
 
 **The cart works the same for visitors and customers.** A visitor's first
 `POST /cart/items` answers `201` with a `token`; send it back as
@@ -334,6 +341,45 @@ who shops here.
 drops and the app retries, the same key returns the order already placed rather
 than placing a second one; the same key with a different order is refused with
 `409 IDEMPOTENCY_CONFLICT`.
+
+**Paying online goes through SSLCommerz.** An order placed with
+`payment_method: sslcommerz` comes back with a `payment` block carrying
+`gateway_url` - send the shopper there. If the gateway could not be reached,
+`payment` is `null` and the order still stands: call
+`POST /orders/{number}/pay` to try again (a guest gives the mobile number the
+order was placed with). Each attempt is recorded separately, so a card refused
+at eight and paid at ten are two rows against one order.
+
+**Nothing the browser brings back is believed.** The gateway posts the shopper
+to `/payments/sslcommerz/success`, and this API takes only the transaction and
+validation ids from that request before asking the gateway's validation API
+what really happened. An order is confirmed only if the gateway says VALID or
+VALIDATED, about the transaction we started, for an amount equal to the order
+total to the poisha, in the order's own currency. Then the shopper is
+redirected (`303`) to `APP_FRONTEND_URL/checkout/payment?status=…&order=…` -
+`paid`, `failed`, `cancelled`, `late` or `unknown`.
+
+The **IPN** endpoint is the one that matters for reliability: a shopper who
+closes the tab after paying never reaches the success URL, and without the
+gateway's own callback their order would sit unpaid until it expired. Both
+paths confirm through the same locked, idempotent code, so an IPN and a
+redirect racing each other confirm the order exactly once. Register the IPN URL
+in the SSLCommerz merchant panel as well - it is sent with each session, but
+the panel setting is what covers sessions that never got that far.
+
+**A payment that lands after an order was given up on is not taken quietly.**
+The attempt is recorded as `validated_after_cancel` and flagged on the order
+for staff (`payments[].needs_attention`), but the order stays cancelled: its
+stock went back on the shelf when it expired and may since have been sold.
+Somebody has to decide whether to refund the money or reinstate the order by
+hand.
+
+**Refunds** go back through the gateway the money came in by. They may be
+partial and repeated, never adding up to more than was paid
+(`409 REFUND_NOT_POSSIBLE`), and the order's `payment_status` becomes
+`partially_refunded` or `refunded` accordingly. SSLCommerz processes refunds in
+its own time and never calls back, so a refund stays `processing` until
+`payments:poll-refunds` (hourly) asks how it went.
 
 **Stock only ever changes through the stock service**, which locks the row,
 refuses to go below zero (`409 INSUFFICIENT_STOCK`, with what is left per
@@ -513,9 +559,16 @@ the back office should use to decide what to render.
 - [ ] `php artisan config:cache route:cache event:cache` in the release step
 - [ ] `php artisan storage:link` once, so uploaded images are served
 - [ ] A cron entry running `php artisan schedule:run` every minute (activity-log
-      pruning, unattached upload cleanup, and unpaid-order expiry every five
-      minutes - without it, abandoned online payments hold their stock for good)
+      pruning, unattached upload cleanup, unpaid-order expiry every five
+      minutes - without it, abandoned online payments hold their stock for
+      good - and hourly refund polling)
 - [ ] A queue worker running permanently (`php artisan queue:work`) - spreadsheet imports, order emails and SMS need it
+- [ ] `SSLCOMMERZ_STORE_ID`/`_STORE_PASSWORD` set and `SSLCOMMERZ_SANDBOX=false`
+      for live payments; with no store id the online method is simply not
+      offered and the shop still takes cash
+- [ ] The IPN URL (`/api/v1/payments/sslcommerz/ipn`) registered in the
+      SSLCommerz merchant panel - without it, a shopper who closes the tab
+      after paying leaves their order unpaid until it expires
 - [ ] `SMS_DRIVER` set to a real gateway before customers sign up by phone - the `log` driver writes codes to the log
 - [ ] `GOOGLE_CLIENT_ID` set to the frontend's Google OAuth client id
 - [ ] PHP's GD extension built with WebP support (`php -r 'var_dump(gd_info()["WebP Support"]);'`)

@@ -26,3 +26,7 @@ Schedule::command('inventory:low-stock-digest')->dailyAt('08:00')->onOneServer()
 
 // An online order that was never paid for holds stock nobody is buying.
 Schedule::command('orders:expire-unpaid')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+
+// The gateway never says when a refund has actually gone through, so it is
+// asked.
+Schedule::command('payments:poll-refunds')->hourly()->onOneServer()->withoutOverlapping();

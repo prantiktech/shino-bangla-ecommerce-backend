@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Checkout\DraftBuilder;
 use App\Services\Checkout\PlaceOrder;
 use App\Services\Checkout\QuotePresenter;
+use App\Services\Payments\PaymentInitiator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -29,6 +30,7 @@ class BuyNowController extends Controller
         protected DraftBuilder $drafts,
         protected QuotePresenter $quotes,
         protected PlaceOrder $orders,
+        protected PaymentInitiator $payments,
     ) {}
 
     /**
@@ -59,6 +61,7 @@ class BuyNowController extends Controller
         $order = $this->orders->place($this->drafts->fromItem($request, $customer, $data));
 
         return OrderResource::make($order->load(['items', 'history']))
+            ->additional(['payment' => $this->payments->tryStart($order)])
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
     }

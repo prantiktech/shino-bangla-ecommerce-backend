@@ -45,6 +45,27 @@ final class Money
     }
 
     /**
+     * Poisha as taka with both decimal places always present: 350000 is
+     * "3500.00". This is the form payment gateways expect on the wire, where
+     * "3500.5" would be read as an amount in its own right.
+     */
+    public static function toDecimal(int $poisha): string
+    {
+        return number_format($poisha / 100, 2, '.', '');
+    }
+
+    /**
+     * Taka as a gateway reports them ("3500.00") back to poisha.
+     *
+     * Rounded rather than truncated: a gateway that answers "2359.999999" for
+     * ৳2360.00 must not come back a poisha short and fail the amount check.
+     */
+    public static function fromDecimal(string|float|int $taka): int
+    {
+        return (int) round(((float) $taka) * 100);
+    }
+
+    /**
      * Split a total into parts proportional to the weights, such that the parts
      * add up to the total exactly.
      *

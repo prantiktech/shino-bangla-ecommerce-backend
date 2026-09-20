@@ -264,6 +264,12 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('order-track', static fn (Request $request): Limit => Limit::perMinute(
             (int) config('security.rate_limits.order_track')
         )->by('order-track:'.$request->ip()));
+
+        // Opening a payment session costs a call to the gateway, and a guest
+        // needs only an order number and a phone number to ask for one.
+        RateLimiter::for('payment-start', static fn (Request $request): Limit => Limit::perMinute(
+            (int) config('security.rate_limits.payment_start')
+        )->by('payment-start:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
     }
 
     /**

@@ -111,6 +111,7 @@ return [
         'catalog' => (int) env('RATE_LIMIT_CATALOG', 300),
         'guest_order' => (int) env('RATE_LIMIT_GUEST_ORDER', 5),
         'order_track' => (int) env('RATE_LIMIT_ORDER_TRACK', 20),
+        'payment_start' => (int) env('RATE_LIMIT_PAYMENT_START', 10),
     ],
 
     /*

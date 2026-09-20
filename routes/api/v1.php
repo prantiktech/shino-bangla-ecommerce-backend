@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\Admin\ProductController;
 use App\Http\Controllers\Api\V1\Admin\ProductImageController;
 use App\Http\Controllers\Api\V1\Admin\ProductTransferController;
 use App\Http\Controllers\Api\V1\Admin\PurchaseController;
+use App\Http\Controllers\Api\V1\Admin\RefundController;
 use App\Http\Controllers\Api\V1\Admin\SettingAssetController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
 use App\Http\Controllers\Api\V1\Admin\ShippingZoneController;
@@ -29,6 +30,7 @@ use App\Http\Controllers\Api\V1\Catalog\CategoryController as CatalogCategoryCon
 use App\Http\Controllers\Api\V1\Catalog\ProductController as CatalogProductController;
 use App\Http\Controllers\Api\V1\ContactController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\Payments\SslCommerzController;
 use App\Http\Controllers\Api\V1\PermissionController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\PublicSettingsController;
@@ -38,6 +40,7 @@ use App\Http\Controllers\Api\V1\Shop\BuyNowController;
 use App\Http\Controllers\Api\V1\Shop\CartController;
 use App\Http\Controllers\Api\V1\Shop\CheckoutController;
 use App\Http\Controllers\Api\V1\Shop\OrderController;
+use App\Http\Controllers\Api\V1\Shop\OrderPaymentController;
 use App\Http\Controllers\Api\V1\Shop\RecentlyViewedController;
 use App\Http\Controllers\Api\V1\Shop\ShippingController;
 use App\Http\Controllers\Api\V1\Shop\WishlistController;
@@ -151,6 +154,34 @@ Route::prefix('buy-now')->name('buy-now.')->middleware('optional.auth')->group(f
 Route::get('orders/track', [OrderController::class, 'track'])
     ->middleware('throttle:order-track')
     ->name('orders.track');
+
+/*
+ * Paying for an order that has already been placed - a first attempt whose
+ * gateway session could not be opened, or a retry after one was refused. A
+ * guest proves the order is theirs with the number it was placed with.
+ */
+Route::post('orders/{number}/pay', [OrderPaymentController::class, 'store'])
+    ->middleware(['optional.auth', 'throttle:payment-start'])
+    ->name('orders.pay');
+
+/*
+ * SSLCommerz.
+ *
+ * The three redirect routes are landed on by the shopper's browser being
+ * posted back from the gateway, and answer with a redirect into the frontend -
+ * the only endpoints in this API that are not JSON. `ipn` is the gateway's own
+ * server calling this one, and is what settles an order when the shopper
+ * closes the tab before coming back.
+ *
+ * Nothing in these requests is trusted: only the transaction id and validation
+ * id are read from them, and the gateway is then asked directly what happened.
+ */
+Route::prefix('payments/sslcommerz')->name('payments.sslcommerz.')->group(function (): void {
+    Route::post('success', [SslCommerzController::class, 'success'])->name('success');
+    Route::post('fail', [SslCommerzController::class, 'fail'])->name('fail');
+    Route::post('cancel', [SslCommerzController::class, 'cancel'])->name('cancel');
+    Route::post('ipn', [SslCommerzController::class, 'ipn'])->name('ipn');
+});
 
 Route::prefix('auth')->name('auth.')->group(function (): void {
 
@@ -627,4 +658,14 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:orders.view')
         ->whereNumber('order')
         ->name('orders.invoice');
+
+    Route::get('orders/{order}/refunds', [RefundController::class, 'index'])
+        ->middleware('permission:orders.view')
+        ->whereNumber('order')
+        ->name('orders.refunds.index');
+
+    Route::post('orders/{order}/refunds', [RefundController::class, 'store'])
+        ->middleware('permission:orders.refund')
+        ->whereNumber('order')
+        ->name('orders.refunds.store');
 });

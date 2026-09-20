@@ -120,6 +120,24 @@ class Order extends Model
     }
 
     /**
+     * Every attempt at paying for this order, refused ones included.
+     *
+     * @return HasMany<Payment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class)->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<Refund, $this>
+     */
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class)->orderBy('id');
+    }
+
+    /**
      * Orders belonging to this customer, including any they placed as a guest
      * with a number they have since proved is theirs.
      *

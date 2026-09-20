@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderStatusHistory;
+use App\Models\Payment;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -87,6 +88,20 @@ class OrderResource extends JsonResource
             'coupon_code' => $this->coupon_code,
             'currency' => $this->currency,
             'customer_note' => $this->customer_note,
+
+            'payments' => $this->whenLoaded('payments', fn () => $this->payments->map(fn (Payment $payment): array => [
+                'tran_id' => $payment->tran_id,
+                'state' => $payment->state,
+                'amount' => $payment->amount,
+                'card_type' => $payment->card_type,
+                'bank_tran_id' => $payment->bank_tran_id,
+                'failure_reason' => $payment->failure_reason,
+                // Money that arrived for an order nobody was waiting on any
+                // more. Staff have to decide what to do with it.
+                'needs_attention' => $payment->state->needsAttention(),
+                'validated_at' => $payment->validated_at,
+                'created_at' => $payment->created_at,
+            ])->all()),
 
             'allowed_transitions' => array_map(static fn (OrderStatus $status): array => [
                 'status' => $status,

@@ -95,7 +95,7 @@ class OrderController extends Controller
      */
     public function show(Order $order): OrderResource
     {
-        return new OrderResource($order->load(['items', 'history.user:id,name']));
+        return new OrderResource($order->load(['items', 'history.user:id,name', 'payments']));
     }
 
     /**
@@ -122,7 +122,7 @@ class OrderController extends Controller
             $request->filled('note') ? $request->string('note')->toString() : null,
         );
 
-        return new OrderResource($order->refresh()->load(['items', 'history.user:id,name']));
+        return new OrderResource($order->refresh()->load(['items', 'history.user:id,name', 'payments']));
     }
 
     /**
@@ -140,7 +140,7 @@ class OrderController extends Controller
             $request->filled('note') ? $request->string('note')->toString() : null,
         );
 
-        return new OrderResource($order->refresh()->load(['items', 'history.user:id,name']));
+        return new OrderResource($order->refresh()->load(['items', 'history.user:id,name', 'payments']));
     }
 
     /**

@@ -44,4 +44,20 @@ return [
         'client_id' => env('GOOGLE_CLIENT_ID'),
     ],
 
+    /*
+    | SSLCommerz, the payment gateway. The store credentials are secrets and
+    | live only here - never in the settings table, which staff can read.
+    |
+    | `sandbox` switches every call to the test gateway; the credentials differ
+    | between the two, so both must change together. Cash on delivery is what
+    | the shop falls back on: with no store id configured, the online method is
+    | simply not offered.
+    */
+    'sslcommerz' => [
+        'store_id' => env('SSLCOMMERZ_STORE_ID'),
+        'store_password' => env('SSLCOMMERZ_STORE_PASSWORD'),
+        'sandbox' => (bool) env('SSLCOMMERZ_SANDBOX', true),
+        'timeout' => (int) env('SSLCOMMERZ_TIMEOUT', 20),
+    ],
+
 ];

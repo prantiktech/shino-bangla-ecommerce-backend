@@ -102,6 +102,15 @@ enum ErrorCode: string
     /** That way of paying is switched off. */
     case PaymentMethodUnavailable = 'PAYMENT_METHOD_UNAVAILABLE';
 
+    /** The order cannot be paid for now: it is settled, cancelled, or its window has closed. */
+    case PaymentNotPayable = 'PAYMENT_NOT_PAYABLE';
+
+    /** The payment gateway would not open a session. */
+    case PaymentSessionFailed = 'PAYMENT_SESSION_FAILED';
+
+    /** There is nothing to refund, or not that much. */
+    case RefundNotPossible = 'REFUND_NOT_POSSIBLE';
+
     /** Not enough stock for the quantity asked for. `errors` lists what is available. */
     case InsufficientStock = 'INSUFFICIENT_STOCK';
 
