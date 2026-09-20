@@ -4,12 +4,15 @@ namespace App\Services\Catalog;
 
 use App\Enums\ProductLinkType;
 use App\Enums\ProductStatus;
+use App\Enums\StockMovementType;
 use App\Models\Product;
 use App\Models\ProductOption;
 use App\Models\ProductOptionValue;
 use App\Models\ProductVariant;
 use App\Models\Tag;
 use App\Services\Content\HtmlSanitizer;
+use App\Services\Inventory\StockReason;
+use App\Services\Inventory\StockService;
 use App\Services\Media\MediaAttacher;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -42,19 +45,21 @@ class ProductWriter
         protected HtmlSanitizer $sanitizer,
         protected MediaAttacher $media,
         protected ProductSummaryRefresher $summary,
+        protected StockService $stock,
     ) {}
 
     /**
      * @param  array<string, mixed>  $data
+     * @param  StockReason|null  $stockReason  how stock set here is recorded in the ledger; the product form by default
      */
-    public function create(array $data): Product
+    public function create(array $data, ?StockReason $stockReason = null): Product
     {
-        return DB::transaction(function () use ($data): Product {
+        return DB::transaction(function () use ($data, $stockReason): Product {
             $product = new Product;
             $this->fill($product, $data);
             $product->save();
 
-            $this->syncRelations($product, $data);
+            $this->syncRelations($product, $data, $stockReason);
 
             return $product->refresh();
         });
@@ -66,13 +71,13 @@ class ProductWriter
      *
      * @param  array<string, mixed>  $data
      */
-    public function update(Product $product, array $data): Product
+    public function update(Product $product, array $data, ?StockReason $stockReason = null): Product
     {
-        return DB::transaction(function () use ($product, $data): Product {
+        return DB::transaction(function () use ($product, $data, $stockReason): Product {
             $this->fill($product, $data);
             $product->save();
 
-            $this->syncRelations($product, $data);
+            $this->syncRelations($product, $data, $stockReason);
 
             return $product->refresh();
         });
@@ -126,6 +131,8 @@ class ProductWriter
                 $newVariant = $variant->replicate(['live_sku']);
                 $newVariant->product_id = $copy->id;
                 $newVariant->sku = $this->copySku($variant->sku);
+                // Stock is physical: the copy has none until some is received.
+                $newVariant->stock = 0;
                 $newVariant->save();
 
                 $newVariant->optionValues()->sync(array_values(array_intersect_key(
@@ -198,7 +205,7 @@ class ProductWriter
     /**
      * @param  array<string, mixed>  $data
      */
-    protected function syncRelations(Product $product, array $data): void
+    protected function syncRelations(Product $product, array $data, ?StockReason $stockReason): void
     {
         if (array_key_exists('tags', $data)) {
             $product->tags()->sync($this->tagIds(array_values((array) $data['tags'])));
@@ -218,7 +225,7 @@ class ProductWriter
             $optionTypeId = isset($data['option_type_id']) ? (int) $data['option_type_id'] : null;
 
             $valueIds = $this->syncOption($product, $optionTypeId, $variants);
-            $this->syncVariants($product, $variants, $valueIds);
+            $this->syncVariants($product, $variants, $valueIds, $stockReason);
         }
 
         $product->unsetRelations();
@@ -278,7 +285,7 @@ class ProductWriter
      *
      * @throws ValidationException
      */
-    protected function syncVariants(Product $product, array $variants, array $valueIds): void
+    protected function syncVariants(Product $product, array $variants, array $valueIds, ?StockReason $stockReason): void
     {
         $existing = $product->variants()->get()->keyBy('id');
         $listed = [];
@@ -306,14 +313,27 @@ class ProductWriter
             $id = isset($data['id']) ? (int) $data['id'] : null;
 
             $variant = ($id !== null ? $existing->get($id) : null) ?? new ProductVariant;
+            $isNew = ! $variant->exists;
             $variant->fill(Arr::only($data, [
-                'sku', 'price', 'discount_price', 'cost_price', 'stock', 'low_stock_threshold',
+                'sku', 'price', 'discount_price', 'cost_price', 'low_stock_threshold',
                 'min_order_qty', 'max_order_qty', 'weight_grams', 'is_active',
             ]));
             $variant->product_id = $product->id;
             $variant->position = $position;
             $variant->is_default = $position === 0;
             $variant->save();
+
+            // Stock never changes silently: the product form's count goes
+            // through the ledger like any other change.
+            if (array_key_exists('stock', $data)) {
+                $this->stock->setTo(
+                    $variant,
+                    (int) $data['stock'],
+                    $stockReason->type ?? ($isNew ? StockMovementType::Initial : StockMovementType::Adjustment),
+                    $stockReason?->reference,
+                    $stockReason->note ?? ($isNew ? 'Opening stock' : 'Edited in the product form'),
+                );
+            }
 
             $variant->optionValues()->sync(array_filter([$valueIds[$position] ?? null]));
 

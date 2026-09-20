@@ -63,6 +63,9 @@ enum ErrorCode: string
     /** An option type (Size, Weight...) is still used by products, so it cannot be deleted. */
     case OptionTypeInUse = 'OPTION_TYPE_IN_USE';
 
+    /** Not enough stock for the quantity asked for. `errors` lists what is available. */
+    case InsufficientStock = 'INSUFFICIENT_STOCK';
+
     /** An uploaded file could not be read as an image, or is not an allowed kind. */
     case MediaInvalid = 'MEDIA_INVALID';
 

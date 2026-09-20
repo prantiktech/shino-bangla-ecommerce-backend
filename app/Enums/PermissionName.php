@@ -19,6 +19,8 @@ enum PermissionName: string
     case ProductsCreate = 'products.create';
     case ProductsUpdate = 'products.update';
     case ProductsDelete = 'products.delete';
+    case ProductsImport = 'products.import';
+    case ProductsExport = 'products.export';
 
     case CategoriesView = 'categories.view';
     case CategoriesCreate = 'categories.create';
@@ -32,6 +34,7 @@ enum PermissionName: string
 
     case InventoryView = 'inventory.view';
     case InventoryAdjust = 'inventory.adjust';
+    case InventoryReceive = 'inventory.receive';
 
     case OrdersView = 'orders.view';
     case OrdersUpdate = 'orders.update';
@@ -124,6 +127,9 @@ enum PermissionName: string
             'moderate' => 'Moderate',
             'assign' => 'Assign to staff',
             'upload' => 'Upload',
+            'import' => 'Import from spreadsheet',
+            'export' => 'Export to spreadsheet',
+            'receive' => 'Receive stock',
             default => ucfirst($this->action()),
         };
     }

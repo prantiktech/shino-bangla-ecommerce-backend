@@ -2,9 +2,14 @@
 
 use App\Http\Controllers\Api\V1\Admin\BrandController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
+use App\Http\Controllers\Api\V1\Admin\InventoryController;
 use App\Http\Controllers\Api\V1\Admin\MediaController;
 use App\Http\Controllers\Api\V1\Admin\OptionTypeController;
+use App\Http\Controllers\Api\V1\Admin\ProductBulkController;
 use App\Http\Controllers\Api\V1\Admin\ProductController;
+use App\Http\Controllers\Api\V1\Admin\ProductImageController;
+use App\Http\Controllers\Api\V1\Admin\ProductTransferController;
+use App\Http\Controllers\Api\V1\Admin\PurchaseController;
 use App\Http\Controllers\Api\V1\Admin\SettingAssetController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
 use App\Http\Controllers\Api\V1\Auth\AccessTokenController;
@@ -370,4 +375,62 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:products.delete')
         ->whereNumber('product')
         ->name('products.destroy');
+
+    // No clash with `products/{product}` above: it only matches numbers.
+    Route::post('products/bulk', ProductBulkController::class)
+        ->middleware('permission:products.update')
+        ->name('products.bulk');
+
+    Route::post('products/images/bulk', [ProductImageController::class, 'bulk'])
+        ->middleware(['permission:products.update', 'permission:media.upload'])
+        ->name('products.images.bulk');
+
+    Route::get('products/export', [ProductTransferController::class, 'export'])
+        ->middleware('permission:products.export')
+        ->name('products.export');
+
+    Route::post('product-imports', [ProductTransferController::class, 'import'])
+        ->middleware('permission:products.import')
+        ->name('product-imports.store');
+
+    Route::get('product-imports/template', [ProductTransferController::class, 'template'])
+        ->middleware('permission:products.import')
+        ->name('product-imports.template');
+
+    Route::get('product-imports/{productImport}', [ProductTransferController::class, 'showImport'])
+        ->middleware('permission:products.import')
+        ->whereNumber('productImport')
+        ->name('product-imports.show');
+
+    /*
+     * Inventory.
+     */
+    Route::get('inventory', [InventoryController::class, 'index'])
+        ->middleware('permission:inventory.view')
+        ->name('inventory.index');
+
+    Route::get('inventory/summary', [InventoryController::class, 'summary'])
+        ->middleware('permission:inventory.view')
+        ->name('inventory.summary');
+
+    Route::get('inventory/movements', [InventoryController::class, 'movements'])
+        ->middleware('permission:inventory.view')
+        ->name('inventory.movements');
+
+    Route::post('inventory/adjustments', [InventoryController::class, 'adjust'])
+        ->middleware('permission:inventory.adjust')
+        ->name('inventory.adjust');
+
+    Route::get('inventory/purchases', [PurchaseController::class, 'index'])
+        ->middleware('permission:inventory.view')
+        ->name('inventory.purchases.index');
+
+    Route::get('inventory/purchases/{purchase}', [PurchaseController::class, 'show'])
+        ->middleware('permission:inventory.view')
+        ->whereNumber('purchase')
+        ->name('inventory.purchases.show');
+
+    Route::post('inventory/purchases', [PurchaseController::class, 'store'])
+        ->middleware('permission:inventory.receive')
+        ->name('inventory.purchases.store');
 });

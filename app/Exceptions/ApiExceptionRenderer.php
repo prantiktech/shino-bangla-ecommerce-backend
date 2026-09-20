@@ -77,6 +77,8 @@ class ApiExceptionRenderer
 
         if ($e instanceof ValidationException) {
             $payload['errors'] = $e->errors();
+        } elseif ($e instanceof ApiException && $e->errors() !== []) {
+            $payload['errors'] = $e->errors();
         }
 
         if (config('app.debug') && $status >= Response::HTTP_INTERNAL_SERVER_ERROR) {

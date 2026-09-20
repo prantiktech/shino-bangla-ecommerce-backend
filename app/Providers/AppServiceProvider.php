@@ -8,7 +8,9 @@ use App\Models\Category;
 use App\Models\Media;
 use App\Models\OptionType;
 use App\Models\Product;
+use App\Models\ProductImport;
 use App\Models\ProductVariant;
+use App\Models\PurchaseEntry;
 use App\Models\User;
 use App\Services\Auth\IdentifierNormalizer;
 use App\Services\Media\MediaManager;
@@ -102,6 +104,8 @@ class AppServiceProvider extends ServiceProvider
             'option_type' => OptionType::class,
             'product' => Product::class,
             'product_variant' => ProductVariant::class,
+            'product_import' => ProductImport::class,
+            'purchase_entry' => PurchaseEntry::class,
         ]);
     }
 

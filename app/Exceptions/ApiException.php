@@ -35,6 +35,17 @@ abstract class ApiException extends RuntimeException
     }
 
     /**
+     * Per-field detail, in the same `{field: [message]}` shape validation
+     * errors use, for failures that concern particular items.
+     *
+     * @return array<string, list<string>>
+     */
+    public function errors(): array
+    {
+        return [];
+    }
+
+    /**
      * Extra response headers, such as `Retry-After` on a cooldown.
      *
      * @return array<string, string>

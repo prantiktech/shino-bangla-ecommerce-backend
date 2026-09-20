@@ -21,3 +21,5 @@ Schedule::command('accounts:prune-unverified')->dailyAt('03:15')->onOneServer();
 
 // Spent and expired one-time codes are useless after a day.
 Schedule::command('model:prune', ['--model' => [App\Models\OtpCode::class]])->dailyAt('03:30')->onOneServer();
+
+Schedule::command('inventory:low-stock-digest')->dailyAt('08:00')->onOneServer();

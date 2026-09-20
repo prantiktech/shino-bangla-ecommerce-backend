@@ -215,6 +215,34 @@ Every failure has the same shape:
 | `POST` | `/api/v1/admin/products/{id}/duplicate` | `products.create` | Copy into a new draft |
 | `PUT` | `/api/v1/admin/products/{id}/links` | `products.update` | Related, cross-sell and upsell products |
 | `DELETE` | `/api/v1/admin/products/{id}` | `products.delete` | Delete a product |
+| `POST` | `/api/v1/admin/products/bulk` | `products.update` | One change to up to 500 products |
+| `POST` | `/api/v1/admin/products/images/bulk` | `products.update` + `media.upload` | Up to 20 images, matched to SKUs by file name |
+| `GET` | `/api/v1/admin/products/export` | `products.export` | Download products as CSV/Excel |
+| `POST` | `/api/v1/admin/product-imports` | `products.import` | Upload a spreadsheet; runs in the background (`202`) |
+| `GET` | `/api/v1/admin/product-imports/template` | `products.import` | Blank spreadsheet with example rows |
+| `GET` | `/api/v1/admin/product-imports/{id}` | `products.import` | How an import went, with refused rows |
+| `GET` | `/api/v1/admin/inventory` | `inventory.view` | Stock per variant (`status`: out, low, in) |
+| `GET` | `/api/v1/admin/inventory/summary` | `inventory.view` | Units on hand, stock value, low/out counts |
+| `GET` | `/api/v1/admin/inventory/movements` | `inventory.view` | Stock history |
+| `POST` | `/api/v1/admin/inventory/adjustments` | `inventory.adjust` | Correct stock (`set` or `add`), with a reason |
+| `GET` | `/api/v1/admin/inventory/purchases` | `inventory.view` | Deliveries received |
+| `GET` | `/api/v1/admin/inventory/purchases/{id}` | `inventory.view` | One delivery with its lines |
+| `POST` | `/api/v1/admin/inventory/purchases` | `inventory.receive` | Record a delivery; adds the stock |
+
+**Stock only ever changes through the stock service**, which locks the row,
+refuses to go below zero (`409 INSUFFICIENT_STOCK`, with what is left per
+variant) and writes a history entry saying what changed it: an opening count,
+a purchase, an adjustment, an import, a sale, a cancellation or a return. The
+product form, bulk updates and imports all go through it, so the history always
+explains the number on the shelf.
+
+**Spreadsheets hold taka, not poisha** (`3500`, `3500.50`), because people edit
+them by hand; everything else in the API is poisha. One row per variant, rows
+sharing a `slug` (or `name`) are one product, and a row is matched to an
+existing product by SKU. An export can be edited and imported straight back.
+Unknown brands are created; categories must already exist. Imports run in the
+background and report refused rows by line number, so the rest of the file still
+goes in. Exporting the whole catalogue (~22,000 rows) takes about five seconds.
 
 **Deleting never erases.** Every `DELETE` marks the record deleted; from then on
 it answers `404` and is left out of every list, exactly as if it were gone, but
@@ -380,7 +408,7 @@ the back office should use to decide what to render.
 - [ ] `php artisan storage:link` once, so uploaded images are served
 - [ ] A cron entry running `php artisan schedule:run` every minute (activity-log
       pruning, unattached upload cleanup, and later order expiry)
-- [ ] A queue worker running permanently (`php artisan queue:work`)
+- [ ] A queue worker running permanently (`php artisan queue:work`) - spreadsheet imports and mail need it
 - [ ] `SMS_DRIVER` set to a real gateway before customers sign up by phone - the `log` driver writes codes to the log
 - [ ] `GOOGLE_CLIENT_ID` set to the frontend's Google OAuth client id
 - [ ] PHP's GD extension built with WebP support (`php -r 'var_dump(gd_info()["WebP Support"]);'`)

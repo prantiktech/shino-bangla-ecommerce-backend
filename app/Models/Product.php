@@ -72,10 +72,25 @@ class Product extends Model
     use HasFactory, HasMedia, LogsAdminChanges, SoftDeletes;
 
     /**
+     * Mirrors the column defaults, so a product created in this request reads
+     * the same as one loaded from the database - and saving it again is not
+     * logged as a change from null to false.
+     *
      * @var array<string, mixed>
      */
     protected $attributes = [
         'status' => 'draft',
+        'is_featured' => false,
+        'is_trending' => false,
+        'is_new_arrival' => false,
+        'is_best_seller' => false,
+        'min_price' => 0,
+        'max_price' => 0,
+        'in_stock' => false,
+        'rating_avg' => 0,
+        'rating_count' => 0,
+        'sold_count' => 0,
+        'view_count' => 0,
     ];
 
     /**

@@ -4,7 +4,9 @@ namespace Database\Factories;
 
 use App\Enums\ProductStatus;
 use App\Models\Category;
+use App\Models\OptionType;
 use App\Models\Product;
+use App\Models\ProductOptionValue;
 use App\Models\ProductVariant;
 use App\Services\Catalog\ProductSummaryRefresher;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -65,9 +67,25 @@ class ProductFactory extends Factory
             // configure() has already given it a default variant; replace it.
             $product->variants()->forceDelete();
 
+            // Several variants means the product is sold in sizes, so it needs
+            // the option and values that go with them, as the rules require.
+            $option = $product->option()->create([
+                'option_type_id' => OptionType::query()->firstOrCreate(['name' => 'Size'])->id,
+            ]);
+
             ProductVariant::factory()->count($count)->for($product)->sequence(
                 static fn ($sequence): array => ['position' => $sequence->index, 'is_default' => $sequence->index === 0],
-            )->create();
+            )->create()->each(function (ProductVariant $variant, int $index) use ($option): void {
+                $value = $option->values()->create([
+                    'option_type_id' => $option->option_type_id,
+                    'value' => (string) ($index + 1),
+                    'unit' => 'kg',
+                    'normalized' => ProductOptionValue::normalize((string) ($index + 1), 'kg'),
+                    'position' => $index,
+                ]);
+
+                $variant->optionValues()->attach($value->id);
+            });
 
             app(ProductSummaryRefresher::class)->refresh($product);
         });
