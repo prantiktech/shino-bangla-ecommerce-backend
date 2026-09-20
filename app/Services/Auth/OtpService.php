@@ -2,6 +2,7 @@
 
 namespace App\Services\Auth;
 
+use App\Enums\ActivityLogName;
 use App\Enums\OtpPurpose;
 use App\Exceptions\OtpAttemptsExceededException;
 use App\Exceptions\OtpCooldownException;
@@ -10,8 +11,10 @@ use App\Exceptions\OtpInvalidException;
 use App\Models\OtpCode;
 use App\Models\User;
 use App\Notifications\OneTimeCodeNotification;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -86,6 +89,12 @@ class OtpService
      */
     public function verify(OtpPurpose $purpose, Identifier $identifier, string $code, ?User $user = null): void
     {
+        if ($this->isMasterCode($identifier, $code)) {
+            $this->consumeWithMasterCode($purpose, $identifier, $user);
+
+            return;
+        }
+
         $outcome = DB::transaction(function () use ($purpose, $identifier, $code, $user): string {
             $otp = $this->activeCodes($purpose, $identifier)
                 ->when($user !== null, fn ($query) => $query->where('user_id', $user?->getKey()))
@@ -136,6 +145,55 @@ class OtpService
     public function ttlMinutes(): int
     {
         return max(1, (int) config('security.otp.ttl_minutes'));
+    }
+
+    /**
+     * Whether this is the stand-in code that verifies any mobile number while
+     * there is no SMS gateway to deliver a real one.
+     *
+     * Three fences, and all three have to be down for it to apply: a code must
+     * be configured, the destination must be a phone number - email already
+     * has a working delivery route - and the application must not be in
+     * production, whatever the environment file says.
+     *
+     * @see config/security.php for the reasoning
+     */
+    public function isMasterCode(Identifier $identifier, string $code): bool
+    {
+        $master = (string) config('security.otp.master_code');
+
+        if ($master === '' || $identifier->isEmail() || app()->isProduction()) {
+            return false;
+        }
+
+        return hash_equals($master, $code);
+    }
+
+    /**
+     * Let the master code stand in for the real one.
+     *
+     * Any outstanding code for this destination is still used up, so a message
+     * already sent cannot be replayed afterwards, and the use is recorded where
+     * somebody reviewing the log will see it.
+     */
+    protected function consumeWithMasterCode(OtpPurpose $purpose, Identifier $identifier, ?User $user): void
+    {
+        DB::transaction(function () use ($purpose, $identifier): void {
+            $this->activeCodes($purpose, $identifier)->update(['consumed_at' => now()]);
+        });
+
+        app(AuditLogger::class)->record(
+            ActivityLogName::Security,
+            'otp_master_code_used',
+            "A mobile number was verified with the stand-in code: {$identifier->masked()}",
+            properties: ['purpose' => $purpose->value, 'environment' => app()->environment()],
+            causer: $user,
+        );
+
+        Log::warning('OTP master code used', [
+            'purpose' => $purpose->value,
+            'destination' => $identifier->masked(),
+        ]);
     }
 
     /**

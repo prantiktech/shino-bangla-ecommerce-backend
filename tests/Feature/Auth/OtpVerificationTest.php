@@ -108,6 +108,69 @@ class OtpVerificationTest extends ApiTestCase
         ])->assertOk();
     }
 
+    /**
+     * The stand-in code exists because there is no SMS gateway yet: a real
+     * code cannot reach anybody's handset, so sign-up by phone could not be
+     * tried at all without it.
+     */
+    public function test_the_stand_in_code_verifies_a_mobile_number_while_there_is_no_sms_gateway(): void
+    {
+        config(['security.otp.master_code' => '123456']);
+
+        $this->register('01712345678');
+
+        $this->postJson(route('api.v1.auth.otp.verify'), [
+            'login' => '01712345678',
+            'code' => '123456',
+        ])->assertOk()->assertJsonPath('data.user.phone_verified', true);
+
+        $this->assertDatabaseHas('activity_log', ['event' => 'otp_master_code_used']);
+    }
+
+    public function test_the_stand_in_code_does_not_work_for_an_email_address(): void
+    {
+        config(['security.otp.master_code' => '123456']);
+
+        $this->register('ada@example.com');
+
+        // Email has a working delivery route, so it has no reason to be
+        // exempt - and exempting it would open every account with an address.
+        $this->postJson(route('api.v1.auth.otp.verify'), [
+            'login' => 'ada@example.com',
+            'code' => '123456',
+        ])->assertUnprocessable()->assertJsonPath('code', 'OTP_INVALID');
+    }
+
+    public function test_the_stand_in_code_is_ignored_in_production(): void
+    {
+        config(['security.otp.master_code' => '123456']);
+        $this->app->detectEnvironment(static fn (): string => 'production');
+
+        $this->register('01712345678');
+
+        $this->postJson(route('api.v1.auth.otp.verify'), [
+            'login' => '01712345678',
+            'code' => '123456',
+        ])->assertUnprocessable()->assertJsonPath('code', 'OTP_INVALID');
+    }
+
+    public function test_without_a_stand_in_code_configured_nothing_changes(): void
+    {
+        config(['security.otp.master_code' => '']);
+
+        $code = $this->register('01712345678');
+
+        $this->postJson(route('api.v1.auth.otp.verify'), [
+            'login' => '01712345678',
+            'code' => '123456',
+        ])->assertUnprocessable();
+
+        $this->postJson(route('api.v1.auth.otp.verify'), [
+            'login' => '01712345678',
+            'code' => $code,
+        ])->assertOk();
+    }
+
     public function test_a_wrong_code_is_rejected(): void
     {
         $code = $this->register();

@@ -592,6 +592,12 @@ connected it is `log`: messages, codes included, are written to
 
 ---
 
+**While there is no SMS gateway**, set `OTP_MASTER_CODE` (and `APP_ENV` to
+anything but `production`) and that code verifies any **mobile number**, so
+sign-up by phone can be exercised end to end. It never applies to email
+addresses, is ignored outright in production, and every use is recorded in the
+security log. See `config/security.php`.
+
 ## Authorisation
 
 Users are shoppers or staff; the difference is the roles they hold.

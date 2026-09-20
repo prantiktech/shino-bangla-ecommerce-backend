@@ -382,6 +382,21 @@ APP_FORCE_HTTPS=true
 TRUSTED_PROXIES=
 ```
 
+**On a staging server, use `APP_ENV=staging` instead of `production`.** It
+changes three things, all of them wanted on a box you are testing against:
+
+- the [stand-in OTP code](#verifying-mobile-numbers-before-the-sms-gateway)
+  works, so sign-up by phone can be tested with no SMS gateway - under
+  `production` it is ignored whatever `.env` says;
+- Eloquent runs in strict mode, so a missing eager load raises a 500 instead of
+  quietly firing extra queries. That is a feature here: it catches on staging
+  what would otherwise be a slow page in production. If one does surface, the
+  fix is the missing `with()`, not turning strictness off;
+- `migrate:fresh` is allowed, so the database can be rebuilt from scratch.
+
+`APP_DEBUG` stays `false` either way - with it on, 500 responses carry a full
+stack trace in the JSON body.
+
 - `APP_DEBUG=false` matters more than usual: with it on, 500 responses include
   a full stack trace in the JSON body.
 - `APP_FRONTEND_URL` is where password-reset links, payment redirects and
@@ -474,6 +489,31 @@ SMS_LOG_CHANNEL=
 
 Codes go to the log. **Do not invent a driver name here**: a name with no
 driver behind it throws on the first message sent.
+
+### Verifying mobile numbers before the SMS gateway
+
+```dotenv
+OTP_MASTER_CODE=123456
+```
+
+With this set, **`123456` verifies any mobile number**, so sign-up by phone,
+Buy Now and phone password reset can all be tested before a gateway exists.
+Pick your own six digits; the value is not special.
+
+It is a master key to every phone number in the database, so it is fenced in:
+
+| Fence | Effect |
+|---|---|
+| Phone numbers only | An email address always needs its real code - email already has a working delivery route |
+| Never in production | Ignored outright when `APP_ENV=production`, whatever `.env` says. This is why a staging box wants `APP_ENV=staging` |
+| Logged | Every use is written to the security activity log as `otp_master_code_used`, and to `laravel.log` at warning level |
+
+Real codes keep working alongside it, and using it still consumes any
+outstanding code for that number, so a message already sent cannot be replayed
+afterwards.
+
+**Delete this line the day the SMS gateway is connected**, and the fences stop
+mattering.
 
 ### The first administrator
 

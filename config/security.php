@@ -135,6 +135,25 @@ return [
         'max_attempts' => (int) env('OTP_MAX_ATTEMPTS', 5),
         'resend_seconds' => (int) env('OTP_RESEND_SECONDS', 60),
         'max_per_hour' => (int) env('OTP_MAX_PER_HOUR', 5),
+
+        /*
+        | A fixed code that always verifies a mobile number, so sign-up by
+        | phone can be tested before an SMS gateway exists. There is no
+        | gateway yet, so a real code cannot reach anybody's handset.
+        |
+        | It is a master key to every phone number in the database, so it is
+        | fenced in three ways:
+        |
+        |   - it works only for phone numbers, never email, which has a
+        |     working delivery route already;
+        |   - it is ignored outright when APP_ENV is production, whatever
+        |     this is set to, so a copied .env cannot open the door;
+        |   - every use is written to the security log.
+        |
+        | Set it empty - the default - to switch it off. Delete it from the
+        | environment the day the gateway is connected.
+        */
+        'master_code' => (string) env('OTP_MASTER_CODE', ''),
     ],
 
     /*
