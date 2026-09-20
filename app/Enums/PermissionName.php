@@ -56,6 +56,7 @@ enum PermissionName: string
 
     case ReviewsView = 'reviews.view';
     case ReviewsModerate = 'reviews.moderate';
+    case ReviewsDelete = 'reviews.delete';
 
     case ReportsView = 'reports.view';
 
@@ -75,6 +76,17 @@ enum PermissionName: string
 
     case MediaUpload = 'media.upload';
     case MediaDelete = 'media.delete';
+
+    case StorefrontView = 'storefront.view';
+    case StorefrontUpdate = 'storefront.update';
+
+    case ContentView = 'content.view';
+    case ContentCreate = 'content.create';
+    case ContentUpdate = 'content.update';
+    case ContentDelete = 'content.delete';
+
+    case MarketingView = 'marketing.view';
+    case MarketingUpdate = 'marketing.update';
 
     /**
      * Every permission name, in declaration order.

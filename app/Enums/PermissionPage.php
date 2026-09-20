@@ -30,6 +30,11 @@ enum PermissionPage: string
     case Roles = 'roles';
     case Media = 'media';
 
+    /* Appended, never reordered: the role editor lists pages in this order. */
+    case Storefront = 'storefront';
+    case Content = 'content';
+    case Marketing = 'marketing';
+
     /**
      * The page's name as the back office should display it.
      */
@@ -50,6 +55,9 @@ enum PermissionPage: string
             self::Staff => 'Staff',
             self::Roles => 'Roles & permissions',
             self::Media => 'Media library',
+            self::Storefront => 'Home page & banners',
+            self::Content => 'Pages & FAQs',
+            self::Marketing => 'Newsletter',
         };
     }
 

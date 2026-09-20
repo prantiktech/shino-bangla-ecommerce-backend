@@ -1,19 +1,26 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\BannerController;
 use App\Http\Controllers\Api\V1\Admin\BrandController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
+use App\Http\Controllers\Api\V1\Admin\ContactMessageController as AdminContactMessageController;
 use App\Http\Controllers\Api\V1\Admin\CouponController;
+use App\Http\Controllers\Api\V1\Admin\FaqController as AdminFaqController;
 use App\Http\Controllers\Api\V1\Admin\FlashSaleController;
+use App\Http\Controllers\Api\V1\Admin\HomeSectionController;
 use App\Http\Controllers\Api\V1\Admin\InventoryController;
 use App\Http\Controllers\Api\V1\Admin\MediaController;
+use App\Http\Controllers\Api\V1\Admin\NewsletterController as AdminNewsletterController;
 use App\Http\Controllers\Api\V1\Admin\OptionTypeController;
 use App\Http\Controllers\Api\V1\Admin\OrderController as AdminOrderController;
+use App\Http\Controllers\Api\V1\Admin\PageController as AdminPageController;
 use App\Http\Controllers\Api\V1\Admin\ProductBulkController;
 use App\Http\Controllers\Api\V1\Admin\ProductController;
 use App\Http\Controllers\Api\V1\Admin\ProductImageController;
 use App\Http\Controllers\Api\V1\Admin\ProductTransferController;
 use App\Http\Controllers\Api\V1\Admin\PurchaseController;
 use App\Http\Controllers\Api\V1\Admin\RefundController;
+use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Api\V1\Admin\SettingAssetController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
 use App\Http\Controllers\Api\V1\Admin\ShippingZoneController;
@@ -45,6 +52,13 @@ use App\Http\Controllers\Api\V1\Shop\RecentlyViewedController;
 use App\Http\Controllers\Api\V1\Shop\ShippingController;
 use App\Http\Controllers\Api\V1\Shop\WishlistController;
 use App\Http\Controllers\Api\V1\StaffController;
+use App\Http\Controllers\Api\V1\Storefront\ContactMessageController;
+use App\Http\Controllers\Api\V1\Storefront\ContentController;
+use App\Http\Controllers\Api\V1\Storefront\HomeController;
+use App\Http\Controllers\Api\V1\Storefront\NewsletterController;
+use App\Http\Controllers\Api\V1\Storefront\ReviewController;
+use App\Http\Controllers\Api\V1\Storefront\ReviewPhotoController;
+use App\Http\Controllers\Api\V1\Storefront\SitemapController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -102,7 +116,40 @@ Route::name('catalog.')->middleware(['throttle:catalog', 'cache.public:60,300'])
 
     Route::get('locations', [ShippingController::class, 'locations'])->name('locations.index');
     Route::get('shipping/zones', [ShippingController::class, 'zones'])->name('shipping.zones');
+
+    /*
+     * The front page, as the owner arranged it: every section in one call.
+     * Cached whole, with prices and stock laid over it fresh.
+     */
+    Route::get('home', HomeController::class)->name('home');
+
+    Route::get('pages', [ContentController::class, 'pages'])->name('pages.index');
+    Route::get('pages/{slug}', [ContentController::class, 'page'])->name('pages.show');
+    Route::get('faqs', [ContentController::class, 'faqs'])->name('faqs.index');
+
+    Route::get('products/{slug}/reviews', [ReviewController::class, 'index'])->name('products.reviews');
+
+    /*
+     * The slugs the frontend needs to write its sitemap.xml. One `type` at a
+     * time - ten thousand products do not belong in one response.
+     */
+    Route::get('sitemap', SitemapController::class)->name('sitemap');
 });
+
+/*
+ * The contact form and the mailing list. Both are open to anybody, so both
+ * carry a honeypot and their own rate limit.
+ */
+Route::post('contact', [ContactMessageController::class, 'store'])
+    ->middleware(['optional.auth', 'throttle:contact'])
+    ->name('contact.store');
+
+Route::post('newsletter/subscribe', [NewsletterController::class, 'subscribe'])
+    ->middleware('throttle:contact')
+    ->name('newsletter.subscribe');
+
+Route::post('newsletter/unsubscribe', [NewsletterController::class, 'unsubscribe'])
+    ->name('newsletter.unsubscribe');
 
 /*
  * The cart. Visitors and signed-in customers use the same endpoints: a
@@ -276,6 +323,20 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
     Route::get('me/orders/{number}', [OrderController::class, 'show'])->name('me.orders.show');
     Route::post('me/orders/{number}/cancel', [OrderController::class, 'cancel'])->name('me.orders.cancel');
     Route::get('me/orders/{number}/invoice', [OrderController::class, 'invoice'])->name('me.orders.invoice');
+
+    /*
+     * Reviews. Only a delivered order earns one, and nothing appears on the
+     * shop until it has been approved.
+     */
+    Route::get('me/reviewable-items', [ReviewController::class, 'reviewable'])->name('me.reviews.pending');
+    Route::get('me/reviews', [ReviewController::class, 'mine'])->name('me.reviews.index');
+    Route::post('me/reviews', [ReviewController::class, 'store'])->name('me.reviews.store');
+    Route::put('me/reviews/{review}', [ReviewController::class, 'update'])->whereNumber('review')->name('me.reviews.update');
+    Route::delete('me/reviews/{review}', [ReviewController::class, 'destroy'])->whereNumber('review')->name('me.reviews.destroy');
+
+    Route::post('me/reviews/photos', [ReviewPhotoController::class, 'store'])
+        ->middleware('throttle:review-photo')
+        ->name('me.reviews.photos.store');
 
     Route::get('me/wishlist', [WishlistController::class, 'index'])->name('me.wishlist.index');
     Route::post('me/wishlist', [WishlistController::class, 'store'])->name('me.wishlist.store');
@@ -668,4 +729,207 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:orders.refund')
         ->whereNumber('order')
         ->name('orders.refunds.store');
+
+    /*
+     * Reviews. Reading the queue needs `reviews.view`, every decision
+     * `reviews.moderate`, and removing one outright `reviews.delete`.
+     */
+    Route::get('reviews', [AdminReviewController::class, 'index'])
+        ->middleware('permission:reviews.view')
+        ->name('reviews.index');
+
+    Route::get('reviews/{review}', [AdminReviewController::class, 'show'])
+        ->middleware('permission:reviews.view')
+        ->whereNumber('review')
+        ->name('reviews.show');
+
+    Route::post('reviews/{review}/approve', [AdminReviewController::class, 'approve'])
+        ->middleware('permission:reviews.moderate')
+        ->whereNumber('review')
+        ->name('reviews.approve');
+
+    Route::post('reviews/{review}/reject', [AdminReviewController::class, 'reject'])
+        ->middleware('permission:reviews.moderate')
+        ->whereNumber('review')
+        ->name('reviews.reject');
+
+    Route::post('reviews/{review}/hide', [AdminReviewController::class, 'hide'])
+        ->middleware('permission:reviews.moderate')
+        ->whereNumber('review')
+        ->name('reviews.hide');
+
+    Route::delete('reviews/{review}/hide', [AdminReviewController::class, 'unhide'])
+        ->middleware('permission:reviews.moderate')
+        ->whereNumber('review')
+        ->name('reviews.unhide');
+
+    Route::post('reviews/{review}/feature', [AdminReviewController::class, 'feature'])
+        ->middleware('permission:reviews.moderate')
+        ->whereNumber('review')
+        ->name('reviews.feature');
+
+    Route::delete('reviews/{review}/feature', [AdminReviewController::class, 'unfeature'])
+        ->middleware('permission:reviews.moderate')
+        ->whereNumber('review')
+        ->name('reviews.unfeature');
+
+    Route::put('reviews/{review}', [AdminReviewController::class, 'update'])
+        ->middleware('permission:reviews.moderate')
+        ->whereNumber('review')
+        ->name('reviews.update');
+
+    Route::delete('reviews/{review}', [AdminReviewController::class, 'destroy'])
+        ->middleware('permission:reviews.delete')
+        ->whereNumber('review')
+        ->name('reviews.destroy');
+
+    /*
+     * The home page and its banners.
+     */
+    Route::get('home-sections', [HomeSectionController::class, 'index'])
+        ->middleware('permission:storefront.view')
+        ->name('home-sections.index');
+
+    Route::get('home-sections/types', [HomeSectionController::class, 'types'])
+        ->middleware('permission:storefront.view')
+        ->name('home-sections.types');
+
+    Route::get('home-sections/{homeSection}', [HomeSectionController::class, 'show'])
+        ->middleware('permission:storefront.view')
+        ->whereNumber('homeSection')
+        ->name('home-sections.show');
+
+    Route::post('home-sections', [HomeSectionController::class, 'store'])
+        ->middleware('permission:storefront.update')
+        ->name('home-sections.store');
+
+    Route::put('home-sections/reorder', [HomeSectionController::class, 'reorder'])
+        ->middleware('permission:storefront.update')
+        ->name('home-sections.reorder');
+
+    Route::put('home-sections/{homeSection}', [HomeSectionController::class, 'update'])
+        ->middleware('permission:storefront.update')
+        ->whereNumber('homeSection')
+        ->name('home-sections.update');
+
+    Route::delete('home-sections/{homeSection}', [HomeSectionController::class, 'destroy'])
+        ->middleware('permission:storefront.update')
+        ->whereNumber('homeSection')
+        ->name('home-sections.destroy');
+
+    Route::get('banners', [BannerController::class, 'index'])
+        ->middleware('permission:storefront.view')
+        ->name('banners.index');
+
+    Route::post('banners', [BannerController::class, 'store'])
+        ->middleware('permission:storefront.update')
+        ->name('banners.store');
+
+    Route::put('banners/{banner}', [BannerController::class, 'update'])
+        ->middleware('permission:storefront.update')
+        ->whereNumber('banner')
+        ->name('banners.update');
+
+    Route::delete('banners/{banner}', [BannerController::class, 'destroy'])
+        ->middleware('permission:storefront.update')
+        ->whereNumber('banner')
+        ->name('banners.destroy');
+
+    /*
+     * Pages, questions and the contact form's inbox.
+     */
+    Route::get('pages', [AdminPageController::class, 'index'])
+        ->middleware('permission:content.view')
+        ->name('pages.index');
+
+    Route::get('pages/{page}', [AdminPageController::class, 'show'])
+        ->middleware('permission:content.view')
+        ->whereNumber('page')
+        ->name('pages.show');
+
+    Route::post('pages', [AdminPageController::class, 'store'])
+        ->middleware('permission:content.create')
+        ->name('pages.store');
+
+    Route::put('pages/{page}', [AdminPageController::class, 'update'])
+        ->middleware('permission:content.update')
+        ->whereNumber('page')
+        ->name('pages.update');
+
+    Route::delete('pages/{page}', [AdminPageController::class, 'destroy'])
+        ->middleware('permission:content.delete')
+        ->whereNumber('page')
+        ->name('pages.destroy');
+
+    Route::get('faqs', [AdminFaqController::class, 'index'])
+        ->middleware('permission:content.view')
+        ->name('faqs.index');
+
+    Route::post('faqs', [AdminFaqController::class, 'store'])
+        ->middleware('permission:content.create')
+        ->name('faqs.store');
+
+    Route::put('faqs/{faq}', [AdminFaqController::class, 'update'])
+        ->middleware('permission:content.update')
+        ->whereNumber('faq')
+        ->name('faqs.update');
+
+    Route::delete('faqs/{faq}', [AdminFaqController::class, 'destroy'])
+        ->middleware('permission:content.delete')
+        ->whereNumber('faq')
+        ->name('faqs.destroy');
+
+    Route::get('contact-messages', [AdminContactMessageController::class, 'index'])
+        ->middleware('permission:content.view')
+        ->name('contact-messages.index');
+
+    Route::get('contact-messages/{contactMessage}', [AdminContactMessageController::class, 'show'])
+        ->middleware('permission:content.view')
+        ->whereNumber('contactMessage')
+        ->name('contact-messages.show');
+
+    Route::post('contact-messages/{contactMessage}/replied', [AdminContactMessageController::class, 'markReplied'])
+        ->middleware('permission:content.update')
+        ->whereNumber('contactMessage')
+        ->name('contact-messages.replied');
+
+    Route::delete('contact-messages/{contactMessage}', [AdminContactMessageController::class, 'destroy'])
+        ->middleware('permission:content.delete')
+        ->whereNumber('contactMessage')
+        ->name('contact-messages.destroy');
+
+    /*
+     * The mailing list.
+     */
+    Route::get('newsletter/subscribers', [AdminNewsletterController::class, 'subscribers'])
+        ->middleware('permission:marketing.view')
+        ->name('newsletter.subscribers');
+
+    Route::get('newsletter/campaigns', [AdminNewsletterController::class, 'campaigns'])
+        ->middleware('permission:marketing.view')
+        ->name('newsletter.campaigns.index');
+
+    Route::get('newsletter/campaigns/{campaign}', [AdminNewsletterController::class, 'show'])
+        ->middleware('permission:marketing.view')
+        ->whereNumber('campaign')
+        ->name('newsletter.campaigns.show');
+
+    Route::post('newsletter/campaigns', [AdminNewsletterController::class, 'store'])
+        ->middleware('permission:marketing.update')
+        ->name('newsletter.campaigns.store');
+
+    Route::put('newsletter/campaigns/{campaign}', [AdminNewsletterController::class, 'update'])
+        ->middleware('permission:marketing.update')
+        ->whereNumber('campaign')
+        ->name('newsletter.campaigns.update');
+
+    Route::post('newsletter/campaigns/{campaign}/send', [AdminNewsletterController::class, 'send'])
+        ->middleware('permission:marketing.update')
+        ->whereNumber('campaign')
+        ->name('newsletter.campaigns.send');
+
+    Route::delete('newsletter/campaigns/{campaign}', [AdminNewsletterController::class, 'destroy'])
+        ->middleware('permission:marketing.update')
+        ->whereNumber('campaign')
+        ->name('newsletter.campaigns.destroy');
 });

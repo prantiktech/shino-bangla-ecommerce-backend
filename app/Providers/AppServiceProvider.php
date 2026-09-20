@@ -8,6 +8,7 @@ use App\Events\OrderPlaced;
 use App\Events\OrderStatusChanged;
 use App\Listeners\LinkGuestOrders;
 use App\Listeners\SendOrderNotifications;
+use App\Models\Banner;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Media;
@@ -16,6 +17,7 @@ use App\Models\Product;
 use App\Models\ProductImport;
 use App\Models\ProductVariant;
 use App\Models\PurchaseEntry;
+use App\Models\Review;
 use App\Models\User;
 use App\Services\Auth\IdentifierNormalizer;
 use App\Services\Media\MediaManager;
@@ -116,6 +118,7 @@ class AppServiceProvider extends ServiceProvider
         // left out because rows already stored against their class names -
         // tokens, role assignments - would stop resolving.
         Relation::morphMap([
+            'banner' => Banner::class,
             'brand' => Brand::class,
             'category' => Category::class,
             'media' => Media::class,
@@ -124,6 +127,7 @@ class AppServiceProvider extends ServiceProvider
             'product_variant' => ProductVariant::class,
             'product_import' => ProductImport::class,
             'purchase_entry' => PurchaseEntry::class,
+            'review' => Review::class,
         ]);
     }
 
@@ -270,6 +274,18 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('payment-start', static fn (Request $request): Limit => Limit::perMinute(
             (int) config('security.rate_limits.payment_start')
         )->by('payment-start:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
+        // The contact form and the newsletter box are the two things anybody
+        // at all can write to, so they are kept deliberately slow.
+        RateLimiter::for('contact', static fn (Request $request): Limit => Limit::perMinute(
+            (int) config('security.rate_limits.contact')
+        )->by('contact:'.$request->ip()));
+
+        // Review photos are uploaded by ordinary customers, and each one costs
+        // an image resize.
+        RateLimiter::for('review-photo', static fn (Request $request): Limit => Limit::perMinute(
+            (int) config('security.rate_limits.review_photo')
+        )->by('review-photo:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
     }
 
     /**

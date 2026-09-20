@@ -188,6 +188,15 @@ Every failure has the same shape:
 | `GET` | `/api/v1/products/{slug}/related` | – | `type=related` (default), `cross_sell` or `upsell` |
 | `GET` | `/api/v1/locations` | – | Divisions, or the districts of one (`parent_id`) |
 | `GET` | `/api/v1/shipping/zones` | – | Delivery zones, charges and estimated days |
+| `GET` | `/api/v1/home` | – | The whole front page: every section, in order |
+| `GET` | `/api/v1/pages` | – | Published pages, for the footer |
+| `GET` | `/api/v1/pages/{slug}` | – | One page, with its HTML |
+| `GET` | `/api/v1/faqs` | – | Published questions and answers |
+| `GET` | `/api/v1/products/{slug}/reviews` | – | Approved reviews, with the star breakdown |
+| `GET` | `/api/v1/sitemap?type=` | – | Slugs for sitemap.xml (`products`, `categories`, `brands`, `pages`) |
+| `POST` | `/api/v1/contact` | optional | Send a message to the shop |
+| `POST` | `/api/v1/newsletter/subscribe` | – | Join the mailing list |
+| `POST` | `/api/v1/newsletter/unsubscribe` | – | Leave it, by the token in the email |
 | `GET` | `/api/v1/cart` | optional | The cart (`X-Cart-Token` for visitors) |
 | `POST` | `/api/v1/cart/items` | optional | Add an item; a visitor's first call returns a `token` |
 | `PATCH` | `/api/v1/cart/items/{id}` | optional | Change a line's quantity |
@@ -206,6 +215,12 @@ Every failure has the same shape:
 | `DELETE` | `/api/v1/me/wishlist/{product}` | token | Unsave a product |
 | `GET` | `/api/v1/me/recently-viewed` | token | Recently viewed products |
 | `POST` | `/api/v1/me/recently-viewed` | token | Note that a product was viewed |
+| `GET` | `/api/v1/me/reviewable-items` | token | Delivered items not reviewed yet |
+| `GET` | `/api/v1/me/reviews` | token | The customer's own reviews, approved or not |
+| `POST` | `/api/v1/me/reviews` | token | Write one (stars alone are enough) |
+| `POST` | `/api/v1/me/reviews/photos` | token | Upload a photo to attach to a review |
+| `PUT` | `/api/v1/me/reviews/{id}` | token | Change it while it is still waiting |
+| `DELETE` | `/api/v1/me/reviews/{id}` | token | Take it back |
 | `POST` | `/api/v1/checkout/quote` | token | What the cart comes to, with the ways of paying on offer |
 | `POST` | `/api/v1/checkout` | token | Place the cart as an order (`Idempotency-Key`) |
 | `POST` | `/api/v1/buy-now/quote` | optional | What one item comes to |
@@ -281,6 +296,30 @@ Every failure has the same shape:
 | `GET` | `/api/v1/admin/orders/{id}/invoice` | `orders.view` | The invoice, as a PDF |
 | `GET` | `/api/v1/admin/orders/{id}/refunds` | `orders.view` | Refunds made, and what is left to refund |
 | `POST` | `/api/v1/admin/orders/{id}/refunds` | `orders.refund` | Send money back (partial by default) |
+| `GET` | `/api/v1/admin/reviews` | `reviews.view` | The moderation queue (`status`, default pending) |
+| `POST` | `/api/v1/admin/reviews/{id}/approve` | `reviews.moderate` | Publish a review |
+| `POST` | `/api/v1/admin/reviews/{id}/reject` | `reviews.moderate` | Turn one down, with a reason |
+| `POST`/`DELETE` | `/api/v1/admin/reviews/{id}/hide` | `reviews.moderate` | Take a published review down, or put it back |
+| `POST`/`DELETE` | `/api/v1/admin/reviews/{id}/feature` | `reviews.moderate` | Put it on the home page, or take it off |
+| `PUT` | `/api/v1/admin/reviews/{id}` | `reviews.moderate` | Edit what it says |
+| `DELETE` | `/api/v1/admin/reviews/{id}` | `reviews.delete` | Delete it |
+| `GET` | `/api/v1/admin/home-sections` | `storefront.view` | The home page, section by section |
+| `GET` | `/api/v1/admin/home-sections/types` | `storefront.view` | The kinds of section that can be added |
+| `POST` | `/api/v1/admin/home-sections` | `storefront.update` | Add a section |
+| `PUT` | `/api/v1/admin/home-sections/reorder` | `storefront.update` | Put the sections in a new order |
+| `PUT` | `/api/v1/admin/home-sections/{id}` | `storefront.update` | Edit one (sending `item_ids` replaces its contents) |
+| `DELETE` | `/api/v1/admin/home-sections/{id}` | `storefront.update` | Remove a section |
+| `GET` | `/api/v1/admin/banners` | `storefront.view` | Banners, including scheduled and expired |
+| `POST`/`PUT`/`DELETE` | `/api/v1/admin/banners[/{id}]` | `storefront.update` | Manage banners |
+| `GET` | `/api/v1/admin/pages` | `content.view` | Standing pages |
+| `POST`/`PUT`/`DELETE` | `/api/v1/admin/pages[/{id}]` | `content.*` | Manage pages |
+| `GET` | `/api/v1/admin/faqs` | `content.view` | Questions and answers |
+| `POST`/`PUT`/`DELETE` | `/api/v1/admin/faqs[/{id}]` | `content.*` | Manage them |
+| `GET` | `/api/v1/admin/contact-messages` | `content.view` | The contact form's inbox (`unread=1`) |
+| `POST` | `/api/v1/admin/contact-messages/{id}/replied` | `content.update` | Mark one answered |
+| `GET` | `/api/v1/admin/newsletter/subscribers` | `marketing.view` | The mailing list |
+| `GET`/`POST`/`PUT` | `/api/v1/admin/newsletter/campaigns[/{id}]` | `marketing.*` | Write a mailing |
+| `POST` | `/api/v1/admin/newsletter/campaigns/{id}/send` | `marketing.update` | Send it (queued, in chunks) |
 
 **The cart works the same for visitors and customers.** A visitor's first
 `POST /cart/items` answers `201` with a `token`; send it back as
@@ -380,6 +419,38 @@ partial and repeated, never adding up to more than was paid
 `partially_refunded` or `refunded` accordingly. SSLCommerz processes refunds in
 its own time and never calls back, so a refund stays `processing` until
 `payments:poll-refunds` (hourly) asks how it went.
+
+**The home page is one call.** `GET /home` returns every section the owner set
+up, in their order, with the products in each already priced. Sections that
+have nothing to show are left out rather than sent as empty rows, so the
+frontend can render what it gets without checking. The page is cached whole and
+rebuilt when a section, banner or product changes - and expires by itself at
+the next moment a schedule starts or ends, so a banner set for midnight appears
+at midnight. Prices and stock are never cached: they are read fresh on every
+request and laid over the cached shape, in one query for the whole page.
+
+Section types: `slider`, `categories`, `brands`, `featured`, `trending`,
+`new_arrivals`, `popular`, `best_sellers`, `flash_sale`, `offer_banners`,
+`featured_reviews`, `newsletter`, `custom` (hand-picked products) and
+`category` (one category, with `settings.mode`: latest, best_selling, popular,
+rating or discounted). `GET /admin/home-sections/types` lists them with what
+each needs, so the editor does not hard-code the list.
+
+**Reviews are held until somebody reads them.** Only a customer with a
+*delivered* order containing the product may review it, one review per product
+per order, and a review may be stars alone - insisting on words costs the shop
+reviews. A new review is `pending` and invisible; approving it publishes it and
+counts it towards the product's rating. Hiding an approved review takes it down
+reversibly, which is not the same as rejecting it, and both leave the rating
+correct. The shop can also edit a review - the owner asked for this, mostly to
+take a phone number out of one - which marks it as edited and keeps the
+original wording in the activity log.
+
+**The contact form and the newsletter box** are the only things anyone at all
+can write to, so both carry a honeypot field (`website`, which must be empty)
+and a tight rate limit. Subscribing answers the same way whether the address
+was already on the list or not. Every newsletter carries that reader's own
+unsubscribe link, which works without signing in.
 
 **Stock only ever changes through the stock service**, which locks the row,
 refuses to go below zero (`409 INSUFFICIENT_STOCK`, with what is left per
