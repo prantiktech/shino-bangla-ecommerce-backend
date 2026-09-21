@@ -63,7 +63,10 @@ of the log. It leaves an existing catalogue alone, so running it twice is safe.
 
 `postman/ecommerce-api.postman_collection.json` imports into Postman with **every
 endpoint** the API has - 211 requests, the customer's side in folders 00-11 and
-the back office in 12-24, each in the order you would use them. Each request saves what the next one
+the back office in 12-24, each in the order you would use them. It is generated
+by `postman/build-collection.py`, which reads the route list and refuses to
+write the file if any route is uncovered - so after adding a route, add a
+request and re-run it. Each request saves what the next one
 needs - tokens, the variant id, the order number - so the folders run top to
 bottom without anything being copied by hand. Import
 `postman/local.postman_environment.json` alongside it and put your
