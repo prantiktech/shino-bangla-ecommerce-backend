@@ -176,9 +176,17 @@ Every failure has the same shape:
 
 ### Endpoints
 
+In the **Auth** column, `–` means open to anyone, `token` needs a bearer token,
+and `optional` works either way: signed in, or as a visitor identified by
+something else (a cart token, a mobile number).
+
+#### Signing in and your own account
+
+Used by customers and staff alike. Shoppers register themselves; staff accounts
+are created in the back office (`/api/v1/staff`).
+
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/health` | – | Liveness check, `{"status":"healthy"}` |
 | `POST` | `/api/v1/auth/register` | – | Create a shopper account; sends a code (`202`) |
 | `POST` | `/api/v1/auth/otp/verify` | – | Confirm the account with its code; returns a token |
 | `POST` | `/api/v1/auth/otp/resend` | – | Send a new code (`purpose`: `verify` or `password_reset`) |
@@ -195,6 +203,100 @@ Every failure has the same shape:
 | `PUT` | `/api/v1/me` | token | Update own name |
 | `POST` | `/api/v1/me/contact` | token | Send a code to a new email or mobile number |
 | `POST` | `/api/v1/me/contact/verify` | token | Switch to it with the code |
+
+#### Customer endpoints (the storefront)
+
+**The catalogue and store content**
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/health` | – | Liveness check, `{"status":"healthy"}` |
+| `GET` | `/api/v1/settings` | – | Store name, contact details, logo, payment methods on offer (publicly cacheable) |
+| `GET` | `/api/v1/home` | – | The whole front page: every section, in order |
+| `GET` | `/api/v1/categories` | – | Category tree for menus, with product counts |
+| `GET` | `/api/v1/categories/{slug}` | – | Category page: breadcrumbs, subcategories, SEO, VAT rate |
+| `GET` | `/api/v1/brands` | – | Active brands with logos and product counts |
+| `GET` | `/api/v1/brands/{slug}` | – | Brand page |
+| `GET` | `/api/v1/products` | – | Product cards, filtered, sorted, paged (see below) |
+| `GET` | `/api/v1/products/facets` | – | Filter counts for the same filters |
+| `GET` | `/api/v1/products/suggest?q=` | – | Live search: products, categories, brands |
+| `GET` | `/api/v1/products/{slug}` | – | Product page, every variant priced |
+| `GET` | `/api/v1/products/{slug}/related` | – | `type=related` (default), `cross_sell` or `upsell` |
+| `GET` | `/api/v1/products/{slug}/reviews` | – | Approved reviews, with the star breakdown |
+| `GET` | `/api/v1/locations` | – | Divisions, or the districts of one (`parent_id`) |
+| `GET` | `/api/v1/shipping/zones` | – | Delivery zones, charges and estimated days |
+| `GET` | `/api/v1/pages` | – | Published pages, for the footer |
+| `GET` | `/api/v1/pages/{slug}` | – | One page, with its HTML |
+| `GET` | `/api/v1/faqs` | – | Published questions and answers |
+| `GET` | `/api/v1/sitemap?type=` | – | Slugs for sitemap.xml (`products`, `categories`, `brands`, `pages`) |
+| `POST` | `/api/v1/contact` | optional | Send a message to the shop |
+| `POST` | `/api/v1/newsletter/subscribe` | – | Join the mailing list |
+| `POST` | `/api/v1/newsletter/unsubscribe` | – | Leave it, by the token in the email |
+| `POST` | `/api/v1/track/view` | – | Note a page or product view (counted after the response) |
+
+**Cart, checkout and payment**
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/cart` | optional | The cart (`X-Cart-Token` for visitors) |
+| `POST` | `/api/v1/cart/items` | optional | Add an item; a visitor's first call returns a `token` |
+| `PATCH` | `/api/v1/cart/items/{id}` | optional | Change a line's quantity |
+| `DELETE` | `/api/v1/cart/items/{id}` | optional | Remove a line |
+| `POST` | `/api/v1/cart/items/{id}/save-for-later` | optional | Set a line aside |
+| `POST` | `/api/v1/cart/items/{id}/move-to-cart` | optional | Put it back |
+| `PUT` | `/api/v1/cart/coupon` | optional | Apply a coupon code |
+| `DELETE` | `/api/v1/cart/coupon` | optional | Remove the coupon |
+| `POST` | `/api/v1/cart/claim` | token | Fold a visitor's cart into the account |
+| `POST` | `/api/v1/checkout/quote` | token | What the cart comes to, with the ways of paying on offer |
+| `POST` | `/api/v1/checkout` | token | Place the cart as an order (`Idempotency-Key`) |
+| `POST` | `/api/v1/buy-now/quote` | optional | What one item comes to |
+| `POST` | `/api/v1/buy-now` | optional | Order one item; a visitor must give a mobile number |
+| `GET` | `/api/v1/orders/track?number=&phone=` | – | Track an order without signing in |
+| `POST` | `/api/v1/orders/{number}/pay` | optional | Start or retry an online payment; returns `gateway_url` |
+
+The frontend never calls these four; SSLCommerz does:
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `POST` | `/api/v1/payments/sslcommerz/success` | – | Gateway redirect; confirms, then `303` into the frontend |
+| `POST` | `/api/v1/payments/sslcommerz/fail` | – | Gateway redirect for a refused payment |
+| `POST` | `/api/v1/payments/sslcommerz/cancel` | – | Gateway redirect when the shopper backs out |
+| `POST` | `/api/v1/payments/sslcommerz/ipn` | – | The gateway's own server-to-server callback |
+
+**The customer's account**
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/me/addresses` | token | The address book |
+| `POST` | `/api/v1/me/addresses` | token | Save an address |
+| `PUT` | `/api/v1/me/addresses/{id}` | token | Edit an address |
+| `DELETE` | `/api/v1/me/addresses/{id}` | token | Delete an address |
+| `GET` | `/api/v1/me/wishlist` | token | Saved products |
+| `POST` | `/api/v1/me/wishlist` | token | Save a product |
+| `DELETE` | `/api/v1/me/wishlist/{product}` | token | Unsave a product |
+| `GET` | `/api/v1/me/recently-viewed` | token | Recently viewed products |
+| `POST` | `/api/v1/me/recently-viewed` | token | Note that a product was viewed |
+| `GET` | `/api/v1/me/orders` | token | The customer's orders, newest first |
+| `GET` | `/api/v1/me/orders/{number}` | token | One order with its timeline |
+| `POST` | `/api/v1/me/orders/{number}/cancel` | token | Cancel while pending or confirmed |
+| `GET` | `/api/v1/me/orders/{number}/invoice` | token | The invoice, as a PDF |
+| `GET` | `/api/v1/me/reviewable-items` | token | Delivered items not reviewed yet |
+| `GET` | `/api/v1/me/reviews` | token | The customer's own reviews, approved or not |
+| `POST` | `/api/v1/me/reviews` | token | Write one (stars alone are enough) |
+| `POST` | `/api/v1/me/reviews/photos` | token | Upload a photo to attach to a review |
+| `PUT` | `/api/v1/me/reviews/{id}` | token | Change it while it is still waiting |
+| `DELETE` | `/api/v1/me/reviews/{id}` | token | Take it back |
+
+#### Admin endpoints (the back office)
+
+Every one needs a bearer token from a staff account holding the permission
+shown. They live under `/api/v1/admin/`, except roles and staff, which predate
+that prefix and keep their paths.
+
+**Roles and staff**
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
 | `GET` | `/api/v1/permissions` | `roles.view` | Permission catalogue, by page |
 | `GET` | `/api/v1/roles` | `roles.view` | Roles, with holder counts |
 | `GET` | `/api/v1/roles/{id}` | `roles.view` | One role |
@@ -206,83 +308,34 @@ Every failure has the same shape:
 | `POST` | `/api/v1/staff` | `staff.create` | Create a staff account |
 | `PUT` | `/api/v1/staff/{id}` | `staff.update` | Update, re-role, reset password |
 | `DELETE` | `/api/v1/staff/{id}` | `staff.delete` | Delete a staff account |
-| `GET` | `/api/v1/categories` | – | Category tree for menus, with product counts |
-| `GET` | `/api/v1/categories/{slug}` | – | Category page: breadcrumbs, subcategories, SEO, VAT rate |
-| `GET` | `/api/v1/brands` | – | Active brands with logos and product counts |
-| `GET` | `/api/v1/brands/{slug}` | – | Brand page |
-| `GET` | `/api/v1/products` | – | Product cards, filtered, sorted, paged (see below) |
-| `GET` | `/api/v1/products/facets` | – | Filter counts for the same filters |
-| `GET` | `/api/v1/products/suggest?q=` | – | Live search: products, categories, brands |
-| `GET` | `/api/v1/products/{slug}` | – | Product page, every variant priced |
-| `GET` | `/api/v1/products/{slug}/related` | – | `type=related` (default), `cross_sell` or `upsell` |
-| `GET` | `/api/v1/locations` | – | Divisions, or the districts of one (`parent_id`) |
-| `GET` | `/api/v1/shipping/zones` | – | Delivery zones, charges and estimated days |
-| `GET` | `/api/v1/home` | – | The whole front page: every section, in order |
-| `GET` | `/api/v1/pages` | – | Published pages, for the footer |
-| `GET` | `/api/v1/pages/{slug}` | – | One page, with its HTML |
-| `GET` | `/api/v1/faqs` | – | Published questions and answers |
-| `GET` | `/api/v1/products/{slug}/reviews` | – | Approved reviews, with the star breakdown |
-| `GET` | `/api/v1/sitemap?type=` | – | Slugs for sitemap.xml (`products`, `categories`, `brands`, `pages`) |
-| `POST` | `/api/v1/contact` | optional | Send a message to the shop |
-| `POST` | `/api/v1/newsletter/subscribe` | – | Join the mailing list |
-| `POST` | `/api/v1/newsletter/unsubscribe` | – | Leave it, by the token in the email |
-| `POST` | `/api/v1/track/view` | – | Note a page or product view (counted after the response) |
-| `GET` | `/api/v1/cart` | optional | The cart (`X-Cart-Token` for visitors) |
-| `POST` | `/api/v1/cart/items` | optional | Add an item; a visitor's first call returns a `token` |
-| `PATCH` | `/api/v1/cart/items/{id}` | optional | Change a line's quantity |
-| `DELETE` | `/api/v1/cart/items/{id}` | optional | Remove a line |
-| `POST` | `/api/v1/cart/items/{id}/save-for-later` | optional | Set a line aside |
-| `POST` | `/api/v1/cart/items/{id}/move-to-cart` | optional | Put it back |
-| `PUT` | `/api/v1/cart/coupon` | optional | Apply a coupon code |
-| `DELETE` | `/api/v1/cart/coupon` | optional | Remove the coupon |
-| `POST` | `/api/v1/cart/claim` | token | Fold a visitor's cart into the account |
-| `GET` | `/api/v1/me/addresses` | token | The address book |
-| `POST` | `/api/v1/me/addresses` | token | Save an address |
-| `PUT` | `/api/v1/me/addresses/{id}` | token | Edit an address |
-| `DELETE` | `/api/v1/me/addresses/{id}` | token | Delete an address |
-| `GET` | `/api/v1/me/wishlist` | token | Saved products |
-| `POST` | `/api/v1/me/wishlist` | token | Save a product |
-| `DELETE` | `/api/v1/me/wishlist/{product}` | token | Unsave a product |
-| `GET` | `/api/v1/me/recently-viewed` | token | Recently viewed products |
-| `POST` | `/api/v1/me/recently-viewed` | token | Note that a product was viewed |
-| `GET` | `/api/v1/me/reviewable-items` | token | Delivered items not reviewed yet |
-| `GET` | `/api/v1/me/reviews` | token | The customer's own reviews, approved or not |
-| `POST` | `/api/v1/me/reviews` | token | Write one (stars alone are enough) |
-| `POST` | `/api/v1/me/reviews/photos` | token | Upload a photo to attach to a review |
-| `PUT` | `/api/v1/me/reviews/{id}` | token | Change it while it is still waiting |
-| `DELETE` | `/api/v1/me/reviews/{id}` | token | Take it back |
-| `POST` | `/api/v1/checkout/quote` | token | What the cart comes to, with the ways of paying on offer |
-| `POST` | `/api/v1/checkout` | token | Place the cart as an order (`Idempotency-Key`) |
-| `POST` | `/api/v1/buy-now/quote` | optional | What one item comes to |
-| `POST` | `/api/v1/buy-now` | optional | Order one item; a visitor must give a mobile number |
-| `GET` | `/api/v1/orders/track?number=&phone=` | – | Track an order without signing in |
-| `GET` | `/api/v1/me/orders` | token | The customer's orders, newest first |
-| `GET` | `/api/v1/me/orders/{number}` | token | One order with its timeline |
-| `POST` | `/api/v1/me/orders/{number}/cancel` | token | Cancel while pending or confirmed |
-| `GET` | `/api/v1/me/orders/{number}/invoice` | token | The invoice, as a PDF |
-| `POST` | `/api/v1/orders/{number}/pay` | optional | Start or retry an online payment; returns `gateway_url` |
-| `POST` | `/api/v1/payments/sslcommerz/success` | – | Gateway redirect; confirms, then `303` into the frontend |
-| `POST` | `/api/v1/payments/sslcommerz/fail` | – | Gateway redirect for a refused payment |
-| `POST` | `/api/v1/payments/sslcommerz/cancel` | – | Gateway redirect when the shopper backs out |
-| `POST` | `/api/v1/payments/sslcommerz/ipn` | – | The gateway's own server-to-server callback |
-| `GET` | `/api/v1/admin/shipping-zones` | `shipping.view` | Delivery zones with their charges |
-| `POST` | `/api/v1/admin/shipping-zones` | `shipping.update` | Create a zone |
-| `PUT` | `/api/v1/admin/shipping-zones/{id}` | `shipping.update` | Edit a zone (sending `rates` replaces them) |
-| `DELETE` | `/api/v1/admin/shipping-zones/{id}` | `shipping.update` | Delete a zone |
-| `GET` | `/api/v1/admin/coupons` | `discounts.view` | Coupons (`status`: active, scheduled, expired, used_up) |
-| `POST` | `/api/v1/admin/coupons` | `discounts.create` | Create a coupon |
-| `PUT` | `/api/v1/admin/coupons/{id}` | `discounts.update` | Edit a coupon |
-| `DELETE` | `/api/v1/admin/coupons/{id}` | `discounts.delete` | Delete a coupon |
-| `GET` | `/api/v1/admin/flash-sales` | `discounts.view` | Flash sales (`running=1` for live ones) |
-| `POST` | `/api/v1/admin/flash-sales` | `discounts.create` | Create a sale with its prices |
-| `PUT` | `/api/v1/admin/flash-sales/{id}` | `discounts.update` | Edit a sale (sending `items` replaces them) |
-| `DELETE` | `/api/v1/admin/flash-sales/{id}` | `discounts.delete` | Delete a sale |
-| `GET` | `/api/v1/settings` | – | Store name, contact details, logo, payment methods on offer (publicly cacheable) |
+
+**Dashboard, reports and the activity log**
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/dashboard` | `dashboard.view` | Sales, visitors, queues and the chart |
+| `GET` | `/api/v1/admin/reports` | `reports.view` | The reports that can be asked for |
+| `GET` | `/api/v1/admin/reports/{type}` | `reports.view` | One report: `columns`, `rows`, `totals` |
+| `POST` | `/api/v1/admin/reports/{type}/exports` | `reports.export` | Ask for it as a file (queued) |
+| `GET` | `/api/v1/admin/report-exports` | `reports.export` | Files asked for, and whether they are ready |
+| `GET` | `/api/v1/admin/report-exports/{id}/download` | `reports.export` | Download one |
+| `GET` | `/api/v1/admin/activity-log` | `activity-log.view` | Who did what, with before and after |
+| `GET` | `/api/v1/admin/activity-log/{type}/{id}` | `activity-log.view` | Everything that happened to one record |
+
+**Store settings and media**
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
 | `GET` | `/api/v1/admin/settings` | `settings.view` | Every store setting |
 | `PUT` | `/api/v1/admin/settings` | `settings.update` | Change settings; send only the keys being changed |
 | `POST` | `/api/v1/admin/settings/assets/{logo\|favicon\|invoice-logo}` | `settings.update` | Replace a store file (multipart `file`) |
 | `POST` | `/api/v1/admin/media` | `media.upload` | Upload an image (multipart `file`, optional `alt`) |
 | `DELETE` | `/api/v1/admin/media/{id}` | `media.delete` | Delete an image |
+
+**Catalogue**
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
 | `GET` | `/api/v1/admin/brands` | `brands.view` | Brands, with product counts (`q` to search) |
 | `GET` | `/api/v1/admin/brands/{id}` | `brands.view` | One brand |
 | `POST` | `/api/v1/admin/brands` | `brands.create` | Create a brand (logo/banner by media id) |
@@ -312,6 +365,11 @@ Every failure has the same shape:
 | `POST` | `/api/v1/admin/product-imports` | `products.import` | Upload a spreadsheet; runs in the background (`202`) |
 | `GET` | `/api/v1/admin/product-imports/template` | `products.import` | Blank spreadsheet with example rows |
 | `GET` | `/api/v1/admin/product-imports/{id}` | `products.import` | How an import went, with refused rows |
+
+**Inventory**
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
 | `GET` | `/api/v1/admin/inventory` | `inventory.view` | Stock per variant (`status`: out, low, in) |
 | `GET` | `/api/v1/admin/inventory/summary` | `inventory.view` | Units on hand, stock value, low/out counts |
 | `GET` | `/api/v1/admin/inventory/movements` | `inventory.view` | Stock history |
@@ -319,6 +377,11 @@ Every failure has the same shape:
 | `GET` | `/api/v1/admin/inventory/purchases` | `inventory.view` | Deliveries received |
 | `GET` | `/api/v1/admin/inventory/purchases/{id}` | `inventory.view` | One delivery with its lines |
 | `POST` | `/api/v1/admin/inventory/purchases` | `inventory.receive` | Record a delivery; adds the stock |
+
+**Orders and customers**
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
 | `GET` | `/api/v1/admin/orders` | `orders.view` | Orders, filtered by status, payment, date or `q` |
 | `GET` | `/api/v1/admin/orders/{id}` | `orders.view` | One order, its lines, history and allowed next steps |
 | `POST` | `/api/v1/admin/orders/{id}/status` | depends | Move the order on (see below) |
@@ -326,42 +389,80 @@ Every failure has the same shape:
 | `GET` | `/api/v1/admin/orders/{id}/invoice` | `orders.view` | The invoice, as a PDF |
 | `GET` | `/api/v1/admin/orders/{id}/refunds` | `orders.view` | Refunds made, and what is left to refund |
 | `POST` | `/api/v1/admin/orders/{id}/refunds` | `orders.refund` | Send money back (partial by default) |
+| `GET` | `/api/v1/admin/customers` | `customers.view` | Customers, with what each has spent |
+| `GET` | `/api/v1/admin/customers/{id}` | `customers.view` | One customer, with their addresses |
+| `PUT` | `/api/v1/admin/customers/{id}` | `customers.update` | Rename or deactivate |
+| `DELETE` | `/api/v1/admin/customers/{id}` | `customers.delete` | Delete a customer |
+
+**Shipping and discounts**
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/shipping-zones` | `shipping.view` | Delivery zones with their charges |
+| `GET` | `/api/v1/admin/shipping-zones/{id}` | `shipping.view` | One zone |
+| `POST` | `/api/v1/admin/shipping-zones` | `shipping.update` | Create a zone |
+| `PUT` | `/api/v1/admin/shipping-zones/{id}` | `shipping.update` | Edit a zone (sending `rates` replaces them) |
+| `DELETE` | `/api/v1/admin/shipping-zones/{id}` | `shipping.update` | Delete a zone |
+| `GET` | `/api/v1/admin/coupons` | `discounts.view` | Coupons (`status`: active, scheduled, expired, used_up) |
+| `GET` | `/api/v1/admin/coupons/{id}` | `discounts.view` | One coupon |
+| `POST` | `/api/v1/admin/coupons` | `discounts.create` | Create a coupon |
+| `PUT` | `/api/v1/admin/coupons/{id}` | `discounts.update` | Edit a coupon |
+| `DELETE` | `/api/v1/admin/coupons/{id}` | `discounts.delete` | Delete a coupon |
+| `GET` | `/api/v1/admin/flash-sales` | `discounts.view` | Flash sales (`running=1` for live ones) |
+| `GET` | `/api/v1/admin/flash-sales/{id}` | `discounts.view` | One sale with its prices |
+| `POST` | `/api/v1/admin/flash-sales` | `discounts.create` | Create a sale with its prices |
+| `PUT` | `/api/v1/admin/flash-sales/{id}` | `discounts.update` | Edit a sale (sending `items` replaces them) |
+| `DELETE` | `/api/v1/admin/flash-sales/{id}` | `discounts.delete` | Delete a sale |
+
+**Reviews**
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
 | `GET` | `/api/v1/admin/reviews` | `reviews.view` | The moderation queue (`status`, default pending) |
+| `GET` | `/api/v1/admin/reviews/{id}` | `reviews.view` | One review |
 | `POST` | `/api/v1/admin/reviews/{id}/approve` | `reviews.moderate` | Publish a review |
 | `POST` | `/api/v1/admin/reviews/{id}/reject` | `reviews.moderate` | Turn one down, with a reason |
 | `POST`/`DELETE` | `/api/v1/admin/reviews/{id}/hide` | `reviews.moderate` | Take a published review down, or put it back |
 | `POST`/`DELETE` | `/api/v1/admin/reviews/{id}/feature` | `reviews.moderate` | Put it on the home page, or take it off |
 | `PUT` | `/api/v1/admin/reviews/{id}` | `reviews.moderate` | Edit what it says |
 | `DELETE` | `/api/v1/admin/reviews/{id}` | `reviews.delete` | Delete it |
+
+**Home page and banners**
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
 | `GET` | `/api/v1/admin/home-sections` | `storefront.view` | The home page, section by section |
 | `GET` | `/api/v1/admin/home-sections/types` | `storefront.view` | The kinds of section that can be added |
+| `GET` | `/api/v1/admin/home-sections/{id}` | `storefront.view` | One section |
 | `POST` | `/api/v1/admin/home-sections` | `storefront.update` | Add a section |
 | `PUT` | `/api/v1/admin/home-sections/reorder` | `storefront.update` | Put the sections in a new order |
 | `PUT` | `/api/v1/admin/home-sections/{id}` | `storefront.update` | Edit one (sending `item_ids` replaces its contents) |
 | `DELETE` | `/api/v1/admin/home-sections/{id}` | `storefront.update` | Remove a section |
 | `GET` | `/api/v1/admin/banners` | `storefront.view` | Banners, including scheduled and expired |
 | `POST`/`PUT`/`DELETE` | `/api/v1/admin/banners[/{id}]` | `storefront.update` | Manage banners |
+
+**Pages, FAQs and the inbox**
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
 | `GET` | `/api/v1/admin/pages` | `content.view` | Standing pages |
-| `POST`/`PUT`/`DELETE` | `/api/v1/admin/pages[/{id}]` | `content.*` | Manage pages |
+| `GET` | `/api/v1/admin/pages/{id}` | `content.view` | One page |
+| `POST`/`PUT`/`DELETE` | `/api/v1/admin/pages[/{id}]` | `content.create`/`update`/`delete` | Manage pages |
 | `GET` | `/api/v1/admin/faqs` | `content.view` | Questions and answers |
-| `POST`/`PUT`/`DELETE` | `/api/v1/admin/faqs[/{id}]` | `content.*` | Manage them |
+| `POST`/`PUT`/`DELETE` | `/api/v1/admin/faqs[/{id}]` | `content.create`/`update`/`delete` | Manage them |
 | `GET` | `/api/v1/admin/contact-messages` | `content.view` | The contact form's inbox (`unread=1`) |
+| `GET` | `/api/v1/admin/contact-messages/{id}` | `content.view` | One message |
 | `POST` | `/api/v1/admin/contact-messages/{id}/replied` | `content.update` | Mark one answered |
+| `DELETE` | `/api/v1/admin/contact-messages/{id}` | `content.delete` | Delete one |
+
+**Newsletter**
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
 | `GET` | `/api/v1/admin/newsletter/subscribers` | `marketing.view` | The mailing list |
-| `GET`/`POST`/`PUT` | `/api/v1/admin/newsletter/campaigns[/{id}]` | `marketing.*` | Write a mailing |
+| `GET` | `/api/v1/admin/newsletter/campaigns[/{id}]` | `marketing.view` | Mailings, or one |
+| `POST`/`PUT`/`DELETE` | `/api/v1/admin/newsletter/campaigns[/{id}]` | `marketing.update` | Write, edit or delete a mailing |
 | `POST` | `/api/v1/admin/newsletter/campaigns/{id}/send` | `marketing.update` | Send it (queued, in chunks) |
-| `GET` | `/api/v1/admin/dashboard` | `dashboard.view` | Sales, visitors, queues and the chart |
-| `GET` | `/api/v1/admin/reports` | `reports.view` | The reports that can be asked for |
-| `GET` | `/api/v1/admin/reports/{type}` | `reports.view` | One report: `columns`, `rows`, `totals` |
-| `POST` | `/api/v1/admin/reports/{type}/exports` | `reports.export` | Ask for it as a file (queued) |
-| `GET` | `/api/v1/admin/report-exports` | `reports.export` | Files asked for, and whether they are ready |
-| `GET` | `/api/v1/admin/report-exports/{id}/download` | `reports.export` | Download one |
-| `GET` | `/api/v1/admin/activity-log` | `activity-log.view` | Who did what, with before and after |
-| `GET` | `/api/v1/admin/activity-log/{type}/{id}` | `activity-log.view` | Everything that happened to one record |
-| `GET` | `/api/v1/admin/customers` | `customers.view` | Customers, with what each has spent |
-| `GET` | `/api/v1/admin/customers/{id}` | `customers.view` | One customer, with their addresses |
-| `PUT` | `/api/v1/admin/customers/{id}` | `customers.update` | Rename or deactivate |
-| `DELETE` | `/api/v1/admin/customers/{id}` | `customers.delete` | Delete a customer |
 
 **The cart works the same for visitors and customers.** A visitor's first
 `POST /cart/items` answers `201` with a `token`; send it back as
@@ -539,9 +640,6 @@ it answers `404` and is left out of every list, exactly as if it were gone, but
 the data is kept. A deleted account's email address and phone number, and a
 deleted role's name, can be used again straight away. (Signing out and revoking
 a device do remove the token for real.)
-
-**Back office endpoints live under `/api/v1/admin/`.** The role and staff
-endpoints above predate that prefix and keep their paths.
 
 **Money is always an integer number of poisha** (৳12.50 is `1250`) and rates are
 integer basis points (15% is `1500`), in requests and responses alike. Format
