@@ -62,7 +62,7 @@ category), two delivery zones, two coupons, a home page, three pages, and a
 of the log. It leaves an existing catalogue alone, so running it twice is safe.
 
 `postman/ecommerce-api.postman_collection.json` imports into Postman with **every
-endpoint** the API has - 211 requests, the customer's side in folders 00-11 and
+endpoint** the API has - 227 requests, the customer's side in folders 00-11 and
 the back office in 12-24, each in the order you would use them. It is generated
 by `postman/build-collection.py`, which reads the route list and refuses to
 write the file if any route is uncovered - so after adding a route, add a
@@ -72,6 +72,13 @@ bottom without anything being copied by hand. Import
 `postman/local.postman_environment.json` alongside it and put your
 `ADMIN_PASSWORD` in it.
 
+`API.md` is generated from that collection: `python3 postman/build-api-docs.py`
+plays every request against a throwaway copy of the project (its own `.env` and
+a SQLite database, so your own data is never touched) and writes down the real
+responses, with each endpoint's field rules read from its FormRequest. Re-run it
+after changing an endpoint; a new endpoint goes into the README's tables first,
+which decide where it appears.
+
 Two things need a queue worker (`php artisan queue:work`): report files, and the
 emails and SMS an order sends. Everything else works without one. With
 `SMS_DRIVER=log` and `MAIL_MAILER=log`, codes and messages are written to
@@ -80,6 +87,9 @@ emails and SMS an order sends. Everything else works without one. With
 ---
 
 ## API documentation
+
+[`API.md`](API.md) documents every endpoint: the fields it accepts, the rules
+each must pass, and a real request and response.
 
 An OpenAPI 3.1 document is generated from the code itself - no annotations to
 keep in sync.
@@ -175,6 +185,9 @@ Every failure has the same shape:
 `429` responses carry a `Retry-After` header.
 
 ### Endpoints
+
+Every field each endpoint accepts, with a real request and response, is in
+[`API.md`](API.md). The tables below are the overview.
 
 In the **Auth** column, `–` means open to anyone, `token` needs a bearer token,
 and `optional` works either way: signed in, or as a visitor identified by

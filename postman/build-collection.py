@@ -20,7 +20,7 @@ ADMIN = "{{admin_token}}"
 
 
 def req(name, method, path, *, body=None, token=None, headers=None, query=None,
-        tests=None, desc=None, formdata=None):
+        tests=None, desc=None, formdata=None, prerequest=None):
     header = [{"key": "Accept", "value": "application/json"}]
     if body is not None:
         header.append({"key": "Content-Type", "value": "application/json"})
@@ -44,8 +44,13 @@ def req(name, method, path, *, body=None, token=None, headers=None, query=None,
                                    "options": {"raw": {"language": "json"}}}
     if formdata:
         item["request"]["body"] = {"mode": "formdata", "formdata": formdata}
+    events = []
+    if prerequest:
+        events.append({"listen": "prerequest", "script": {"type": "text/javascript", "exec": prerequest}})
     if tests:
-        item["event"] = [{"listen": "test", "script": {"type": "text/javascript", "exec": tests}}]
+        events.append({"listen": "test", "script": {"type": "text/javascript", "exec": tests}})
+    if events:
+        item["event"] = events
     item["_route"] = (method, path)
     return item
 
@@ -151,13 +156,15 @@ items.append(folder("02 · Sign in & the account", [
     req("Change my name", "PUT", "api/v1/me", body={"name": "Rafi Ahmed"},
         token=CUSTOMER, tests=ok()),
     req("Register", "POST", "api/v1/auth/register",
-        body={"name": "New Shopper", "login": "01911111111", "password": "Demo-Password-1!"},
+        body={"name": "New Shopper", "login": "01911111111", "password": "Demo-Password-1!",
+              "password_confirmation": "Demo-Password-1!"},
         tests=ok(202),
         desc="202 and a six digit code. With SMS_DRIVER=log the code goes to "
-             "storage/logs/laravel.log - copy it into the next request."),
+             "storage/logs/laravel.log."),
     req("Verify the code", "POST", "api/v1/auth/otp/verify",
-        body={"login": "01911111111", "code": "000000", "purpose": "verify"}, tests=ok(),
-        desc="Returns the first token. Replace `code` with the one from the log."),
+        body={"login": "01911111111", "code": "123456", "purpose": "verify"}, tests=ok(),
+        desc="Returns the first token. `123456` works locally while OTP_MASTER_CODE is set "
+             "(mobile numbers only); otherwise use the code from the log."),
     req("Send the code again", "POST", "api/v1/auth/otp/resend",
         body={"login": "01911111111", "purpose": "verify"}, tests=ok(202),
         desc="Answers the same way whether or not that account exists."),
@@ -170,10 +177,12 @@ items.append(folder("02 · Sign in & the account", [
               "password": "New-Password-1!", "password_confirmation": "New-Password-1!"},
         tests=ok()),
     req("Change my password", "PUT", "api/v1/auth/password",
-        body={"current_password": "{{demo_password}}", "password": "Demo-Password-1!",
-              "password_confirmation": "Demo-Password-1!"},
+        body={"current_password": "New-Password-1!", "password": "{{demo_password}}",
+              "password_confirmation": "{{demo_password}}"},
         token=CUSTOMER, tests=ok(),
-        desc="`current_password` is only required when the account has one - an account made "
+        desc="Sets the demo password back after the reset above. Skipped the reset? Then the "
+             "current password is still {{demo_password}}, and the new one must differ.\n\n"
+             "`current_password` is only required when the account has one - an account made "
              "through Google has none until it sets one here."),
     req("Sign in with Google", "POST", "api/v1/auth/google",
         body={"id_token": "the-id-token-from-google-identity-services"}, tests=ok(422),
@@ -273,7 +282,8 @@ items.append(folder("06 · Checkout · cash on delivery", [
     req("Place the order (COD)", "POST", "api/v1/checkout",
         body={"address_id": "{{address_id}}", "payment_method": "cod",
               "note": "Ring the bell"},
-        token=CUSTOMER, headers={"Idempotency-Key": "{{$guid}}"},
+        token=CUSTOMER, headers={"Idempotency-Key": "{{checkout_key}}"},
+        prerequest=["pm.collectionVariables.set('checkout_key', pm.variables.replaceIn('{{$guid}}'));"],
         tests=save("order_number", "['data']['number']", 201) +
              ["pm.test('cash orders start pending', () => "
               "pm.expect(pm.response.json().data.status).to.eql('pending'));"],
@@ -284,9 +294,13 @@ items.append(folder("06 · Checkout · cash on delivery", [
              "`payment_method`: `cod`, `bank_transfer`, or `sslcommerz` once it is configured."),
     req("Retry with the same key", "POST", "api/v1/checkout",
         body={"address_id": "{{address_id}}", "payment_method": "cod", "note": "Ring the bell"},
-        token=CUSTOMER, headers={"Idempotency-Key": "retry-demo-key"}, tests=ok(201),
-        desc="Send this twice. The second call returns the **same** order, not a new one. "
-             "The same key with a different order answers 409 IDEMPOTENCY_CONFLICT."),
+        token=CUSTOMER, headers={"Idempotency-Key": "{{checkout_key}}"},
+        tests=ok(201) + ["pm.test('the same order, not a second one', () => "
+                         "pm.expect(pm.response.json().data.number)"
+                         ".to.eql(pm.collectionVariables.get('order_number')));"],
+        desc="The same key as the order above, as an app sends after a dropped connection: "
+             "it returns **that** order rather than placing a second one. The same key with a "
+             "different order answers 409 IDEMPOTENCY_CONFLICT."),
 ]))
 
 items.append(folder("07 · Buy Now · without an account", [
@@ -592,10 +606,14 @@ items.append(folder("16 · Back office · customers", [
         body={"name": "Rafi Ahmed", "is_active": True}, tests=ok(),
         desc="Deliberately short: the email address, mobile number and password are the "
              "customer's own. Deactivating revokes their tokens at once."),
-    req("Delete a customer", "DELETE", "api/v1/admin/customers/{{customer_id}}", token=ADMIN,
-        tests=ok(204),
+    req("Find the shopper from folder 02", "GET", "api/v1/admin/customers",
+        query={"q": "01911111111"}, token=ADMIN,
+        tests=save("spare_customer_id", "['data'][0]['id']")),
+    req("Delete a customer", "DELETE", "api/v1/admin/customers/{{spare_customer_id}}",
+        token=ADMIN, tests=ok(204),
         desc="Their orders stay - those are the shop's records too - but stop naming an "
-             "account. Run this last: it deletes the customer you have been signing in as."),
+             "account. Deletes the shopper registered in folder 02, so the demo customer "
+             "survives for the next run."),
 ]))
 
 items.append(folder("17 · Back office · discounts", [
@@ -694,14 +712,17 @@ items.append(folder("20 · Back office · home page & banners", [
         token=ADMIN, tests=ok(204)),
     req("Banners", "GET", "api/v1/admin/banners", token=ADMIN, tests=ok(),
         desc="Including scheduled and expired ones. `type`: slider or offer."),
+    req("Upload the banner picture", "POST", "api/v1/admin/media", token=ADMIN,
+        formdata=file_field() + [{"key": "alt", "value": "Eid sale", "type": "text"}],
+        tests=save("banner_image_id", "['data']['id']", 201),
+        desc="An image belongs to one thing, so the banner needs its own upload."),
     req("Create one", "POST", "api/v1/admin/banners", token=ADMIN,
         body={"type": "slider", "title": "Eid sale", "subtitle": "Up to 40% off",
               "button_label": "Shop now", "link_url": "https://example.com/offers",
-              "image_id": "{{media_id}}", "position": 0, "is_active": True,
+              "image_id": "{{banner_image_id}}", "position": 0, "is_active": True,
               "starts_at": None, "ends_at": None},
         tests=save("banner_id", "['data']['id']", 201),
-        desc="Upload the picture in folder 12 first. `starts_at`/`ends_at` schedule it, so a "
-             "sale banner appears on its own."),
+        desc="`starts_at`/`ends_at` schedule it, so a sale banner appears on its own."),
     req("Edit it", "PUT", "api/v1/admin/banners/{{banner_id}}", token=ADMIN,
         body={"title": "Eid sale — final days"}, tests=ok()),
     req("Delete it", "DELETE", "api/v1/admin/banners/{{banner_id}}", token=ADMIN, tests=ok(204)),
@@ -761,8 +782,13 @@ items.append(folder("22 · Back office · newsletter", [
         token=ADMIN, tests=ok(),
         desc="Queued in chunks of 200, skipping anyone who has unsubscribed. Watch `sent_count` "
              "climb. Needs a queue worker."),
-    req("Delete it", "DELETE", "api/v1/admin/newsletter/campaigns/{{campaign_id}}",
-        token=ADMIN, tests=ok(204)),
+    req("Write a draft to delete", "POST", "api/v1/admin/newsletter/campaigns", token=ADMIN,
+        body={"subject": "Draft to delete", "body": "Never sent."},
+        tests=save("draft_campaign_id", "['data']['id']", 201)),
+    req("Delete a draft", "DELETE", "api/v1/admin/newsletter/campaigns/{{draft_campaign_id}}",
+        token=ADMIN, tests=ok(204),
+        desc="Only drafts and scheduled campaigns can be deleted; a sent one answers "
+             "409 CONFLICT."),
 ]))
 
 items.append(folder("23 · Back office · dashboard, reports, log", [
@@ -920,6 +946,8 @@ collection = {
         ("section_id", ""), ("new_section_id", ""), ("banner_id", ""),
         ("page_id", ""), ("faq_id", ""), ("message_id", ""), ("campaign_id", ""),
         ("export_id", ""), ("role_id", ""), ("staff_id", ""),
+        ("checkout_key", ""), ("banner_image_id", ""), ("draft_campaign_id", ""),
+        ("spare_customer_id", ""),
     ]],
 }
 

@@ -1055,10 +1055,10 @@
                 "register"
               ]
             },
-            "description": "202 and a six digit code. With SMS_DRIVER=log the code goes to storage/logs/laravel.log - copy it into the next request.",
+            "description": "202 and a six digit code. With SMS_DRIVER=log the code goes to storage/logs/laravel.log.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"New Shopper\",\n  \"login\": \"01911111111\",\n  \"password\": \"Demo-Password-1!\"\n}",
+              "raw": "{\n  \"name\": \"New Shopper\",\n  \"login\": \"01911111111\",\n  \"password\": \"Demo-Password-1!\",\n  \"password_confirmation\": \"Demo-Password-1!\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1105,10 +1105,10 @@
                 "verify"
               ]
             },
-            "description": "Returns the first token. Replace `code` with the one from the log.",
+            "description": "Returns the first token. `123456` works locally while OTP_MASTER_CODE is set (mobile numbers only); otherwise use the code from the log.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"login\": \"01911111111\",\n  \"code\": \"000000\",\n  \"purpose\": \"verify\"\n}",
+              "raw": "{\n  \"login\": \"01911111111\",\n  \"code\": \"123456\",\n  \"purpose\": \"verify\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1305,10 +1305,10 @@
                 "password"
               ]
             },
-            "description": "`current_password` is only required when the account has one - an account made through Google has none until it sets one here.",
+            "description": "Sets the demo password back after the reset above. Skipped the reset? Then the current password is still {{demo_password}}, and the new one must differ.\n\n`current_password` is only required when the account has one - an account made through Google has none until it sets one here.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"current_password\": \"{{demo_password}}\",\n  \"password\": \"Demo-Password-1!\",\n  \"password_confirmation\": \"Demo-Password-1!\"\n}",
+              "raw": "{\n  \"current_password\": \"New-Password-1!\",\n  \"password\": \"{{demo_password}}\",\n  \"password_confirmation\": \"{{demo_password}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2651,7 +2651,7 @@
               },
               {
                 "key": "Idempotency-Key",
-                "value": "{{$guid}}"
+                "value": "{{checkout_key}}"
               }
             ],
             "url": {
@@ -2677,6 +2677,15 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('checkout_key', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -2709,7 +2718,7 @@
               },
               {
                 "key": "Idempotency-Key",
-                "value": "retry-demo-key"
+                "value": "{{checkout_key}}"
               }
             ],
             "url": {
@@ -2723,7 +2732,7 @@
                 "checkout"
               ]
             },
-            "description": "Send this twice. The second call returns the **same** order, not a new one. The same key with a different order answers 409 IDEMPOTENCY_CONFLICT.",
+            "description": "The same key as the order above, as an app sends after a dropped connection: it returns **that** order rather than placing a second one. The same key with a different order answers 409 IDEMPOTENCY_CONFLICT.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"address_id\": \"{{address_id}}\",\n  \"payment_method\": \"cod\",\n  \"note\": \"Ring the bell\"\n}",
@@ -2740,7 +2749,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 201', () => pm.response.to.have.status(201));"
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('the same order, not a second one', () => pm.expect(pm.response.json().data.number).to.eql(pm.collectionVariables.get('order_number')));"
                 ]
               }
             }
@@ -6567,6 +6577,52 @@
           ]
         },
         {
+          "name": "Find the shopper from folder 02",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/customers?q=01911111111",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "customers"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "01911111111"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('spare_customer_id', pm.response.json()['data'][0]['id']);"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Delete a customer",
           "request": {
             "method": "DELETE",
@@ -6581,7 +6637,7 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/v1/admin/customers/{{customer_id}}",
+              "raw": "{{base_url}}/api/v1/admin/customers/{{spare_customer_id}}",
               "host": [
                 "{{base_url}}"
               ],
@@ -6590,10 +6646,10 @@
                 "v1",
                 "admin",
                 "customers",
-                "{{customer_id}}"
+                "{{spare_customer_id}}"
               ]
             },
-            "description": "Their orders stay - those are the shop's records too - but stop naming an account. Run this last: it deletes the customer you have been signing in as."
+            "description": "Their orders stay - those are the shop's records too - but stop naming an account. Deletes the shopper registered in folder 02, so the demo customer survives for the next run."
           },
           "event": [
             {
@@ -8116,6 +8172,63 @@
           ]
         },
         {
+          "name": "Upload the banner picture",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/media",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "media"
+              ]
+            },
+            "description": "An image belongs to one thing, so the banner needs its own upload.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": [],
+                  "description": "Choose a file in Postman."
+                },
+                {
+                  "key": "alt",
+                  "value": "Eid sale",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('banner_image_id', pm.response.json()['data']['id']);"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Create one",
           "request": {
             "method": "POST",
@@ -8145,10 +8258,10 @@
                 "banners"
               ]
             },
-            "description": "Upload the picture in folder 12 first. `starts_at`/`ends_at` schedule it, so a sale banner appears on its own.",
+            "description": "`starts_at`/`ends_at` schedule it, so a sale banner appears on its own.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"type\": \"slider\",\n  \"title\": \"Eid sale\",\n  \"subtitle\": \"Up to 40% off\",\n  \"button_label\": \"Shop now\",\n  \"link_url\": \"https://example.com/offers\",\n  \"image_id\": \"{{media_id}}\",\n  \"position\": 0,\n  \"is_active\": true,\n  \"starts_at\": null,\n  \"ends_at\": null\n}",
+              "raw": "{\n  \"type\": \"slider\",\n  \"title\": \"Eid sale\",\n  \"subtitle\": \"Up to 40% off\",\n  \"button_label\": \"Shop now\",\n  \"link_url\": \"https://example.com/offers\",\n  \"image_id\": \"{{banner_image_id}}\",\n  \"position\": 0,\n  \"is_active\": true,\n  \"starts_at\": null,\n  \"ends_at\": null\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -9125,7 +9238,61 @@
           ]
         },
         {
-          "name": "Delete it",
+          "name": "Write a draft to delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/newsletter/campaigns",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "newsletter",
+                "campaigns"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Draft to delete\",\n  \"body\": \"Never sent.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('draft_campaign_id', pm.response.json()['data']['id']);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete a draft",
           "request": {
             "method": "DELETE",
             "header": [
@@ -9139,7 +9306,7 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/v1/admin/newsletter/campaigns/{{campaign_id}}",
+              "raw": "{{base_url}}/api/v1/admin/newsletter/campaigns/{{draft_campaign_id}}",
               "host": [
                 "{{base_url}}"
               ],
@@ -9149,9 +9316,10 @@
                 "admin",
                 "newsletter",
                 "campaigns",
-                "{{campaign_id}}"
+                "{{draft_campaign_id}}"
               ]
-            }
+            },
+            "description": "Only drafts and scheduled campaigns can be deleted; a sent one answers 409 CONFLICT."
           },
           "event": [
             {
@@ -10532,6 +10700,26 @@
     },
     {
       "key": "staff_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "checkout_key",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "banner_image_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "draft_campaign_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "spare_customer_id",
       "value": "",
       "type": "string"
     }
