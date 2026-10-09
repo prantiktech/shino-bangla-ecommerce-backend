@@ -713,6 +713,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:orders.view')
         ->name('orders.index');
 
+    Route::get('orders/summary', [AdminOrderController::class, 'summary'])
+        ->middleware('permission:orders.view')
+        ->name('orders.summary');
+
     Route::get('orders/{order}', [AdminOrderController::class, 'show'])
         ->middleware('permission:orders.view')
         ->whereNumber('order')

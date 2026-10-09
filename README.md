@@ -396,6 +396,7 @@ that prefix and keep their paths.
 | Method | Path | Permission | Purpose |
 |---|---|---|---|
 | `GET` | `/api/v1/admin/orders` | `orders.view` | Orders, filtered by status, payment, date or `q` |
+| `GET` | `/api/v1/admin/orders/summary` | `orders.view` | Counts for a period (`from`, `to`): orders per step and per payment status, sales total and average |
 | `GET` | `/api/v1/admin/orders/{id}` | `orders.view` | One order, its lines, history and allowed next steps |
 | `POST` | `/api/v1/admin/orders/{id}/status` | depends | Move the order on (see below) |
 | `POST` | `/api/v1/admin/orders/{id}/payment` | `orders.update` | Mark paid or unpaid (`payment_status`), at any time; marking paid confirms a pending order |

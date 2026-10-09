@@ -8,16 +8,20 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Admin\MarkOrderPaidRequest;
+use App\Http\Requests\Api\V1\Admin\OrderSummaryRequest;
 use App\Http\Requests\Api\V1\Admin\UpdateOrderStatusRequest;
 use App\Http\Resources\Api\V1\Admin\OrderListResource;
 use App\Http\Resources\Api\V1\Admin\OrderResource;
+use App\Http\Resources\Api\V1\Admin\OrderSummaryResource;
 use App\Models\Order;
+use App\Services\Analytics\OrderSummary;
 use App\Services\Orders\InvoiceRenderer;
 use App\Services\Orders\OrderStatusService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Carbon;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -33,6 +37,7 @@ class OrderController extends Controller
     public function __construct(
         protected OrderStatusService $statuses,
         protected InvoiceRenderer $invoices,
+        protected OrderSummary $summary,
     ) {}
 
     /**
@@ -87,6 +92,23 @@ class OrderController extends Controller
         $query->orderByDesc('placed_at')->orderByDesc('id');
 
         return OrderListResource::collection($query->paginate($this->perPage($request)));
+    }
+
+    /**
+     * Counts for the order screen over a period. Requires `orders.view`.
+     *
+     * `from` and `to` are dates (`YYYY-MM-DD`), both included; leave out
+     * `from` for all time and `to` for up to today. Returns how many orders
+     * were placed, how many sit at each step and each payment status, and the
+     * period's sales: their count, total and average, in poisha. Sales leave
+     * out cancelled, returned and refunded orders.
+     */
+    public function summary(OrderSummaryRequest $request): OrderSummaryResource
+    {
+        $from = $request->filled('from') ? Carbon::parse($request->string('from')->toString())->startOfDay() : null;
+        $to = $request->filled('to') ? Carbon::parse($request->string('to')->toString())->endOfDay() : Carbon::now()->endOfDay();
+
+        return new OrderSummaryResource($this->summary->build($from, $to));
     }
 
     /**

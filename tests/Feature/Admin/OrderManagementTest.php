@@ -202,6 +202,7 @@ class OrderManagementTest extends ApiTestCase
 
         $this->withToken($token)->getJson(route('api.v1.admin.orders.index'))->assertForbidden();
         $this->withToken($token)->getJson(route('api.v1.admin.orders.show', $order))->assertForbidden();
+        $this->withToken($token)->getJson(route('api.v1.admin.orders.summary'))->assertForbidden();
         $this->withToken($token)->getJson(route('api.v1.admin.orders.invoice', $order))->assertForbidden();
         $this->withToken($token)->postJson(route('api.v1.admin.orders.payment', $order), [])->assertForbidden();
     }
@@ -340,5 +341,70 @@ class OrderManagementTest extends ApiTestCase
             $activity->attribute_changes?->toArray(),
         );
         $this->assertSame('Phoned the customer', $activity->properties?->get('note'));
+    }
+
+    /**
+     * Places an order and sets where it has got to, as of a given day.
+     */
+    protected function placedOrder(string $placedAt, OrderStatus $status, PaymentStatus $payment): Order
+    {
+        $order = $this->order();
+        $order->forceFill(['placed_at' => $placedAt, 'status' => $status, 'payment_status' => $payment])->save();
+
+        return $order;
+    }
+
+    public function test_the_summary_counts_orders_by_step_and_payment_and_adds_up_the_sales(): void
+    {
+        $delivered = $this->placedOrder('2026-10-02 10:00:00', OrderStatus::Delivered, PaymentStatus::Paid);
+        $processing = $this->placedOrder('2026-10-03 10:00:00', OrderStatus::Processing, PaymentStatus::Unpaid);
+        $this->placedOrder('2026-10-04 10:00:00', OrderStatus::Cancelled, PaymentStatus::Unpaid);
+        $this->placedOrder('2026-09-30 23:00:00', OrderStatus::Delivered, PaymentStatus::Paid);
+        $this->placedOrder('2026-10-06 00:30:00', OrderStatus::Delivered, PaymentStatus::Paid);
+
+        $sales = $delivered->grand_total + $processing->grand_total;
+
+        $this->withToken($this->staff(PermissionName::OrdersView))
+            ->getJson(route('api.v1.admin.orders.summary', ['from' => '2026-10-01', 'to' => '2026-10-05']))
+            ->assertOk()
+            ->assertJsonPath('data.range', ['from' => '2026-10-01', 'to' => '2026-10-05'])
+            ->assertJsonPath('data.total_orders', 3)
+            ->assertJsonPath('data.by_status.delivered', 1)
+            ->assertJsonPath('data.by_status.processing', 1)
+            ->assertJsonPath('data.by_status.cancelled', 1)
+            ->assertJsonPath('data.by_status.pending', 0)
+            ->assertJsonPath('data.by_payment_status.paid', 1)
+            ->assertJsonPath('data.by_payment_status.unpaid', 2)
+            ->assertJsonPath('data.by_payment_status.refunded', 0)
+            ->assertJsonPath('data.sales', ['orders' => 2, 'amount' => $sales, 'average' => intdiv($sales, 2)]);
+    }
+
+    public function test_the_summary_without_dates_covers_all_time(): void
+    {
+        $this->placedOrder('2020-01-01 10:00:00', OrderStatus::Delivered, PaymentStatus::Paid);
+        $this->order();
+
+        $this->withToken($this->staff(PermissionName::OrdersView))
+            ->getJson(route('api.v1.admin.orders.summary'))
+            ->assertOk()
+            ->assertJsonPath('data.range.from', null)
+            ->assertJsonPath('data.total_orders', 2)
+            ->assertJsonPath('data.by_status.pending', 1);
+    }
+
+    public function test_the_summary_with_no_orders_is_all_zeros_and_refuses_a_backwards_period(): void
+    {
+        $token = $this->staff(PermissionName::OrdersView);
+
+        $this->withToken($token)
+            ->getJson(route('api.v1.admin.orders.summary', ['from' => '2026-10-01', 'to' => '2026-10-01']))
+            ->assertOk()
+            ->assertJsonPath('data.total_orders', 0)
+            ->assertJsonPath('data.sales', ['orders' => 0, 'amount' => 0, 'average' => 0]);
+
+        $this->withToken($token)
+            ->getJson(route('api.v1.admin.orders.summary', ['from' => '2026-10-05', 'to' => '2026-10-01']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('to');
     }
 }

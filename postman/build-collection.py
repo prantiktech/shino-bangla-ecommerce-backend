@@ -563,6 +563,12 @@ items.append(folder("15 · Back office · orders", [
              "from, to, and `q` (order number, mobile number or name)."),
     req("Only the ones waiting", "GET", "api/v1/admin/orders", query={"status": "pending"},
         token=ADMIN, tests=ok()),
+    req("Order summary", "GET", "api/v1/admin/orders/summary",
+        query={"from": "2026-10-01", "to": "2026-10-31"}, token=ADMIN, tests=ok(),
+        desc="Counts for a period: total orders, orders at each step, orders at each payment "
+             "status, and sales (count, amount, average, in poisha). `from` and `to` are dates, "
+             "both included; leave out `from` for all time. Sales leave out cancelled, returned "
+             "and refunded orders."),
     req("One order", "GET", "api/v1/admin/orders/{{order_id}}", token=ADMIN, tests=ok(),
         desc="Its lines, history, payments, and `allowed_transitions` - where it may go next "
              "and which permission each step needs."),
