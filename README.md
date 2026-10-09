@@ -631,7 +631,10 @@ opens it. Files are deleted after seven days by `reports:prune-exports`.
 **The activity log** has four streams (`admin`, `account`, `security`,
 `system`), keeps a year, and records the before and after of every change staff
 make - not that somebody changed a price, but what it was and what it became.
-It never contains passwords, tokens or one-time codes.
+That includes who can do what: roles created, edited and deleted (with the
+permissions ticked and unticked) and staff accounts added, changed, deactivated
+and removed, as `role_*` and `staff_*` events. It never contains passwords,
+tokens or one-time codes - a staff password reset is noted, not recorded.
 
 **Stock only ever changes through the stock service**, which locks the row,
 refuses to go below zero (`409 INSUFFICIENT_STOCK`, with what is left per

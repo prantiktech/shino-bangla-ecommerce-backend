@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\ActivityLogName;
 use App\Enums\RoleName;
 use App\Exceptions\PermissionEscalationException;
 use App\Exceptions\ReservedRoleException;
@@ -12,8 +13,10 @@ use App\Http\Requests\Api\V1\UpdateRoleRequest;
 use App\Http\Resources\Api\V1\RoleResource;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
@@ -28,6 +31,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class RoleController extends Controller
 {
+    public function __construct(protected AuditLogger $audit) {}
+
     /**
      * List every role, with its permissions and how many staff hold it.
      *
@@ -59,15 +64,26 @@ class RoleController extends Controller
         /** @var list<string> $permissions */
         $permissions = $request->validated('permissions');
 
-        $this->guardAgainstEscalation($this->authenticatedUser($request), $permissions);
+        $actor = $this->authenticatedUser($request);
 
-        $role = DB::transaction(function () use ($request, $permissions): Role {
+        $this->guardAgainstEscalation($actor, $permissions);
+
+        $role = DB::transaction(function () use ($request, $permissions, $actor): Role {
             $role = Role::query()->create([
                 'name' => $request->string('name')->toString(),
                 'guard_name' => User::permissionGuard(),
             ]);
 
             $role->syncPermissions($permissions);
+
+            $this->audit->record(
+                ActivityLogName::Admin,
+                'role_created',
+                "Created the role {$role->name}",
+                subject: $role,
+                changes: ['attributes' => $this->snapshot($role)],
+                causer: $actor,
+            );
 
             return $role;
         });
@@ -107,7 +123,9 @@ class RoleController extends Controller
             $this->guardAgainstEscalation($actor, $permissions);
         }
 
-        DB::transaction(function () use ($request, $role): void {
+        DB::transaction(function () use ($request, $role, $actor): void {
+            $before = $this->snapshot($role);
+
             if ($request->has('name')) {
                 $role->name = $request->string('name')->toString();
                 $role->save();
@@ -116,6 +134,22 @@ class RoleController extends Controller
             if ($request->has('permissions')) {
                 $role->syncPermissions($request->validated('permissions'));
             }
+
+            $changes = $this->audit->diff($before, $this->snapshot($role));
+
+            if ($changes['attributes'] === []) {
+                return;
+            }
+
+            $this->audit->record(
+                ActivityLogName::Admin,
+                'role_updated',
+                "Changed the role {$role->name}",
+                subject: $role,
+                changes: $changes,
+                properties: $this->permissionDelta($changes),
+                causer: $actor,
+            );
         });
 
         return new RoleResource($this->withCounts($role->refresh()));
@@ -128,7 +162,7 @@ class RoleController extends Controller
      * than cascaded: silently stripping someone of every permission is not a
      * side effect a delete should have.
      */
-    public function destroy(Role $role): JsonResponse
+    public function destroy(Request $request, Role $role): JsonResponse
     {
         $this->guardAgainstReserved($role);
 
@@ -138,7 +172,16 @@ class RoleController extends Controller
             throw new RoleInUseException($holders);
         }
 
-        DB::transaction(function () use ($role): void {
+        DB::transaction(function () use ($request, $role): void {
+            $this->audit->record(
+                ActivityLogName::Admin,
+                'role_deleted',
+                "Deleted the role {$role->name}",
+                subject: $role,
+                changes: ['old' => $this->snapshot($role)],
+                causer: $this->authenticatedUser($request),
+            );
+
             $role->syncPermissions([]);
             $role->delete();
         });
@@ -222,6 +265,46 @@ class RoleController extends Controller
     {
         return DB::table((string) config('permission.table_names.model_has_roles'))
             ->where('model_type', (new User)->getMorphClass());
+    }
+
+    /**
+     * What the activity log records about a role: its name and what it grants.
+     * Reloaded each time, since an edit may have changed what it grants since
+     * the relation was last read.
+     *
+     * @return array{name: string, permissions: list<string>}
+     */
+    protected function snapshot(Role $role): array
+    {
+        /** @var list<string> $permissions */
+        $permissions = $role->load('permissions')->permissions->pluck('name')->sort()->values()->all();
+
+        return ['name' => (string) $role->name, 'permissions' => $permissions];
+    }
+
+    /**
+     * Which permissions an edit ticked and unticked. The full before-and-after
+     * lists are in the changes; this saves a reader comparing thirty names by
+     * eye to find the one that moved.
+     *
+     * @param  array{old: array<string, mixed>, attributes: array<string, mixed>}  $changes
+     * @return array{permissions_added?: list<string>, permissions_removed?: list<string>}
+     */
+    protected function permissionDelta(array $changes): array
+    {
+        if (! array_key_exists('permissions', $changes['attributes'])) {
+            return [];
+        }
+
+        /** @var list<string> $before */
+        $before = $changes['old']['permissions'];
+        /** @var list<string> $after */
+        $after = $changes['attributes']['permissions'];
+
+        return [
+            'permissions_added' => array_values(array_diff($after, $before)),
+            'permissions_removed' => array_values(array_diff($before, $after)),
+        ];
     }
 
     protected function withCounts(Role $role): Role

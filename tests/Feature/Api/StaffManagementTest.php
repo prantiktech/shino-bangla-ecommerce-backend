@@ -5,6 +5,7 @@ namespace Tests\Feature\Api;
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use App\Models\User;
+use Spatie\Activitylog\Models\Activity;
 use Tests\ApiTestCase;
 
 /**
@@ -345,5 +346,109 @@ class StaffManagementTest extends ApiTestCase
         $this->getJson(route('api.v1.staff.index'))
             ->assertUnauthorized()
             ->assertJsonPath('code', 'UNAUTHENTICATED');
+    }
+
+    public function test_creating_a_staff_account_is_recorded_in_the_activity_log_without_the_password(): void
+    {
+        $role = $this->staffRole('Warehouse', PermissionName::OrdersView);
+        $admin = $this->superAdmin();
+
+        $this->withToken($this->tokenFor($admin))
+            ->postJson(route('api.v1.staff.store'), [
+                'name' => 'Ada Lovelace',
+                'email' => 'ada@example.com',
+                'password' => self::VALID_PASSWORD,
+                'role' => $role->name,
+            ])
+            ->assertCreated();
+
+        $activity = Activity::query()->sole();
+
+        $this->assertSame('admin', $activity->log_name);
+        $this->assertSame('staff_created', $activity->event);
+        $this->assertTrue($activity->causer?->is($admin));
+        $this->assertTrue($activity->subject?->is(User::query()->where('email', 'ada@example.com')->sole()));
+        $this->assertSame(
+            ['attributes' => ['name' => 'Ada Lovelace', 'email' => 'ada@example.com', 'role' => 'Warehouse', 'is_active' => true]],
+            $activity->attribute_changes?->toArray(),
+        );
+        $this->assertStringNotContainsString(self::VALID_PASSWORD, (string) json_encode($activity->getAttributes()));
+    }
+
+    public function test_changing_a_staff_members_role_and_status_records_old_and_new_values(): void
+    {
+        $staff = User::factory()->withRole($this->staffRole('Warehouse', PermissionName::OrdersView))->create();
+        $this->staffRole('Support', PermissionName::OrdersView);
+
+        $this->withToken($this->tokenFor($this->superAdmin()))
+            ->putJson(route('api.v1.staff.update', $staff), ['role' => 'Support', 'is_active' => false])
+            ->assertOk();
+
+        $activity = Activity::query()->sole();
+
+        $this->assertSame('staff_updated', $activity->event);
+        $this->assertSame("Deactivated {$staff->name}", $activity->description);
+        $this->assertSame(
+            [
+                'old' => ['role' => 'Warehouse', 'is_active' => true],
+                'attributes' => ['role' => 'Support', 'is_active' => false],
+            ],
+            $activity->attribute_changes?->toArray(),
+        );
+    }
+
+    public function test_a_new_password_is_noted_but_never_recorded(): void
+    {
+        $staff = User::factory()->withRole($this->staffRole('Warehouse', PermissionName::OrdersView))->create();
+        $newPassword = 'Another-Valid-Pass-9!';
+
+        $this->withToken($this->tokenFor($this->superAdmin()))
+            ->putJson(route('api.v1.staff.update', $staff), [
+                'password' => $newPassword,
+                'password_confirmation' => $newPassword,
+            ])
+            ->assertOk();
+
+        $activity = Activity::query()->sole();
+
+        $this->assertSame('staff_updated', $activity->event);
+        $this->assertTrue($activity->properties?->get('password_changed'));
+        $this->assertSame(['old' => [], 'attributes' => []], $activity->attribute_changes?->toArray());
+
+        $stored = (string) json_encode($activity->getAttributes());
+
+        $this->assertStringNotContainsString($newPassword, $stored);
+        $this->assertStringNotContainsString((string) $staff->refresh()->password, $stored);
+    }
+
+    public function test_saving_a_staff_account_unchanged_records_nothing(): void
+    {
+        $staff = User::factory()->withRole($this->staffRole('Warehouse', PermissionName::OrdersView))->create();
+
+        $this->withToken($this->tokenFor($this->superAdmin()))
+            ->putJson(route('api.v1.staff.update', $staff), ['name' => $staff->name, 'role' => 'Warehouse'])
+            ->assertOk();
+
+        $this->assertSame(0, Activity::query()->count());
+    }
+
+    public function test_deleting_a_staff_account_records_who_it_was(): void
+    {
+        $staff = User::factory()->withRole($this->staffRole('Warehouse', PermissionName::OrdersView))->create();
+        $admin = $this->superAdmin();
+
+        $this->withToken($this->tokenFor($admin))
+            ->deleteJson(route('api.v1.staff.destroy', $staff))
+            ->assertNoContent();
+
+        $activity = Activity::query()->sole();
+
+        $this->assertSame('staff_deleted', $activity->event);
+        $this->assertTrue($activity->causer?->is($admin));
+        $this->assertSame($staff->id, (int) $activity->subject_id);
+        $this->assertSame(
+            ['old' => ['name' => $staff->name, 'email' => $staff->email, 'role' => 'Warehouse', 'is_active' => true]],
+            $activity->attribute_changes?->toArray(),
+        );
     }
 }

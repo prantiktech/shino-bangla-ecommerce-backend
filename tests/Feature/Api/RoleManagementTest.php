@@ -6,6 +6,7 @@ use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use App\Models\Role;
 use App\Models\User;
+use Spatie\Activitylog\Models\Activity;
 use Tests\ApiTestCase;
 
 /**
@@ -233,5 +234,130 @@ class RoleManagementTest extends ApiTestCase
             ->assertForbidden();
 
         $this->assertNotNull(Role::query()->find($target->getKey()));
+    }
+
+    public function test_creating_a_role_is_recorded_in_the_activity_log_with_what_it_grants(): void
+    {
+        $admin = $this->superAdmin();
+
+        $this->withToken($this->tokenFor($admin))
+            ->postJson(route('api.v1.roles.store'), [
+                'name' => 'Warehouse',
+                'permissions' => [PermissionName::OrdersView->value, PermissionName::InventoryAdjust->value],
+            ])
+            ->assertCreated();
+
+        $activity = Activity::query()->sole();
+
+        $this->assertSame('admin', $activity->log_name);
+        $this->assertSame('role_created', $activity->event);
+        $this->assertTrue($activity->causer?->is($admin));
+        $this->assertTrue($activity->subject?->is(Role::query()->where('name', 'Warehouse')->sole()));
+        $this->assertSame(
+            ['attributes' => [
+                'name' => 'Warehouse',
+                'permissions' => [PermissionName::InventoryAdjust->value, PermissionName::OrdersView->value],
+            ]],
+            $activity->attribute_changes?->toArray(),
+        );
+        $this->assertNotNull($activity->properties?->get('request_id'));
+    }
+
+    public function test_editing_a_role_records_the_old_and_new_permissions_and_which_ones_moved(): void
+    {
+        $role = $this->staffRole('Warehouse', PermissionName::OrdersView, PermissionName::InventoryAdjust);
+
+        $this->withToken($this->tokenFor($this->superAdmin()))
+            ->putJson(route('api.v1.roles.update', $role), [
+                'name' => 'Stock room',
+                'permissions' => [PermissionName::OrdersView->value, PermissionName::InventoryReceive->value],
+            ])
+            ->assertOk();
+
+        $activity = Activity::query()->sole();
+
+        $this->assertSame('role_updated', $activity->event);
+        $this->assertSame(
+            [
+                'old' => [
+                    'name' => 'Warehouse',
+                    'permissions' => [PermissionName::InventoryAdjust->value, PermissionName::OrdersView->value],
+                ],
+                'attributes' => [
+                    'name' => 'Stock room',
+                    'permissions' => [PermissionName::InventoryReceive->value, PermissionName::OrdersView->value],
+                ],
+            ],
+            $activity->attribute_changes?->toArray(),
+        );
+        $properties = $activity->properties?->toArray() ?? [];
+
+        $this->assertSame([PermissionName::InventoryReceive->value], $properties['permissions_added'] ?? null);
+        $this->assertSame([PermissionName::InventoryAdjust->value], $properties['permissions_removed'] ?? null);
+    }
+
+    public function test_renaming_a_role_records_only_the_name(): void
+    {
+        $role = $this->staffRole('Warehouse', PermissionName::OrdersView);
+
+        $this->withToken($this->tokenFor($this->superAdmin()))
+            ->putJson(route('api.v1.roles.update', $role), ['name' => 'Stock room'])
+            ->assertOk();
+
+        $activity = Activity::query()->sole();
+
+        $this->assertSame(
+            ['old' => ['name' => 'Warehouse'], 'attributes' => ['name' => 'Stock room']],
+            $activity->attribute_changes?->toArray(),
+        );
+        $this->assertNull($activity->properties?->get('permissions_added'));
+    }
+
+    public function test_saving_a_role_unchanged_records_nothing(): void
+    {
+        $role = $this->staffRole('Warehouse', PermissionName::OrdersView);
+
+        $this->withToken($this->tokenFor($this->superAdmin()))
+            ->putJson(route('api.v1.roles.update', $role), [
+                'name' => 'Warehouse',
+                'permissions' => [PermissionName::OrdersView->value],
+            ])
+            ->assertOk();
+
+        $this->assertSame(0, Activity::query()->count());
+    }
+
+    public function test_deleting_a_role_records_what_it_granted(): void
+    {
+        $role = $this->staffRole('Temporary', PermissionName::OrdersView);
+        $admin = $this->superAdmin();
+
+        $this->withToken($this->tokenFor($admin))
+            ->deleteJson(route('api.v1.roles.destroy', $role))
+            ->assertNoContent();
+
+        $activity = Activity::query()->sole();
+
+        $this->assertSame('role_deleted', $activity->event);
+        $this->assertTrue($activity->causer?->is($admin));
+        $this->assertSame((int) $role->getKey(), (int) $activity->subject_id);
+        $this->assertSame(
+            ['old' => ['name' => 'Temporary', 'permissions' => [PermissionName::OrdersView->value]]],
+            $activity->attribute_changes?->toArray(),
+        );
+    }
+
+    public function test_a_refused_role_change_records_nothing(): void
+    {
+        $role = $this->staffRole('Junior manager', PermissionName::RolesCreate, PermissionName::OrdersView);
+
+        $this->withToken($this->tokenFor(User::factory()->withRole($role)->create()))
+            ->postJson(route('api.v1.roles.store'), [
+                'name' => 'Too much',
+                'permissions' => [PermissionName::OrdersRefund->value],
+            ])
+            ->assertForbidden();
+
+        $this->assertSame(0, Activity::query()->count());
     }
 }

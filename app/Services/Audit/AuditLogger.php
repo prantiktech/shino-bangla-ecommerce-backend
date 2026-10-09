@@ -55,6 +55,29 @@ class AuditLogger
     }
 
     /**
+     * The before-and-after of what differs between two snapshots of a record,
+     * in the shape `record()` takes. Keys whose value is the same on both sides
+     * are left out, so an edit that changed nothing yields two empty arrays.
+     *
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     * @return array{old: array<string, mixed>, attributes: array<string, mixed>}
+     */
+    public function diff(array $before, array $after): array
+    {
+        $changed = array_keys(array_filter(
+            $after,
+            static fn (mixed $value, string $key): bool => ($before[$key] ?? null) !== $value,
+            ARRAY_FILTER_USE_BOTH,
+        ));
+
+        return [
+            'old' => array_intersect_key($before, array_flip($changed)),
+            'attributes' => array_intersect_key($after, array_flip($changed)),
+        ];
+    }
+
+    /**
      * Where the change came from. Empty for console commands and queued jobs,
      * which have no client.
      *

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\ActivityLogName;
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use App\Exceptions\PermissionEscalationException;
@@ -13,6 +14,7 @@ use App\Http\Requests\Api\V1\UpdateStaffRequest;
 use App\Http\Resources\Api\V1\UserResource;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,6 +36,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class StaffController extends Controller
 {
+    public function __construct(protected AuditLogger $audit) {}
+
     /**
      * List the back office accounts.
      *
@@ -102,7 +106,7 @@ class StaffController extends Controller
         $actor = $this->authenticatedUser($request);
         $role = $this->resolveAssignableRole($actor, $request->string('role')->toString());
 
-        $user = DB::transaction(function () use ($request, $role): User {
+        $user = DB::transaction(function () use ($request, $role, $actor): User {
             $user = User::create([
                 'name' => $request->string('name')->toString(),
                 'email' => $request->string('email')->toString(),
@@ -115,6 +119,15 @@ class StaffController extends Controller
             ])->save();
 
             $user->syncRoles([$role]);
+
+            $this->audit->record(
+                ActivityLogName::Admin,
+                'staff_created',
+                "Added {$user->name} to the staff as {$role->name}",
+                subject: $user,
+                changes: ['attributes' => $this->snapshot($user)],
+                causer: $actor,
+            );
 
             return $user;
         });
@@ -157,7 +170,9 @@ class StaffController extends Controller
             throw new SelfModificationException('change the role or status of');
         }
 
-        DB::transaction(function () use ($request, $staff, $role): void {
+        DB::transaction(function () use ($request, $staff, $role, $actor): void {
+            $before = $this->snapshot($staff);
+
             $staff->fill($request->only('name', 'email'));
 
             if ($request->has('password')) {
@@ -173,6 +188,8 @@ class StaffController extends Controller
             if ($role !== null) {
                 $staff->syncRoles([$role]);
             }
+
+            $this->recordUpdate($staff, $before, $request->has('password'), $actor);
         });
 
         return new UserResource($staff->refresh()->load('roles.permissions'));
@@ -196,13 +213,72 @@ class StaffController extends Controller
 
         $this->guardAgainstSuperAdminTarget($actor, $staff);
 
-        DB::transaction(function () use ($staff): void {
+        DB::transaction(function () use ($staff, $actor): void {
+            $this->audit->record(
+                ActivityLogName::Admin,
+                'staff_deleted',
+                "Removed {$staff->name} from the staff",
+                subject: $staff,
+                changes: ['old' => $this->snapshot($staff)],
+                causer: $actor,
+            );
+
             $staff->tokens()->delete();
             $staff->syncRoles([]);
             $staff->delete();
         });
 
         return response()->json(null, Response::HTTP_NO_CONTENT);
+    }
+
+    /**
+     * Log an edit to a staff account, if it changed anything.
+     *
+     * A new password is noted as having been set, never recorded: anyone with
+     * `activity-log.view` can read these entries.
+     *
+     * @param  array{name: string, email: string|null, role: string|null, is_active: bool}  $before
+     */
+    protected function recordUpdate(User $staff, array $before, bool $passwordChanged, User $actor): void
+    {
+        $changes = $this->audit->diff($before, $this->snapshot($staff));
+
+        if ($changes['attributes'] === [] && ! $passwordChanged) {
+            return;
+        }
+
+        $description = match ($changes['attributes']['is_active'] ?? null) {
+            false => "Deactivated {$staff->name}",
+            true => "Reactivated {$staff->name}",
+            default => "Changed {$staff->name}'s staff account",
+        };
+
+        $this->audit->record(
+            ActivityLogName::Admin,
+            'staff_updated',
+            $description,
+            subject: $staff,
+            changes: $changes,
+            properties: $passwordChanged ? ['password_changed' => true] : [],
+            causer: $actor,
+        );
+    }
+
+    /**
+     * What the activity log records about a staff account.
+     *
+     * @return array{name: string, email: string|null, role: string|null, is_active: bool}
+     */
+    protected function snapshot(User $staff): array
+    {
+        $role = $staff->load('roles')->roles->pluck('name')->first();
+
+        return [
+            'name' => $staff->name,
+            'email' => $staff->email,
+            'role' => is_string($role) ? $role : null,
+            'is_active' => (bool) $staff->is_active,
+        ];
     }
 
     /**
