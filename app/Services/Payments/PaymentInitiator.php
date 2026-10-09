@@ -2,6 +2,7 @@
 
 namespace App\Services\Payments;
 
+use App\Enums\ActivityLogName;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentState;
 use App\Enums\PaymentStatus;
@@ -10,6 +11,7 @@ use App\Exceptions\PaymentNotPayableException;
 use App\Exceptions\PaymentSessionFailedException;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -28,6 +30,7 @@ class PaymentInitiator
     public function __construct(
         protected SslCommerzClient $gateway,
         protected PaymentUrls $urls,
+        protected AuditLogger $audit,
     ) {}
 
     /**
@@ -56,6 +59,14 @@ class PaymentInitiator
                 'payload' => $this->redact($answer),
             ])->save();
 
+            $this->audit->record(
+                ActivityLogName::System,
+                'payment_failed',
+                "Payment {$payment->tran_id} for order {$order->number} could not be started",
+                subject: $payment,
+                properties: ['reason' => $payment->failure_reason],
+            );
+
             throw new PaymentSessionFailedException;
         }
 
@@ -66,6 +77,14 @@ class PaymentInitiator
             'initiated_at' => now(),
             'payload' => $this->redact($answer),
         ])->save();
+
+        $this->audit->record(
+            ActivityLogName::System,
+            'payment_started',
+            "Payment {$payment->tran_id} started for order {$order->number}",
+            subject: $payment,
+            properties: ['amount' => $payment->amount],
+        );
 
         return $payment;
     }

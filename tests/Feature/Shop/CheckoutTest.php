@@ -24,6 +24,7 @@ use App\Services\Settings\SettingsRepository;
 use Database\Seeders\BangladeshLocationSeeder;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
+use Spatie\Activitylog\Models\Activity;
 use Tests\ApiTestCase;
 
 /**
@@ -451,5 +452,25 @@ class CheckoutTest extends ApiTestCase
             'address' => $this->address(),
             'payment_method' => 'cod',
         ])->assertUnauthorized();
+    }
+
+    public function test_a_customer_cancelling_their_own_order_is_logged_as_their_doing(): void
+    {
+        $customer = $this->customerWithCart($this->variant(100_000, stock: 10));
+
+        $number = $this->asFreshRequest()->withToken($this->tokenFor($customer))
+            ->postJson(route('api.v1.checkout.store'), ['address' => $this->address(), 'payment_method' => 'cod'])
+            ->assertCreated()
+            ->json('data.number');
+
+        $this->asFreshRequest()->withToken($this->tokenFor($customer))
+            ->postJson(route('api.v1.me.orders.cancel', $number), ['reason' => 'Ordered the wrong size'])
+            ->assertOk();
+
+        $activity = Activity::query()->where('event', 'order_status')->sole();
+
+        $this->assertSame('account', $activity->log_name);
+        $this->assertTrue($activity->causer?->is($customer));
+        $this->assertSame(['status' => 'cancelled'], $activity->attribute_changes?->get('attributes'));
     }
 }

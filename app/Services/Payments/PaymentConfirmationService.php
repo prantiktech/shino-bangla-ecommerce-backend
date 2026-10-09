@@ -87,8 +87,16 @@ class PaymentConfirmationService
             'failure_reason' => $reason ?? ($state === PaymentState::Cancelled ? 'The shopper cancelled the payment.' : null),
         ])->save();
 
+        $this->audit->record(
+            ActivityLogName::System,
+            $state === PaymentState::Cancelled ? 'payment_cancelled' : 'payment_failed',
+            "Payment {$payment->tran_id} ".($state === PaymentState::Cancelled ? 'was cancelled by the shopper' : 'did not go through'),
+            subject: $payment,
+            properties: ['reason' => $payment->failure_reason],
+        );
+
         if ($payment->order?->payment_status === PaymentStatus::Pending) {
-            $payment->order->forceFill(['payment_status' => PaymentStatus::Failed])->save();
+            $this->statuses->changePaymentStatus($payment->order, PaymentStatus::Failed, null, "Payment {$payment->tran_id} did not go through");
         }
 
         return $payment;
@@ -201,7 +209,7 @@ class PaymentConfirmationService
         ])->save();
 
         if ($payment->order?->payment_status === PaymentStatus::Pending) {
-            $payment->order->forceFill(['payment_status' => PaymentStatus::Failed])->save();
+            $this->statuses->changePaymentStatus($payment->order, PaymentStatus::Failed, null, "Payment {$payment->tran_id} did not go through");
         }
 
         $this->audit->record(

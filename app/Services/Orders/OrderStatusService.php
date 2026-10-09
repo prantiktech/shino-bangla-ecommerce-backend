@@ -15,12 +15,15 @@ use App\Services\Inventory\StockService;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Moves an order from one status to the next.
+ * Moves an order from one status to the next, and changes whether it is paid.
  *
  * Every move goes through here, so the rules hold wherever it is triggered:
  * only the steps {@see OrderStatus::allowedNext()} allows, each one written
  * to the order's history, and the reserved stock put back exactly once when
  * an order is cancelled or returned.
+ *
+ * Every change to an order's payment status goes through here too, so each
+ * one - by staff, by the gateway, by a refund - lands in the activity log.
  */
 class OrderStatusService
 {
@@ -69,7 +72,7 @@ class OrderStatusService
         });
 
         $this->audit->record(
-            $actor === null ? ActivityLogName::System : ActivityLogName::Admin,
+            $this->logFor($order, $actor),
             'order_status',
             "Order {$order->number}: {$from->value} to {$to->value}",
             subject: $order,
@@ -84,18 +87,72 @@ class OrderStatusService
     }
 
     /**
-     * Mark an order paid, or not. Paying for an order that is still waiting
-     * confirms it: there is nothing left for the shop to check.
+     * Mark an order paid. Paying for an order that is still waiting confirms
+     * it: there is nothing left for the shop to check.
      */
     public function markPaid(Order $order, ?User $actor = null, ?string $note = null): Order
     {
-        $order->forceFill(['payment_status' => PaymentStatus::Paid])->save();
+        $this->changePaymentStatus($order, PaymentStatus::Paid, $actor, $note);
 
         if ($order->status === OrderStatus::Pending) {
             $this->transition($order, OrderStatus::Confirmed, $actor, $note ?? 'Payment received');
         }
 
         return $order->refresh();
+    }
+
+    /**
+     * Set an order's payment status, and log who changed it from what to what.
+     *
+     * Staff may set any status at any time - including back to unpaid after a
+     * payment recorded by mistake - so nothing is refused here. Setting the
+     * status it already has changes nothing and logs nothing.
+     */
+    public function changePaymentStatus(Order $order, PaymentStatus $to, ?User $actor = null, ?string $note = null): Order
+    {
+        $from = DB::transaction(function () use ($order, $to): ?PaymentStatus {
+            // Locked so the gateway confirming a payment and somebody editing
+            // the order at the same moment cannot each overwrite the other.
+            $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $from = $locked->payment_status;
+
+            if ($from === $to) {
+                return null;
+            }
+
+            $order->forceFill(['payment_status' => $to])->save();
+
+            return $from;
+        });
+
+        if ($from === null) {
+            return $order;
+        }
+
+        $this->audit->record(
+            $this->logFor($order, $actor),
+            'payment_status',
+            "Order {$order->number}: payment {$from->value} to {$to->value}",
+            subject: $order,
+            changes: ['old' => ['payment_status' => $from->value], 'attributes' => ['payment_status' => $to->value]],
+            properties: ['note' => $note],
+            causer: $actor,
+        );
+
+        return $order;
+    }
+
+    /**
+     * Which stream a change belongs in: the application's own, the customer's
+     * on their own order, or otherwise the back office's.
+     */
+    protected function logFor(Order $order, ?User $actor): ActivityLogName
+    {
+        return match (true) {
+            $actor === null => ActivityLogName::System,
+            $order->user_id !== null && $actor->id === $order->user_id => ActivityLogName::Account,
+            default => ActivityLogName::Admin,
+        };
     }
 
     /**

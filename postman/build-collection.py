@@ -571,8 +571,15 @@ items.append(folder("15 · Back office · orders", [
         desc="Pending → Confirmed → Processing → Packed → Shipped → Delivered. Cancelling is "
              "allowed up to Packed; Returned and Refunded follow delivery."),
     req("Record the cash", "POST", "api/v1/admin/orders/{{order_id}}/payment",
-        body={"note": "Cash on delivery collected"}, token=ADMIN, tests=ok(),
-        desc="Recording payment on an order that is still waiting confirms it as well."),
+        body={"payment_status": "paid", "note": "Cash on delivery collected"}, token=ADMIN, tests=ok(),
+        desc="`payment_status` is `paid` (the default when left out) or `unpaid`. Recording "
+             "payment on an order that is still waiting confirms it as well."),
+    req("Take the payment back", "POST", "api/v1/admin/orders/{{order_id}}/payment",
+        body={"payment_status": "unpaid", "note": "Recorded on the wrong order"}, token=ADMIN, tests=ok(),
+        desc="A payment recorded by mistake can be undone at any time. The order keeps its "
+             "status; the change and the note go in the activity log."),
+    req("Record it again", "POST", "api/v1/admin/orders/{{order_id}}/payment",
+        body={"payment_status": "paid"}, token=ADMIN, tests=ok()),
     req("Processing", "POST", "api/v1/admin/orders/{{order_id}}/status",
         body={"status": "processing"}, token=ADMIN, tests=ok()),
     req("Packed", "POST", "api/v1/admin/orders/{{order_id}}/status",

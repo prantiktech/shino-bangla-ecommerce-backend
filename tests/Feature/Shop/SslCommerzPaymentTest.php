@@ -8,12 +8,14 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentState;
 use App\Enums\PaymentStatus;
 use App\Enums\PermissionName;
+use App\Enums\RefundState;
 use App\Models\Category;
 use App\Models\Location;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\Refund;
 use App\Models\User;
 use App\Services\Checkout\OrderDraft;
 use App\Services\Checkout\PlaceOrder;
@@ -21,6 +23,7 @@ use Database\Seeders\BangladeshLocationSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Spatie\Activitylog\Models\Activity;
 use Tests\ApiTestCase;
 
 /**
@@ -441,5 +444,65 @@ class SslCommerzPaymentTest extends ApiTestCase
             ->assertForbidden();
 
         $this->withToken($token)->getJson(route('api.v1.admin.orders.refunds.index', $order))->assertOk();
+    }
+
+    public function test_every_step_of_an_online_payment_is_logged(): void
+    {
+        $order = $this->order();
+        $payment = $this->startedPayment($order);
+
+        $this->post(route('api.v1.payments.sslcommerz.cancel'), ['tran_id' => $payment->tran_id])->assertStatus(303);
+
+        $this->assertSame(PaymentStatus::Failed, $order->refresh()->payment_status);
+
+        $events = Activity::query()->where('event', 'like', 'payment%')->orderBy('id')->pluck('event')->all();
+
+        $this->assertSame(['payment_started', 'payment_cancelled', 'payment_status'], $events);
+
+        $change = Activity::query()->where('event', 'payment_status')->sole();
+
+        $this->assertSame('system', $change->log_name);
+        $this->assertSame(
+            ['old' => ['payment_status' => 'pending'], 'attributes' => ['payment_status' => 'failed']],
+            $change->attribute_changes?->toArray(),
+        );
+    }
+
+    public function test_a_refund_changing_the_payment_status_is_logged_and_so_is_its_outcome(): void
+    {
+        $order = $this->order();
+        $payment = $this->startedPayment($order);
+        $this->fakeValidation($payment);
+        $this->post(route('api.v1.payments.sslcommerz.ipn'), ['tran_id' => $payment->tran_id, 'val_id' => 'val-1'])->assertOk();
+
+        Http::fake([
+            '*merchantTransIDvalidationAPI*' => Http::sequence()
+                ->push(['APIConnect' => 'DONE', 'status' => 'success', 'refund_ref_id' => 'refund-1'])
+                ->push(['APIConnect' => 'DONE', 'status' => 'refunded']),
+        ]);
+
+        $staff = User::factory()->withPermissions(PermissionName::OrdersView, PermissionName::OrdersRefund)->create();
+
+        $this->withToken($this->tokenFor($staff))
+            ->postJson(route('api.v1.admin.orders.refunds.store', $order), ['reason' => 'Out of stock after all'])
+            ->assertCreated();
+
+        $change = Activity::query()->where('event', 'payment_status')->latest('id')->firstOrFail();
+
+        $this->assertSame('admin', $change->log_name);
+        $this->assertTrue($change->causer?->is($staff));
+        $this->assertSame(
+            ['old' => ['payment_status' => 'paid'], 'attributes' => ['payment_status' => 'refunded']],
+            $change->attribute_changes?->toArray(),
+        );
+
+        Artisan::call('payments:poll-refunds');
+
+        $this->assertSame(RefundState::Completed, Refund::query()->sole()->state);
+
+        $outcome = Activity::query()->where('event', 'refund_completed')->sole();
+
+        $this->assertSame('system', $outcome->log_name);
+        $this->assertTrue($outcome->subject?->is($order));
     }
 }

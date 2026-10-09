@@ -398,7 +398,7 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/orders` | `orders.view` | Orders, filtered by status, payment, date or `q` |
 | `GET` | `/api/v1/admin/orders/{id}` | `orders.view` | One order, its lines, history and allowed next steps |
 | `POST` | `/api/v1/admin/orders/{id}/status` | depends | Move the order on (see below) |
-| `POST` | `/api/v1/admin/orders/{id}/payment` | `orders.update` | Record a cash or bank payment; confirms the order |
+| `POST` | `/api/v1/admin/orders/{id}/payment` | `orders.update` | Mark paid or unpaid (`payment_status`), at any time; marking paid confirms a pending order |
 | `GET` | `/api/v1/admin/orders/{id}/invoice` | `orders.view` | The invoice, as a PDF |
 | `GET` | `/api/v1/admin/orders/{id}/refunds` | `orders.view` | Refunds made, and what is left to refund |
 | `POST` | `/api/v1/admin/orders/{id}/refunds` | `orders.refund` | Send money back (partial by default) |
@@ -633,7 +633,10 @@ opens it. Files are deleted after seven days by `reports:prune-exports`.
 make - not that somebody changed a price, but what it was and what it became.
 That includes who can do what: roles created, edited and deleted (with the
 permissions ticked and unticked) and staff accounts added, changed, deactivated
-and removed, as `role_*` and `staff_*` events. It never contains passwords,
+and removed, as `role_*` and `staff_*` events; and every change to an order's
+status (`order_status`) or payment status (`payment_status`), whoever or
+whatever made it, plus each online payment attempt and refund outcome
+(`payment_*`, `refund_*`). It never contains passwords,
 tokens or one-time codes - a staff password reset is noted, not recorded.
 
 **Stock only ever changes through the stock service**, which locks the row,

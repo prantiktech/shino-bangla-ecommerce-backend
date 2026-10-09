@@ -13,7 +13,7 @@ use App\Models\Refund;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Money\Money;
-use Illuminate\Support\Facades\DB;
+use App\Services\Orders\OrderStatusService;
 
 /**
  * Sends money back through the gateway it came in by.
@@ -31,6 +31,7 @@ class RefundService
     public function __construct(
         protected SslCommerzClient $gateway,
         protected AuditLogger $audit,
+        protected OrderStatusService $statuses,
     ) {}
 
     /**
@@ -74,7 +75,7 @@ class RefundService
         ])->save();
 
         if ($accepted) {
-            $this->applyToOrder($order, $payment);
+            $this->applyToOrder($order, $payment, $actor);
         }
 
         $this->audit->record(
@@ -107,15 +108,16 @@ class RefundService
      * Once money has gone back, the order says so: fully refunded when all of
      * it has, partially when some of it has.
      */
-    protected function applyToOrder(Order $order, Payment $payment): void
+    protected function applyToOrder(Order $order, Payment $payment, ?User $actor): void
     {
-        DB::transaction(function () use ($order, $payment): void {
-            $remaining = $this->refundable($order->refresh(), $payment);
+        $remaining = $this->refundable($order->refresh(), $payment);
 
-            $order->forceFill([
-                'payment_status' => $remaining === 0 ? PaymentStatus::Refunded : PaymentStatus::PartiallyRefunded,
-            ])->save();
-        });
+        $this->statuses->changePaymentStatus(
+            $order,
+            $remaining === 0 ? PaymentStatus::Refunded : PaymentStatus::PartiallyRefunded,
+            $actor,
+            'Refund sent to the gateway',
+        );
     }
 
     /**

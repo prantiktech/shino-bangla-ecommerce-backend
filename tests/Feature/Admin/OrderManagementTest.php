@@ -16,6 +16,7 @@ use App\Services\Checkout\OrderDraft;
 use App\Services\Checkout\PlaceOrder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Notification;
+use Spatie\Activitylog\Models\Activity;
 use Tests\ApiTestCase;
 
 /**
@@ -236,5 +237,108 @@ class OrderManagementTest extends ApiTestCase
 
         // Cash orders are not waiting on a gateway, so they are left alone.
         $this->assertSame(OrderStatus::Pending, $cash->refresh()->status);
+    }
+
+    public function test_a_payment_recorded_by_mistake_can_be_taken_back_and_recorded_again(): void
+    {
+        $order = $this->order();
+        $staff = User::factory()->withPermissions(PermissionName::OrdersView, PermissionName::OrdersUpdate)->create();
+        $token = $this->tokenFor($staff);
+
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.payment', $order), ['payment_status' => 'paid'])
+            ->assertOk()
+            ->assertJsonPath('data.payment_status', PaymentStatus::Paid->value);
+
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.payment', $order), ['payment_status' => 'unpaid', 'note' => 'Marked on the wrong order'])
+            ->assertOk()
+            ->assertJsonPath('data.payment_status', PaymentStatus::Unpaid->value)
+            // Taking the payment back does not take the confirmation back.
+            ->assertJsonPath('data.status', OrderStatus::Confirmed->value);
+
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.payment', $order), ['payment_status' => 'paid'])
+            ->assertOk()
+            ->assertJsonPath('data.payment_status', PaymentStatus::Paid->value);
+
+        $entries = Activity::query()->where('event', 'payment_status')->orderBy('id')->get();
+
+        $this->assertSame(
+            [['unpaid', 'paid'], ['paid', 'unpaid'], ['unpaid', 'paid']],
+            $entries->map(static fn (Activity $entry): array => [
+                $entry->attribute_changes?->get('old')['payment_status'] ?? null,
+                $entry->attribute_changes?->get('attributes')['payment_status'] ?? null,
+            ])->all(),
+        );
+        $this->assertSame(['admin'], $entries->pluck('log_name')->unique()->values()->all());
+        $this->assertTrue($entries->every(static fn (Activity $entry): bool => $entry->causer?->is($staff) === true));
+        $this->assertSame('Marked on the wrong order', $entries->get(1)?->properties?->get('note'));
+    }
+
+    public function test_staff_may_change_the_payment_status_of_an_order_in_any_state(): void
+    {
+        $order = $this->order();
+        $token = $this->staff(PermissionName::OrdersView, PermissionName::OrdersUpdate, PermissionName::OrdersCancel);
+
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.status', $order), ['status' => 'cancelled'])
+            ->assertOk();
+
+        // Cash collected for an order that was then cancelled is still cash.
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.payment', $order), [])
+            ->assertOk()
+            ->assertJsonPath('data.payment_status', PaymentStatus::Paid->value)
+            ->assertJsonPath('data.status', OrderStatus::Cancelled->value);
+
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.payment', $order), ['payment_status' => 'unpaid'])
+            ->assertOk()
+            ->assertJsonPath('data.payment_status', PaymentStatus::Unpaid->value);
+    }
+
+    public function test_setting_the_payment_status_an_order_already_has_logs_nothing(): void
+    {
+        $order = $this->order();
+
+        $this->withToken($this->staff(PermissionName::OrdersView, PermissionName::OrdersUpdate))
+            ->postJson(route('api.v1.admin.orders.payment', $order), ['payment_status' => 'unpaid'])
+            ->assertOk();
+
+        $this->assertSame(0, Activity::query()->where('event', 'payment_status')->count());
+    }
+
+    public function test_only_paid_and_unpaid_can_be_set_by_hand(): void
+    {
+        $order = $this->order();
+
+        $this->withToken($this->staff(PermissionName::OrdersView, PermissionName::OrdersUpdate))
+            ->postJson(route('api.v1.admin.orders.payment', $order), ['payment_status' => 'refunded'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('payment_status');
+
+        $this->assertSame(PaymentStatus::Unpaid, $order->refresh()->payment_status);
+    }
+
+    public function test_every_status_change_is_logged_with_who_made_it(): void
+    {
+        $order = $this->order();
+        $staff = User::factory()->withPermissions(PermissionName::OrdersView, PermissionName::OrdersUpdate)->create();
+
+        $this->withToken($this->tokenFor($staff))
+            ->postJson(route('api.v1.admin.orders.status', $order), ['status' => 'confirmed', 'note' => 'Phoned the customer'])
+            ->assertOk();
+
+        $activity = Activity::query()->where('event', 'order_status')->sole();
+
+        $this->assertSame('admin', $activity->log_name);
+        $this->assertTrue($activity->causer?->is($staff));
+        $this->assertTrue($activity->subject?->is($order));
+        $this->assertSame(
+            ['old' => ['status' => 'pending'], 'attributes' => ['status' => 'confirmed']],
+            $activity->attribute_changes?->toArray(),
+        );
+        $this->assertSame('Phoned the customer', $activity->properties?->get('note'));
     }
 }
