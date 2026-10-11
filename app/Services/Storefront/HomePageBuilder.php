@@ -302,7 +302,7 @@ class HomePageBuilder
             'id' => $review->id,
             'rating' => $review->rating,
             'comment' => $review->comment,
-            'author' => $review->author?->name,
+            'author' => $review->authorName(),
             'product' => $review->product === null ? null : [
                 'name' => $review->product->name,
                 'slug' => $review->product->slug,

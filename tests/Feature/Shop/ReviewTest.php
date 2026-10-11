@@ -6,6 +6,7 @@ use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PermissionName;
+use App\Enums\ReviewSource;
 use App\Enums\ReviewStatus;
 use App\Models\Category;
 use App\Models\Order;
@@ -80,55 +81,37 @@ class ReviewTest extends ApiTestCase
         )->create());
     }
 
-    public function test_only_a_delivered_order_earns_a_review(): void
-    {
-        [$customer, $order, $variant] = $this->deliveredOrder();
-        $productId = $variant->product_id;
-
-        // Somebody who never bought it.
-        $stranger = User::factory()->customer()->create();
-
-        $this->asFreshRequest()->withToken($this->tokenFor($stranger))
-            ->postJson(route('api.v1.me.reviews.store'), [
-                'product_id' => $productId,
-                'order_id' => $order->id,
-                'rating' => 5,
-            ])->assertNotFound();
-
-        $this->asFreshRequest()->withToken($this->tokenFor($customer))
-            ->postJson(route('api.v1.me.reviews.store'), [
-                'product_id' => $productId,
-                'order_id' => $order->id,
-                'rating' => 5,
-                'comment' => 'Exactly as described.',
-            ])->assertCreated()
-            ->assertJsonPath('data.status', ReviewStatus::Pending->value);
-    }
-
-    public function test_an_order_that_has_not_arrived_yet_earns_nothing(): void
+    public function test_any_registered_customer_may_review_any_product_on_sale(): void
     {
         $variant = $this->variant();
-        $customer = User::factory()->customer()->withPhone('+8801712345678')->create();
 
-        $order = app(PlaceOrder::class)->place(new OrderDraft(
-            lines: [['variant' => $variant, 'quantity' => 1]],
-            customer: $customer,
-            contactName: $customer->name,
-            contactPhone: '+8801712345678',
-            contactEmail: null,
-            shippingAddress: ['name' => $customer->name, 'phone' => '+8801712345678', 'line1' => 'House 12'],
-            billingAddress: null,
-            districtId: null,
-            paymentMethod: PaymentMethod::CashOnDelivery,
-            source: OrderSource::Cart,
-        ));
-
-        $this->asFreshRequest()->withToken($this->tokenFor($customer))
+        // Somebody who never bought it: allowed, and held for approval.
+        $this->asFreshRequest()->withToken($this->tokenFor(User::factory()->customer()->create()))
             ->postJson(route('api.v1.me.reviews.store'), [
                 'product_id' => $variant->product_id,
-                'order_id' => $order->id,
                 'rating' => 5,
-            ])->assertNotFound();
+                'comment' => 'Looks solid.',
+            ])->assertCreated()
+            ->assertJsonPath('data.status', ReviewStatus::Pending->value);
+
+        // A guest has to register first.
+        $this->asFreshRequest()->withoutToken()
+            ->postJson(route('api.v1.me.reviews.store'), ['product_id' => $variant->product_id, 'rating' => 5])
+            ->assertUnauthorized();
+
+        $this->assertSame(ReviewSource::Customer, Review::query()->sole()->source);
+    }
+
+    public function test_a_product_that_is_not_on_sale_cannot_be_reviewed(): void
+    {
+        $draft = Product::factory()->draft()->create();
+        $token = $this->tokenFor(User::factory()->customer()->create());
+
+        $this->asFreshRequest()->withToken($token)
+            ->postJson(route('api.v1.me.reviews.store'), ['product_id' => $draft->id, 'rating' => 5])
+            ->assertNotFound();
+
+        $this->assertSame(0, Review::query()->count());
     }
 
     public function test_stars_alone_are_a_perfectly_good_review(): void
@@ -146,19 +129,32 @@ class ReviewTest extends ApiTestCase
             ->assertJsonPath('data.rating', 4);
     }
 
-    public function test_one_review_per_product_per_order(): void
+    public function test_one_review_per_customer_per_product(): void
     {
-        [$customer, $order, $variant] = $this->deliveredOrder();
+        $variant = $this->variant();
+        $customer = User::factory()->customer()->create();
         $token = $this->tokenFor($customer);
 
-        $payload = ['product_id' => $variant->product_id, 'order_id' => $order->id, 'rating' => 5];
+        $payload = ['product_id' => $variant->product_id, 'rating' => 5];
 
+        $first = $this->asFreshRequest()->withToken($token)->postJson(route('api.v1.me.reviews.store'), $payload)
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->asFreshRequest()->withToken($token)->postJson(route('api.v1.me.reviews.store'), $payload)
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'REVIEW_EXISTS');
+
+        // Somebody else may still review it.
+        $this->asFreshRequest()->withToken($this->tokenFor(User::factory()->customer()->create()))
+            ->postJson(route('api.v1.me.reviews.store'), $payload)
+            ->assertCreated();
+
+        // Taking a review back frees the slot for a new one.
+        $this->asFreshRequest()->withToken($token)->deleteJson(route('api.v1.me.reviews.destroy', $first))->assertNoContent();
         $this->asFreshRequest()->withToken($token)->postJson(route('api.v1.me.reviews.store'), $payload)->assertCreated();
 
-        // The second attempt finds nothing left to review.
-        $this->asFreshRequest()->withToken($token)->postJson(route('api.v1.me.reviews.store'), $payload)->assertNotFound();
-
-        $this->assertSame(1, Review::query()->count());
+        $this->assertSame(2, Review::query()->count());
     }
 
     public function test_a_review_is_invisible_and_uncounted_until_it_is_approved(): void

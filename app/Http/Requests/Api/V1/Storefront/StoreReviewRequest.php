@@ -7,7 +7,8 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Writing a review of something you bought.
+ * Writing a review of a product. Any registered customer may review any
+ * product on sale, once; buying it first is not required.
  *
  * `rating` is the only thing required: stars alone are a perfectly good
  * review, and insisting on words puts people off leaving one at all. Photos
@@ -27,7 +28,6 @@ class StoreReviewRequest extends FormRequest
     {
         return [
             'product_id' => ['required', 'integer', Rule::exists('products', 'id')->whereNull('deleted_at')],
-            'order_id' => ['required', 'integer', Rule::exists('orders', 'id')],
             'rating' => ['required', 'integer', 'min:1', 'max:5'],
             'comment' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'photo_ids' => ['sometimes', 'array', 'max:5'],

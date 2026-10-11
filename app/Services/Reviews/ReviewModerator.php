@@ -3,13 +3,17 @@
 namespace App\Services\Reviews;
 
 use App\Enums\ActivityLogName;
+use App\Enums\ReviewSource;
 use App\Enums\ReviewStatus;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Media\MediaAttacher;
+use Illuminate\Support\Facades\DB;
 
 /**
- * What staff can do to a review once a customer has written it.
+ * What staff can do with reviews: decide on a customer's, or enter one of
+ * their own from the back office.
  *
  * Every decision goes through here so that two things always happen together:
  * the change is written down with who made it, and the product's star rating
@@ -26,6 +30,7 @@ class ReviewModerator
     public function __construct(
         protected RatingAggregator $ratings,
         protected AuditLogger $audit,
+        protected MediaAttacher $media,
     ) {}
 
     public function approve(Review $review, User $actor): Review
@@ -70,15 +75,73 @@ class ReviewModerator
     }
 
     /**
+     * Enter a review from the back office, under the name staff give it.
+     *
+     * It is the shop's own entry, so it goes live at once and counts in the
+     * product's average. It has no customer account behind it; `source` and
+     * `created_by` record where it came from, for the shop's eyes only.
+     *
+     * @param  list<int>  $photoIds
+     */
+    public function create(User $actor, int $productId, string $reviewerName, int $rating, ?string $comment, array $photoIds = []): Review
+    {
+        $review = DB::transaction(function () use ($actor, $productId, $reviewerName, $rating, $comment, $photoIds): Review {
+            $review = new Review;
+            $review->forceFill([
+                'product_id' => $productId,
+                'source' => ReviewSource::Store,
+                'reviewer_name' => $reviewerName,
+                'rating' => $rating,
+                'comment' => $comment,
+                'status' => ReviewStatus::Approved,
+                'approved_at' => now(),
+                'moderated_by' => $actor->id,
+                'created_by' => $actor->id,
+            ])->save();
+
+            if ($photoIds !== []) {
+                $this->media->sync($review, 'review', $photoIds, 'photo_ids');
+            }
+
+            return $review;
+        });
+
+        $this->audit->record(
+            ActivityLogName::Admin,
+            'review_created',
+            "Review #{$review->id} entered for product {$productId} as {$reviewerName}",
+            subject: $review,
+            changes: ['attributes' => ['reviewer_name' => $reviewerName, 'rating' => $rating, 'comment' => $comment]],
+            causer: $actor,
+        );
+
+        $this->ratings->refresh($productId);
+
+        return $review->refresh();
+    }
+
+    /**
      * Change what the review says. The previous wording survives in the
      * activity log.
+     *
+     * A customer's review is marked as edited by the shop; a store review is
+     * the shop's own words, so editing it marks nothing. Only a store review
+     * has a name that can be changed.
      */
-    public function edit(Review $review, User $actor, ?string $comment, ?int $rating = null): Review
+    public function edit(Review $review, User $actor, ?string $comment, ?int $rating = null, ?string $reviewerName = null): Review
     {
-        $changes = ['comment' => $comment, 'admin_edited_at' => now()];
+        $changes = ['comment' => $comment];
+
+        if ($review->source === ReviewSource::Customer) {
+            $changes['admin_edited_at'] = now();
+        }
 
         if ($rating !== null) {
             $changes['rating'] = $rating;
+        }
+
+        if ($reviewerName !== null && $review->source === ReviewSource::Store) {
+            $changes['reviewer_name'] = $reviewerName;
         }
 
         return $this->apply($review, $actor, 'review_edited', $changes);

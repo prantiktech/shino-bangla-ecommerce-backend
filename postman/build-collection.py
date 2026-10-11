@@ -344,18 +344,19 @@ items.append(folder("08 · My orders", [
 
 items.append(folder("09 · My reviews", [
     req("What can I review?", "GET", "api/v1/me/reviewable-items", token=CUSTOMER,
-        tests=save("reviewable_order_id", "['data'][0]['order_id']",
-                   extra={"reviewable_product_id": "['data'][0]['product_id']"}),
-        desc="Only **delivered** orders appear. Walk an order to Delivered in folder 15 first."),
+        tests=save("reviewable_product_id", "['data'][0]['product_id']"),
+        desc="A reminder list: things from **delivered** orders the customer has not reviewed "
+             "yet, one per product. Any product on sale can be reviewed, bought or not."),
     req("Upload a photo", "POST", "api/v1/me/reviews/photos", token=CUSTOMER,
         formdata=file_field(), tests=ok(201),
         desc="JPEG, PNG or WebP. Send the returned id in `photo_ids` below."),
     req("Write a review", "POST", "api/v1/me/reviews", token=CUSTOMER,
-        body={"product_id": "{{reviewable_product_id}}", "order_id": "{{reviewable_order_id}}",
+        body={"product_id": "{{reviewable_product_id}}",
               "rating": 5, "comment": "Solid build, arrived the next day."},
         tests=save("review_id", "['data']['id']", 201),
-        desc="Stars alone are fine - leave `comment` out. Held for approval, so it will not "
-             "appear at once."),
+        desc="Any registered customer, any product on sale, once per product - a second one is "
+             "409 REVIEW_EXISTS. Stars alone are fine. Held for approval, so it will not appear "
+             "at once. Limited to 10 an hour per account."),
     req("My reviews", "GET", "api/v1/me/reviews", token=CUSTOMER, tests=ok(),
         desc="Approved or not, with the reason if one was turned down."),
     req("Change it", "PUT", "api/v1/me/reviews/{{review_id}}", token=CUSTOMER,
@@ -650,7 +651,7 @@ items.append(folder("15 · Back office · orders", [
         body={"status": "shipped"}, token=ADMIN, tests=ok()),
     req("Delivered", "POST", "api/v1/admin/orders/{{order_id}}/status",
         body={"status": "delivered"}, token=ADMIN, tests=ok(),
-        desc="Delivering is what earns the customer the right to review - folder 09."),
+        desc="A delivered order puts its products on the customer's \"rate what you bought\" list - folder 09."),
     req("An impossible step", "POST", "api/v1/admin/orders/{{order_id}}/status",
         body={"status": "pending"}, token=ADMIN, tests=ok(409),
         desc="409 INVALID_ORDER_TRANSITION. An order cannot go backwards."),
@@ -734,6 +735,14 @@ items.append(folder("18 · Back office · delivery", [
 ]))
 
 items.append(folder("19 · Back office · reviews", [
+    req("Enter a review", "POST", "api/v1/admin/reviews", token=ADMIN,
+        body={"product_id": "{{product_id}}", "reviewer_name": "Rahim Uddin", "rating": 5,
+              "comment": "Bought two for the office. Easy to mount."},
+        tests=ok(201),
+        desc="Needs `reviews.create`. Published at once under `reviewer_name` (shown shortened, "
+             "\"Rahim U.\", like every review) and counted in the rating. On the storefront it "
+             "looks exactly like a customer's; `source: store` is visible to staff only. Attach "
+             "photos with `photo_ids` from POST /admin/media."),
     req("Moderation queue", "GET", "api/v1/admin/reviews", query={"status": "pending"},
         token=ADMIN, tests=ok(),
         desc="Default is pending. Also rating, product_id, is_hidden, is_featured, q. "
@@ -1011,7 +1020,7 @@ collection = {
         ("brand_id", ""), ("new_product_id", ""), ("media_id", ""), ("import_id", ""),
         ("purchase_id", ""), ("customer_id", ""), ("coupon_id", ""), ("flash_sale_id", ""),
         ("zone_id", ""), ("new_zone_id", ""), ("review_id", ""),
-        ("reviewable_order_id", ""), ("reviewable_product_id", ""),
+        ("reviewable_product_id", ""),
         ("section_id", ""), ("new_section_id", ""), ("banner_id", ""),
         ("page_id", ""), ("faq_id", ""), ("message_id", ""), ("campaign_id", ""),
         ("export_id", ""), ("role_id", ""), ("staff_id", ""),

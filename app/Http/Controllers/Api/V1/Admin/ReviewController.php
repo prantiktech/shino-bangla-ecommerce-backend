@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Enums\ReviewSource;
 use App\Enums\ReviewStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Admin\ModerateReviewRequest;
+use App\Http\Requests\Api\V1\Admin\StoreReviewRequest;
 use App\Http\Requests\Api\V1\Admin\UpdateReviewRequest;
 use App\Http\Resources\Api\V1\Admin\ReviewResource;
 use App\Models\Review;
@@ -31,11 +33,12 @@ class ReviewController extends Controller
 
     /**
      * Reviews, newest first. `status` (default `pending`), `rating`,
-     * `product_id`, `is_hidden`, `is_featured` and `q` (the text) all filter.
+     * `source` (`customer` or `store`), `product_id`, `is_hidden`,
+     * `is_featured` and `q` (the text) all filter.
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Review::query()->with(['author:id,name', 'product:id,name,slug', 'photos', 'moderator:id,name']);
+        $query = Review::query()->with(['author:id,name', 'creator:id,name', 'product:id,name,slug', 'photos', 'moderator:id,name']);
 
         $status = ReviewStatus::tryFrom($request->string('status', 'pending')->toString());
 
@@ -45,6 +48,12 @@ class ReviewController extends Controller
 
         if ($request->filled('rating')) {
             $query->where('rating', $request->integer('rating'));
+        }
+
+        $source = ReviewSource::tryFrom($request->string('source')->toString());
+
+        if ($source !== null) {
+            $query->where('source', $source);
         }
 
         if ($request->filled('product_id')) {
@@ -70,9 +79,33 @@ class ReviewController extends Controller
         ]]);
     }
 
+    /**
+     * Enter a review for a product from the back office. Requires
+     * `reviews.create`.
+     *
+     * Published at once, under `reviewer_name`, and counted in the product's
+     * rating. On the storefront it looks the same as a customer's review.
+     */
+    public function store(StoreReviewRequest $request): JsonResponse
+    {
+        /** @var list<int> $photoIds */
+        $photoIds = array_map('intval', (array) $request->input('photo_ids', []));
+
+        $review = $this->moderator->create(
+            $this->authenticatedUser($request),
+            $request->integer('product_id'),
+            $request->string('reviewer_name')->trim()->toString(),
+            $request->integer('rating'),
+            $request->filled('comment') ? $request->string('comment')->toString() : null,
+            $photoIds,
+        );
+
+        return $this->resource($review)->response()->setStatusCode(Response::HTTP_CREATED);
+    }
+
     public function show(Review $review): ReviewResource
     {
-        return new ReviewResource($review->load(['author:id,name', 'product:id,name,slug', 'photos', 'moderator:id,name']));
+        return new ReviewResource($review->load(['author:id,name', 'creator:id,name', 'product:id,name,slug', 'photos', 'moderator:id,name']));
     }
 
     /**
@@ -133,6 +166,7 @@ class ReviewController extends Controller
             $this->authenticatedUser($request),
             $request->filled('comment') ? $request->string('comment')->toString() : null,
             $request->filled('rating') ? $request->integer('rating') : null,
+            $request->filled('reviewer_name') ? $request->string('reviewer_name')->trim()->toString() : null,
         ));
     }
 
@@ -148,6 +182,6 @@ class ReviewController extends Controller
 
     protected function resource(Review $review): ReviewResource
     {
-        return new ReviewResource($review->load(['author:id,name', 'product:id,name,slug', 'photos', 'moderator:id,name']));
+        return new ReviewResource($review->load(['author:id,name', 'creator:id,name', 'product:id,name,slug', 'photos', 'moderator:id,name']));
     }
 }

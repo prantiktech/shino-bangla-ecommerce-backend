@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ReviewSource;
 use App\Enums\ReviewStatus;
 use App\Models\Concerns\HasMedia;
 use App\Models\Concerns\LogsAdminChanges;
@@ -13,7 +14,8 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * What a customer thought of something they bought.
+ * What somebody thought of a product: a registered customer, or a review
+ * staff entered in the back office under the name to show.
  *
  * Only visible once an administrator has approved it and nobody has hidden it
  * since - {@see scopeVisible()} is the single definition of that, used by the
@@ -23,6 +25,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property int $id
  * @property int $product_id
  * @property int|null $user_id
+ * @property ReviewSource $source
+ * @property string|null $reviewer_name
+ * @property int|null $created_by
  * @property int|null $order_id
  * @property int|null $order_item_id
  * @property int $rating
@@ -46,6 +51,7 @@ class Review extends Model
      */
     protected $attributes = [
         'status' => ReviewStatus::Pending->value,
+        'source' => ReviewSource::Customer->value,
         'is_hidden' => false,
         'is_featured' => false,
     ];
@@ -58,6 +64,7 @@ class Review extends Model
         return [
             'rating' => 'integer',
             'status' => ReviewStatus::class,
+            'source' => ReviewSource::class,
             'is_hidden' => 'boolean',
             'is_featured' => 'boolean',
             'admin_edited_at' => 'datetime',
@@ -94,6 +101,27 @@ class Review extends Model
     public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id')->withTrashed();
+    }
+
+    /**
+     * The member of staff who entered a store review.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by')->withTrashed();
+    }
+
+    /**
+     * The name the review is shown under: the customer's own, or the one
+     * staff typed for a store review.
+     */
+    public function authorName(): ?string
+    {
+        $name = $this->source === ReviewSource::Store ? $this->reviewer_name : $this->author?->name;
+
+        return $name === null || trim($name) === '' ? null : trim($name);
     }
 
     /**

@@ -58,6 +58,7 @@ enum PermissionName: string
     case DiscountsDelete = 'discounts.delete';
 
     case ReviewsView = 'reviews.view';
+    case ReviewsCreate = 'reviews.create';
     case ReviewsModerate = 'reviews.moderate';
     case ReviewsDelete = 'reviews.delete';
 

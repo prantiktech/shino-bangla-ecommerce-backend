@@ -25,13 +25,17 @@ class ReviewResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $isAuthor = $request->user()?->getAuthIdentifier() === $this->user_id;
+        // A store review has no customer: without the null check, a signed-out
+        // visitor (no id) would count as its author.
+        $isAuthor = $this->user_id !== null && $request->user()?->getAuthIdentifier() === $this->user_id;
 
         return [
             'id' => $this->id,
             'rating' => $this->rating,
             'comment' => $this->comment,
-            'author' => $this->whenLoaded('author', fn () => $this->shortName()),
+            // Not whenLoaded(): a store review has no customer, so the loaded
+            // relation is null and whenLoaded() would never ask for the name.
+            'author' => $this->when($this->resource->relationLoaded('author'), fn () => $this->shortName()),
             'photos' => $this->whenLoaded('photos', fn () => $this->photos
                 ->map(static fn (Media $photo): array => (new ImageResource($photo))->resolve())
                 ->all()),
@@ -50,11 +54,12 @@ class ReviewResource extends JsonResource
     }
 
     /**
-     * "Rafi A." rather than "Rafi Ahmed".
+     * "Rafi A." rather than "Rafi Ahmed". Store reviews are shortened the same
+     * way, so the two kinds look alike.
      */
     protected function shortName(): ?string
     {
-        $name = trim((string) $this->author?->name);
+        $name = (string) $this->resource->authorName();
 
         if ($name === '') {
             return null;

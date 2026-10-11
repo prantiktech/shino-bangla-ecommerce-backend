@@ -358,7 +358,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
      */
     Route::get('me/reviewable-items', [ReviewController::class, 'reviewable'])->name('me.reviews.pending');
     Route::get('me/reviews', [ReviewController::class, 'mine'])->name('me.reviews.index');
-    Route::post('me/reviews', [ReviewController::class, 'store'])->name('me.reviews.store');
+    Route::post('me/reviews', [ReviewController::class, 'store'])->middleware('throttle:review')->name('me.reviews.store');
     Route::put('me/reviews/{review}', [ReviewController::class, 'update'])->whereNumber('review')->name('me.reviews.update');
     Route::delete('me/reviews/{review}', [ReviewController::class, 'destroy'])->whereNumber('review')->name('me.reviews.destroy');
 
@@ -812,6 +812,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
     Route::get('reviews', [AdminReviewController::class, 'index'])
         ->middleware('permission:reviews.view')
         ->name('reviews.index');
+
+    Route::post('reviews', [AdminReviewController::class, 'store'])
+        ->middleware('permission:reviews.create')
+        ->name('reviews.store');
 
     Route::get('reviews/{review}', [AdminReviewController::class, 'show'])
         ->middleware('permission:reviews.view')

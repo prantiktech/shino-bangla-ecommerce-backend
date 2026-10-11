@@ -93,6 +93,9 @@ enum ErrorCode: string
     /** The order has gone too far to be cancelled by the customer. */
     case OrderNotCancellable = 'ORDER_NOT_CANCELLABLE';
 
+    /** The customer has already reviewed this product. */
+    case ReviewExists = 'REVIEW_EXISTS';
+
     /** Only a packed order that has not been booked can go to a courier. */
     case OrderNotShippable = 'ORDER_NOT_SHIPPABLE';
 

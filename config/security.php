@@ -115,6 +115,7 @@ return [
         'payment_start' => (int) env('RATE_LIMIT_PAYMENT_START', 10),
         'contact' => (int) env('RATE_LIMIT_CONTACT', 5),
         'review_photo' => (int) env('RATE_LIMIT_REVIEW_PHOTO', 20),
+        'review' => (int) env('RATE_LIMIT_REVIEW', 10),
         'track' => (int) env('RATE_LIMIT_TRACK', 120),
     ],
 

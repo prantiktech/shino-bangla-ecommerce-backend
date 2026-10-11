@@ -31,10 +31,18 @@ class ReviewResource extends JsonResource
             'is_visible' => $this->isVisible(),
             'rejection_reason' => $this->rejection_reason,
             'edited_by_shop' => $this->admin_edited_at !== null,
+            // `customer` or `store`. Only the back office sees it; the
+            // storefront shows both kinds alike.
+            'source' => $this->source,
+            // Not whenLoaded(): a store review has no customer, so the loaded
+            // relation is null and whenLoaded() would never ask for the name.
+            'author_name' => $this->when($this->resource->relationLoaded('author'), fn () => $this->resource->authorName()),
             'author' => $this->whenLoaded('author', fn () => $this->author === null ? null : [
                 'id' => $this->author->id,
                 'name' => $this->author->name,
             ]),
+            'reviewer_name' => $this->reviewer_name,
+            'created_by' => $this->whenLoaded('creator', fn () => $this->creator?->name),
             'product' => $this->whenLoaded('product', fn () => $this->product === null ? null : [
                 'id' => $this->product->id,
                 'name' => $this->product->name,

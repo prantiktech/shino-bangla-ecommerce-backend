@@ -290,6 +290,13 @@ class AppServiceProvider extends ServiceProvider
 
         // Review photos are uploaded by ordinary customers, and each one costs
         // an image resize.
+        // Any customer may review any product, so writing reviews is limited
+        // per account per hour: enough for an honest afternoon of catching
+        // up, not enough to flood the moderation queue.
+        RateLimiter::for('review', static fn (Request $request): Limit => Limit::perHour(
+            (int) config('security.rate_limits.review')
+        )->by('review:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
         RateLimiter::for('review-photo', static fn (Request $request): Limit => Limit::perMinute(
             (int) config('security.rate_limits.review_photo')
         )->by('review-photo:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));

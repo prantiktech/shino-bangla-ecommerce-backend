@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1\Storefront;
 
+use App\Enums\ReviewSource;
+use App\Exceptions\ReviewExistsException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Storefront\StoreReviewRequest;
 use App\Http\Requests\Api\V1\Storefront\UpdateReviewRequest;
@@ -13,6 +15,7 @@ use App\Models\Review;
 use App\Services\Media\MediaAttacher;
 use App\Services\Reviews\RatingAggregator;
 use App\Services\Reviews\ReviewEligibility;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -97,39 +100,49 @@ class ReviewController extends Controller
     }
 
     /**
-     * Write a review. It is held for approval, so it will not appear at once.
+     * Write a review of any product on sale, once. It is held for approval,
+     * so it will not appear at once.
+     *
+     * A second review of the same product is refused with `REVIEW_EXISTS`;
+     * the customer changes their first one instead.
      */
     public function store(StoreReviewRequest $request, MediaAttacher $media): JsonResponse
     {
         $customer = $this->authenticatedUser($request);
-        $productId = $request->integer('product_id');
-        $orderId = $request->integer('order_id');
 
-        $line = $this->eligibility->lineFor($customer, $productId, $orderId)
-            // Same answer as an order that does not exist: whether somebody
-            // else bought this is not a question this endpoint answers.
-            ?? throw new NotFoundHttpException('There is no delivered order of yours for that product.');
+        $product = $this->eligibility->productOnSale($request->integer('product_id'))
+            ?? throw new NotFoundHttpException('That product is not on sale.');
+
+        $existing = $this->eligibility->existing($customer, $product->id);
+
+        if ($existing !== null) {
+            throw new ReviewExistsException($existing->id);
+        }
 
         /** @var list<int> $photoIds */
         $photoIds = array_map('intval', (array) $request->input('photo_ids', []));
 
-        $review = DB::transaction(function () use ($request, $customer, $productId, $orderId, $line, $media, $photoIds): Review {
-            $review = new Review;
-            $review->forceFill([
-                'product_id' => $productId,
-                'user_id' => $customer->id,
-                'order_id' => $orderId,
-                'order_item_id' => $line->id,
-                'rating' => $request->integer('rating'),
-                'comment' => $request->filled('comment') ? $request->string('comment')->toString() : null,
-            ])->save();
+        try {
+            $review = DB::transaction(function () use ($request, $customer, $product, $media, $photoIds): Review {
+                $review = new Review;
+                $review->forceFill([
+                    'product_id' => $product->id,
+                    'user_id' => $customer->id,
+                    'source' => ReviewSource::Customer,
+                    'rating' => $request->integer('rating'),
+                    'comment' => $request->filled('comment') ? $request->string('comment')->toString() : null,
+                ])->save();
 
-            if ($photoIds !== []) {
-                $media->sync($review, 'review', $photoIds, 'photo_ids');
-            }
+                if ($photoIds !== []) {
+                    $media->sync($review, 'review', $photoIds, 'photo_ids');
+                }
 
-            return $review;
-        });
+                return $review;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Two submissions at once: the other one got there first.
+            throw new ReviewExistsException((int) $this->eligibility->existing($customer, $product->id)?->id);
+        }
 
         return ReviewResource::make($review->load(['product:id,name,slug', 'photos']))
             ->response()

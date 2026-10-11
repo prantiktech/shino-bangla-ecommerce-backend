@@ -3167,7 +3167,7 @@
                 "reviewable-items"
               ]
             },
-            "description": "Only **delivered** orders appear. Walk an order to Delivered in folder 15 first."
+            "description": "A reminder list: things from **delivered** orders the customer has not reviewed yet, one per product. Any product on sale can be reviewed, bought or not."
           },
           "event": [
             {
@@ -3176,7 +3176,6 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.collectionVariables.set('reviewable_order_id', pm.response.json()['data'][0]['order_id']);",
                   "pm.collectionVariables.set('reviewable_product_id', pm.response.json()['data'][0]['product_id']);"
                 ]
               }
@@ -3265,10 +3264,10 @@
                 "reviews"
               ]
             },
-            "description": "Stars alone are fine - leave `comment` out. Held for approval, so it will not appear at once.",
+            "description": "Any registered customer, any product on sale, once per product - a second one is 409 REVIEW_EXISTS. Stars alone are fine. Held for approval, so it will not appear at once. Limited to 10 an hour per account.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"product_id\": \"{{reviewable_product_id}}\",\n  \"order_id\": \"{{reviewable_order_id}}\",\n  \"rating\": 5,\n  \"comment\": \"Solid build, arrived the next day.\"\n}",
+              "raw": "{\n  \"product_id\": \"{{reviewable_product_id}}\",\n  \"rating\": 5,\n  \"comment\": \"Solid build, arrived the next day.\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6948,7 +6947,7 @@
                 "status"
               ]
             },
-            "description": "Delivering is what earns the customer the right to review - folder 09.",
+            "description": "A delivered order puts its products on the customer's \"rate what you bought\" list - folder 09.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"status\": \"delivered\"\n}",
@@ -8095,6 +8094,59 @@
     {
       "name": "19 · Back office · reviews",
       "item": [
+        {
+          "name": "Enter a review",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/reviews",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "reviews"
+              ]
+            },
+            "description": "Needs `reviews.create`. Published at once under `reviewer_name` (shown shortened, \"Rahim U.\", like every review) and counted in the rating. On the storefront it looks exactly like a customer's; `source: store` is visible to staff only. Attach photos with `photo_ids` from POST /admin/media.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"{{product_id}}\",\n  \"reviewer_name\": \"Rahim Uddin\",\n  \"rating\": 5,\n  \"comment\": \"Bought two for the office. Easy to mount.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
         {
           "name": "Moderation queue",
           "request": {
@@ -11375,11 +11427,6 @@
     },
     {
       "key": "review_id",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "reviewable_order_id",
       "value": "",
       "type": "string"
     },

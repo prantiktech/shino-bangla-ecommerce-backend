@@ -295,7 +295,7 @@ The frontend never calls these four; SSLCommerz does:
 | `GET` | `/api/v1/me/orders/{number}/invoice` | token | The invoice, as a PDF |
 | `GET` | `/api/v1/me/reviewable-items` | token | Delivered items not reviewed yet |
 | `GET` | `/api/v1/me/reviews` | token | The customer's own reviews, approved or not |
-| `POST` | `/api/v1/me/reviews` | token | Write one (stars alone are enough) |
+| `POST` | `/api/v1/me/reviews` | token | Review any product on sale, once (stars alone are enough) |
 | `POST` | `/api/v1/me/reviews/photos` | token | Upload a photo to attach to a review |
 | `PUT` | `/api/v1/me/reviews/{id}` | token | Change it while it is still waiting |
 | `DELETE` | `/api/v1/me/reviews/{id}` | token | Take it back |
@@ -446,13 +446,14 @@ that prefix and keep their paths.
 
 | Method | Path | Permission | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/admin/reviews` | `reviews.view` | The moderation queue (`status`, default pending) |
+| `GET` | `/api/v1/admin/reviews` | `reviews.view` | The moderation queue (`status`, default pending; `source` customer or store) |
+| `POST` | `/api/v1/admin/reviews` | `reviews.create` | Enter a review under a given name; published at once |
 | `GET` | `/api/v1/admin/reviews/{id}` | `reviews.view` | One review |
 | `POST` | `/api/v1/admin/reviews/{id}/approve` | `reviews.moderate` | Publish a review |
 | `POST` | `/api/v1/admin/reviews/{id}/reject` | `reviews.moderate` | Turn one down, with a reason |
 | `POST`/`DELETE` | `/api/v1/admin/reviews/{id}/hide` | `reviews.moderate` | Take a published review down, or put it back |
 | `POST`/`DELETE` | `/api/v1/admin/reviews/{id}/feature` | `reviews.moderate` | Put it on the home page, or take it off |
-| `PUT` | `/api/v1/admin/reviews/{id}` | `reviews.moderate` | Edit what it says |
+| `PUT` | `/api/v1/admin/reviews/{id}` | `reviews.moderate` | Edit what it says (and the name, on a store review) |
 | `DELETE` | `/api/v1/admin/reviews/{id}` | `reviews.delete` | Delete it |
 
 **Home page and banners**
@@ -634,11 +635,16 @@ Section types: `slider`, `categories`, `brands`, `featured`, `trending`,
 rating or discounted). `GET /admin/home-sections/types` lists them with what
 each needs, so the editor does not hard-code the list.
 
-**Reviews are held until somebody reads them.** Only a customer with a
-*delivered* order containing the product may review it, one review per product
-per order, and a review may be stars alone - insisting on words costs the shop
-reviews. A new review is `pending` and invisible; approving it publishes it and
-counts it towards the product's rating. Hiding an approved review takes it down
+**Reviews are held until somebody reads them.** Any registered customer may
+review any product on sale - buying it first is not required (owner's decision,
+2026-10-11) - once per product (`409 REVIEW_EXISTS` for a second), and a review
+may be stars alone - insisting on words costs the shop reviews. A new review is
+`pending` and invisible; approving it publishes it and counts it towards the
+product's rating. A customer can change their review only while it is pending;
+after that only staff can edit it. Staff can also **enter reviews themselves**
+(`reviews.create`), under a name they type: these are published at once and
+look exactly like a customer's on the storefront, while the back office still
+sees `source: store` and who entered them. Hiding an approved review takes it down
 reversibly, which is not the same as rejecting it, and both leave the rating
 correct. The shop can also edit a review - the owner asked for this, mostly to
 take a phone number out of one - which marks it as edited and keeps the

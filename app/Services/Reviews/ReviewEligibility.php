@@ -3,8 +3,11 @@
 namespace App\Services\Reviews;
 
 use App\Enums\OrderStatus;
+use App\Enums\ProductStatus;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Product;
+use App\Models\Review;
 use App\Models\User;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,15 +18,42 @@ use Illuminate\Support\Facades\DB;
 /**
  * Who may review what.
  *
- * Only a customer who actually received the thing can say what it is like, so
- * a review needs a delivered order containing that product - and one review
- * per product per order, so a person who buys the same item twice may review
- * it twice, but cannot review one purchase five times.
+ * Any registered customer may review any product on sale, whether or not
+ * they bought it (owner's decision, 2026-10-11) - once per product, so one
+ * person cannot move an average by reviewing the same thing five times.
+ * Every review still waits for staff to approve it.
+ *
+ * Delivered orders are still used for one thing: reminding a customer what
+ * they bought and have not reviewed yet.
  */
 class ReviewEligibility
 {
     /**
-     * The order lines this customer could still write a review for.
+     * The product, if it can be reviewed at all: on sale, not a draft and
+     * not hidden.
+     */
+    public function productOnSale(int $productId): ?Product
+    {
+        return Product::query()
+            ->whereKey($productId)
+            ->where('status', ProductStatus::Active)
+            ->first();
+    }
+
+    /**
+     * The customer's own live review of a product, if they have written one.
+     */
+    public function existing(User $customer, int $productId): ?Review
+    {
+        return Review::query()
+            ->where('user_id', $customer->id)
+            ->where('product_id', $productId)
+            ->first();
+    }
+
+    /**
+     * Delivered purchases this customer has not reviewed yet, one line per
+     * product, newest first - the "rate what you bought" prompt.
      *
      * @return Collection<int, OrderItem>
      */
@@ -32,48 +62,27 @@ class ReviewEligibility
         return OrderItem::query()
             ->whereIn('order_id', $this->deliveredOrderIds($customer))
             ->whereNotNull('product_id')
-            ->whereNot($this->alreadyReviewed())
+            ->whereNot($this->alreadyReviewedBy($customer))
             ->with(['order:id,number,delivered_at', 'product:id,name,slug'])
             ->orderByDesc('id')
-            ->get();
+            ->get()
+            ->unique('product_id')
+            ->values();
     }
 
     /**
-     * Whether this customer may review this product against this order.
-     */
-    public function allows(User $customer, int $productId, int $orderId): bool
-    {
-        return $this->lineFor($customer, $productId, $orderId) !== null;
-    }
-
-    /**
-     * The delivered line being reviewed, or null when there is not one.
-     */
-    public function lineFor(User $customer, int $productId, int $orderId): ?OrderItem
-    {
-        return OrderItem::query()
-            ->where('order_id', $orderId)
-            ->where('product_id', $productId)
-            ->whereIn('order_id', $this->deliveredOrderIds($customer))
-            // Reviewing the same purchase twice is not a second opinion, and
-            // the unique index would refuse it anyway.
-            ->whereNot($this->alreadyReviewed())
-            ->first();
-    }
-
-    /**
-     * Order lines whose product has already been reviewed against that order.
+     * Order lines whose product this customer has already reviewed.
      *
      * @return Closure(Builder<OrderItem>): void
      */
-    protected function alreadyReviewed(): Closure
+    protected function alreadyReviewedBy(User $customer): Closure
     {
-        return static function (Builder $query): void {
+        return static function (Builder $query) use ($customer): void {
             $query->whereExists(
                 static fn (QueryBuilder $exists) => $exists
                     ->select(DB::raw(1))
                     ->from('reviews')
-                    ->whereColumn('reviews.order_id', 'order_items.order_id')
+                    ->where('reviews.user_id', $customer->id)
                     ->whereColumn('reviews.product_id', 'order_items.product_id')
                     ->whereNull('reviews.deleted_at'),
             );
