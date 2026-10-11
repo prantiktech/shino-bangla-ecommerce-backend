@@ -45,6 +45,9 @@ enum PermissionName: string
     case OrdersCancel = 'orders.cancel';
     case OrdersRefund = 'orders.refund';
 
+    case CouriersView = 'couriers.view';
+    case CouriersUpdate = 'couriers.update';
+
     case CustomersView = 'customers.view';
     case CustomersUpdate = 'customers.update';
     case CustomersDelete = 'customers.delete';

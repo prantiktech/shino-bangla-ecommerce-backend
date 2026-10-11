@@ -417,6 +417,33 @@ items.append(folder("12 · Back office · sign in, settings, media", [
         tests=ok(),
         desc="Send only what changes. Gateway credentials are **not** here - they live in the "
              "environment, out of reach of staff."),
+    req("Couriers", "GET", "api/v1/admin/couriers", token=ADMIN,
+        tests=save("courier_webhook_secret", "['data'][0]['webhook']['secret']"),
+        desc="Steadfast, Pathao and RedX, each with its keys masked to the last four characters, "
+             "whether it is switched on, test mode, and the webhook address and secret to paste "
+             "into the courier's merchant panel."),
+    req("Set up Steadfast", "PUT", "api/v1/admin/couriers/steadfast", token=ADMIN,
+        body={"is_enabled": True,
+              "credentials": {"api_key": "your-steadfast-api-key", "secret_key": "your-steadfast-secret-key"}},
+        tests=ok(),
+        desc="Keys are write-only: leave one out, or send it empty, to keep the saved one. A courier "
+             "can only be switched on once every key it needs is in."),
+    req("Set up Pathao (test mode)", "PUT", "api/v1/admin/couriers/pathao", token=ADMIN,
+        body={"is_sandbox": True,
+              "credentials": {"client_id": "your-client-id", "client_secret": "your-client-secret",
+                              "username": "merchant@example.com", "password": "merchant-password"},
+              "options": {"store_id": 1}},
+        tests=ok(),
+        desc="Pathao also needs the pickup store it collects from - see the next requests for "
+             "the list. Left switched off here."),
+    req("Check the keys", "POST", "api/v1/admin/couriers/redx/check", token=ADMIN, tests=ok(409),
+        desc="Makes one harmless request to the courier with the saved keys. With real keys: "
+             "200 and `\"RedX accepted the keys.\"`, or 502 COURIER_REQUEST_FAILED with the "
+             "courier's reason. RedX has no keys here, so this is 409 COURIER_UNAVAILABLE."),
+    req("Pickup stores at the courier", "GET", "api/v1/admin/couriers/redx/stores", token=ADMIN,
+        tests=ok(409),
+        desc="For choosing the default pickup store. Asks the courier, so it needs its keys: "
+             "409 COURIER_UNAVAILABLE here."),
     req("Replace the logo", "POST", "api/v1/admin/settings/assets/logo", token=ADMIN,
         formdata=file_field(), tests=ok(),
         desc="`logo`, `favicon` or `invoice-logo`. System files stay on the API's own storage."),
@@ -598,6 +625,27 @@ items.append(folder("15 · Back office · orders", [
         desc="Back to the step it was held at - here, Processing. Any other step is 409."),
     req("Packed", "POST", "api/v1/admin/orders/{{order_id}}/status",
         body={"status": "packed"}, token=ADMIN, tests=ok()),
+    req("Couriers to ship with", "GET", "api/v1/admin/couriers/available", token=ADMIN, tests=ok(),
+        desc="The couriers that are switched on and set up, with the place fields each needs "
+             "(`area_fields`). Never shows a key; needs only `orders.fulfil`."),
+    req("A courier's places", "GET", "api/v1/admin/couriers/steadfast/areas", token=ADMIN, tests=ok(),
+        desc="Steadfast reads the address as written, so its list is empty. Pathao: no filter for "
+             "cities, `city_id` for zones, `zone_id` for areas. RedX: one list, searched with `q`."),
+    req("Send it with a courier", "POST", "api/v1/admin/orders/{{order_id}}/shipment", token=ADMIN,
+        body={"courier": "pathao", "city_id": 1, "zone_id": 298, "weight_kg": 1.2, "note": "Call before coming"},
+        tests=ok(409),
+        desc="Books the packed order with the courier and marks it Shipped (201, the order with "
+             "its `shipment`). `cod_amount` (poisha) defaults to the whole order unless paid. "
+             "Pathao is switched off in this collection, so this is 409 COURIER_UNAVAILABLE; a "
+             "courier refusal is 502 COURIER_REQUEST_FAILED with its reason, and the order stays packed."),
+    req("Ask the courier now", "POST", "api/v1/admin/orders/{{order_id}}/shipment/sync", token=ADMIN,
+        tests=ok(404),
+        desc="Instead of waiting for the webhook. 404 here: this order was not booked with a courier."),
+    req("Courier webhook", "POST", "api/v1/couriers/steadfast/webhook/{{courier_webhook_secret}}",
+        body={"notification_type": "delivery_status", "consignment_id": 1424107, "status": "delivered"},
+        tests=ok(202),
+        desc="Called by the courier's server, not the frontend. Only the parcel's reference is read; "
+             "the courier's API is then asked where it really is. 202 whether or not the parcel is known."),
     req("Shipped", "POST", "api/v1/admin/orders/{{order_id}}/status",
         body={"status": "shipped"}, token=ADMIN, tests=ok()),
     req("Delivered", "POST", "api/v1/admin/orders/{{order_id}}/status",

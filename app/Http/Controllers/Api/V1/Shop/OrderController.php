@@ -51,7 +51,7 @@ class OrderController extends Controller
      */
     public function show(Request $request, string $number): OrderResource
     {
-        return new OrderResource($this->own($request, $number)->load(['items', 'history']));
+        return new OrderResource($this->own($request, $number)->load(['items', 'history', 'shipment']));
     }
 
     /**
@@ -76,7 +76,7 @@ class OrderController extends Controller
             $request->filled('reason') ? $request->string('reason')->toString() : 'Cancelled by the customer',
         );
 
-        return new OrderResource($order->refresh()->load(['items', 'history']));
+        return new OrderResource($order->refresh()->load(['items', 'history', 'shipment']));
     }
 
     /**
@@ -99,7 +99,7 @@ class OrderController extends Controller
         $order = $phone === null || $phone->isEmail() ? null : Order::query()
             ->where('number', $request->string('number')->toString())
             ->where('contact_phone', $phone->value)
-            ->with(['items', 'history'])
+            ->with(['items', 'history', 'shipment'])
             ->first();
 
         return new OrderResource($order ?? throw new NotFoundHttpException('No order was found with that number and mobile number.'));

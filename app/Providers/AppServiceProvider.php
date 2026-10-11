@@ -187,7 +187,7 @@ class AppServiceProvider extends ServiceProvider
         // carry their own, higher one: a server-rendered storefront fetches
         // every page for every visitor from one address, and would otherwise
         // throttle itself at the first busy minute.
-        RateLimiter::for('api', static fn (Request $request): Limit => $request->routeIs('api.v1.catalog.*')
+        RateLimiter::for('api', static fn (Request $request): Limit => $request->routeIs('api.v1.catalog.*', 'api.v1.couriers.webhook')
             ? Limit::none()
             : Limit::perMinute((int) config('security.rate_limits.api'))
                 ->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
@@ -196,11 +196,18 @@ class AppServiceProvider extends ServiceProvider
             (int) config('security.rate_limits.catalog')
         )->by('catalog:'.$request->ip()));
 
+        // Courier webhooks are likewise exempt and limited on their own: a
+        // courier sends every parcel's updates from one address, and a busy
+        // afternoon of deliveries would trip the general limit.
+        RateLimiter::for('courier-webhook', static fn (Request $request): Limit => Limit::perMinute(
+            (int) config('security.rate_limits.courier_webhook')
+        )->by('courier-webhook:'.$request->ip()));
+
         // Applied before authentication, so it is keyed on the caller's address
         // rather than their identity. Its ceiling is generous: it exists to stop
         // unbounded probing with bad tokens, not to police normal traffic.
         // Catalogue pages authenticate nobody, so there is nothing to probe.
-        RateLimiter::for('guest', static fn (Request $request): Limit => $request->routeIs('api.v1.catalog.*')
+        RateLimiter::for('guest', static fn (Request $request): Limit => $request->routeIs('api.v1.catalog.*', 'api.v1.couriers.webhook')
             ? Limit::none()
             : Limit::perMinute((int) config('security.rate_limits.guest'))->by('guest:'.$request->ip()));
 

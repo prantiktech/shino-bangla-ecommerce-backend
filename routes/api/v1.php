@@ -1,11 +1,13 @@
 <?php
 
+use App\Enums\CourierName;
 use App\Http\Controllers\Api\V1\Admin\ActivityLogController;
 use App\Http\Controllers\Api\V1\Admin\BannerController;
 use App\Http\Controllers\Api\V1\Admin\BrandController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\ContactMessageController as AdminContactMessageController;
 use App\Http\Controllers\Api\V1\Admin\CouponController;
+use App\Http\Controllers\Api\V1\Admin\CourierController;
 use App\Http\Controllers\Api\V1\Admin\CustomerController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController;
 use App\Http\Controllers\Api\V1\Admin\FaqController as AdminFaqController;
@@ -27,6 +29,7 @@ use App\Http\Controllers\Api\V1\Admin\ReportController;
 use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Api\V1\Admin\SettingAssetController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
+use App\Http\Controllers\Api\V1\Admin\ShipmentController;
 use App\Http\Controllers\Api\V1\Admin\ShippingZoneController;
 use App\Http\Controllers\Api\V1\Auth\AccessTokenController;
 use App\Http\Controllers\Api\V1\Auth\GoogleLoginController;
@@ -40,6 +43,7 @@ use App\Http\Controllers\Api\V1\Catalog\BrandController as CatalogBrandControlle
 use App\Http\Controllers\Api\V1\Catalog\CategoryController as CatalogCategoryController;
 use App\Http\Controllers\Api\V1\Catalog\ProductController as CatalogProductController;
 use App\Http\Controllers\Api\V1\ContactController;
+use App\Http\Controllers\Api\V1\Couriers\CourierWebhookController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\Payments\SslCommerzController;
 use App\Http\Controllers\Api\V1\PermissionController;
@@ -242,6 +246,17 @@ Route::prefix('payments/sslcommerz')->name('payments.sslcommerz.')->group(functi
     Route::post('cancel', [SslCommerzController::class, 'cancel'])->name('cancel');
     Route::post('ipn', [SslCommerzController::class, 'ipn'])->name('ipn');
 });
+
+/*
+ * Courier webhooks. Each courier's address carries a secret made for it,
+ * shown on the courier settings screen for the owner to paste into the
+ * courier's merchant panel. Nothing in the body is trusted: only the parcel's
+ * reference is read, and the courier's API is asked where it really is.
+ */
+Route::post('couriers/{courier}/webhook/{secret}', CourierWebhookController::class)
+    ->middleware('throttle:courier-webhook')
+    ->whereIn('courier', array_column(CourierName::cases(), 'value'))
+    ->name('couriers.webhook');
 
 Route::prefix('auth')->name('auth.')->group(function (): void {
 
@@ -705,6 +720,39 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->name('flash-sales.destroy');
 
     /*
+     * Couriers. Their keys and settings need `couriers.view` / `couriers.update`;
+     * choosing one to ship with, and its place lists, need only `orders.fulfil`
+     * and never show a key.
+     */
+    Route::get('couriers', [CourierController::class, 'index'])
+        ->middleware('permission:couriers.view')
+        ->name('couriers.index');
+
+    Route::get('couriers/available', [CourierController::class, 'available'])
+        ->middleware('permission:orders.fulfil')
+        ->name('couriers.available');
+
+    Route::put('couriers/{courier}', [CourierController::class, 'update'])
+        ->middleware('permission:couriers.update')
+        ->whereIn('courier', array_column(CourierName::cases(), 'value'))
+        ->name('couriers.update');
+
+    Route::post('couriers/{courier}/check', [CourierController::class, 'check'])
+        ->middleware('permission:couriers.update')
+        ->whereIn('courier', array_column(CourierName::cases(), 'value'))
+        ->name('couriers.check');
+
+    Route::get('couriers/{courier}/stores', [CourierController::class, 'stores'])
+        ->middleware('permission:couriers.view')
+        ->whereIn('courier', array_column(CourierName::cases(), 'value'))
+        ->name('couriers.stores');
+
+    Route::get('couriers/{courier}/areas', [CourierController::class, 'areas'])
+        ->middleware('permission:orders.fulfil')
+        ->whereIn('courier', array_column(CourierName::cases(), 'value'))
+        ->name('couriers.areas');
+
+    /*
      * Orders. Reading them needs `orders.view`; moving one on needs whichever
      * permission that step calls for, which the controller checks against the
      * status being moved to.
@@ -731,6 +779,16 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:orders.update')
         ->whereNumber('order')
         ->name('orders.payment');
+
+    Route::post('orders/{order}/shipment', [ShipmentController::class, 'store'])
+        ->middleware('permission:orders.fulfil')
+        ->whereNumber('order')
+        ->name('orders.shipment.store');
+
+    Route::post('orders/{order}/shipment/sync', [ShipmentController::class, 'sync'])
+        ->middleware('permission:orders.fulfil')
+        ->whereNumber('order')
+        ->name('orders.shipment.sync');
 
     Route::get('orders/{order}/invoice', [AdminOrderController::class, 'invoice'])
         ->middleware('permission:orders.view')

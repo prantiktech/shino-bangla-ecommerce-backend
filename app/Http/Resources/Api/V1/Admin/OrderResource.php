@@ -103,6 +103,8 @@ class OrderResource extends JsonResource
                 'created_at' => $payment->created_at,
             ])->all()),
 
+            'shipment' => $this->whenLoaded('shipment', fn () => $this->shipment === null ? null : new ShipmentResource($this->shipment)),
+
             'allowed_transitions' => array_map(static fn (OrderStatus $status): array => [
                 'status' => $status,
                 'permission' => $status->permission(),

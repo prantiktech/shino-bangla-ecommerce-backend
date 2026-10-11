@@ -93,6 +93,15 @@ enum ErrorCode: string
     /** The order has gone too far to be cancelled by the customer. */
     case OrderNotCancellable = 'ORDER_NOT_CANCELLABLE';
 
+    /** Only a packed order that has not been booked can go to a courier. */
+    case OrderNotShippable = 'ORDER_NOT_SHIPPABLE';
+
+    /** The courier is switched off, or its keys have not been entered. */
+    case CourierUnavailable = 'COURIER_UNAVAILABLE';
+
+    /** The courier refused the request, or could not be reached. */
+    case CourierRequestFailed = 'COURIER_REQUEST_FAILED';
+
     /** The same Idempotency-Key was used for a different order. */
     case IdempotencyConflict = 'IDEMPOTENCY_CONFLICT';
 

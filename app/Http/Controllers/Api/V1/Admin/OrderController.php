@@ -117,7 +117,7 @@ class OrderController extends Controller
      */
     public function show(Order $order): OrderResource
     {
-        return new OrderResource($order->load(['items', 'history.user:id,name', 'payments']));
+        return new OrderResource($order->load(['items', 'history.user:id,name', 'payments', 'shipment.bookedBy:id,name']));
     }
 
     /**
@@ -144,7 +144,7 @@ class OrderController extends Controller
             $request->filled('note') ? $request->string('note')->toString() : null,
         );
 
-        return new OrderResource($order->refresh()->load(['items', 'history.user:id,name', 'payments']));
+        return new OrderResource($order->refresh()->load(['items', 'history.user:id,name', 'payments', 'shipment.bookedBy:id,name']));
     }
 
     /**
@@ -167,7 +167,7 @@ class OrderController extends Controller
             $this->statuses->markPaid($order, $actor, $note);
         }
 
-        return new OrderResource($order->refresh()->load(['items', 'history.user:id,name', 'payments']));
+        return new OrderResource($order->refresh()->load(['items', 'history.user:id,name', 'payments', 'shipment.bookedBy:id,name']));
     }
 
     /**

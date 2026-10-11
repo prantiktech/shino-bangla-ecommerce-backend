@@ -71,6 +71,13 @@ class OrderResource extends JsonResource
             'currency' => $this->currency,
             'note' => $this->customer_note,
 
+            // Where to follow the parcel, once it is with a courier.
+            'tracking' => $this->whenLoaded('shipment', fn () => $this->shipment === null ? null : [
+                'courier' => $this->shipment->courier->label(),
+                'tracking_code' => $this->shipment->tracking_code ?? $this->shipment->consignment_id,
+                'tracking_url' => $this->shipment->trackingUrl(),
+            ]),
+
             'can_cancel' => $this->status->isCustomerCancellable(),
             'payment_expires_at' => $this->payment_expires_at,
             'placed_at' => $this->placed_at,

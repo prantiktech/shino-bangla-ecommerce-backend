@@ -41,7 +41,8 @@ gateway later is [two files and one line of `.env`](#when-the-client-gives-you-t
 14. [Every deploy after the first](#13-every-deploy-after-the-first)
 15. [When the SMS gateway arrives](#when-the-client-gives-you-the-sms-gateway)
 16. [When SSLCommerz credentials arrive](#when-the-client-gives-you-sslcommerz)
-17. [When things go wrong](#when-things-go-wrong)
+17. [Couriers: Steadfast, Pathao, RedX](#couriers-steadfast-pathao-redx)
+18. [When things go wrong](#when-things-go-wrong)
 
 ---
 
@@ -746,6 +747,7 @@ That single entry drives everything in `routes/console.php`:
 |---|---|
 | every 5 minutes | cancel unpaid online orders and put their stock back |
 | hourly | ask the gateway how refunds are getting on |
+| every 2 hours | ask the couriers about parcels whose webhook never arrived |
 | 02:30 | delete activity-log entries older than a year |
 | 03:00 | delete uploads nothing ever claimed |
 | 03:15 | delete sign-ups that never verified |
@@ -941,6 +943,40 @@ step of the whole integration.
 
 ---
 
+## Couriers: Steadfast, Pathao, RedX
+
+Nothing goes in `.env`. The owner enters each courier's keys in the back
+office (**Couriers**), where they are stored encrypted with `APP_KEY`.
+
+> **`APP_KEY` must never change on a server that has courier keys saved.** A
+> new key makes the saved ones unreadable; the owner would have to enter them
+> all again. Back `.env` up with the database.
+
+For each courier the client uses:
+
+1. **Get merchant API access** from the courier. Steadfast: API key and
+   secret key from the merchant panel. Pathao: client id and client secret
+   from the developer page, plus the merchant email and password. RedX: an
+   API access token from support.
+2. **Enter them** under Couriers, press **Check the keys**, and for Pathao
+   (required) or RedX (optional) pick the pickup store. Then switch it on.
+3. **Register the webhook** in the courier's merchant panel. The settings
+   screen shows each courier's webhook address and secret:
+   - Steadfast: paste the address as the callback URL and the secret as the
+     auth token.
+   - Pathao: Developer API → Webhook Integration. Paste the address and the
+     secret, and tick at least *Delivered*, *Partial Delivery* and *Returned*.
+     Pathao tests the address when it is saved; this API answers that test.
+   - RedX: send the address to RedX support; they set it up.
+
+Without the webhook, orders still update - the scheduler asks every two hours -
+just later.
+
+**Pathao and RedX have test servers** (the *test mode* switch). Steadfast does
+not: every Steadfast booking is a real parcel that a rider will come for.
+
+---
+
 ## When things go wrong
 
 | Symptom | Cause |
@@ -953,6 +989,8 @@ step of the whole integration.
 | No emails; imports stuck "queued" | the queue worker is not running: `sudo supervisorctl status` |
 | Unpaid orders never release their stock | cron is not running `schedule:run` |
 | Orders stay Pending after a successful payment | the IPN URL is not registered in the merchant panel |
+| Delivered parcels take hours to show as Delivered | the courier's webhook is not registered; the two-hourly check is catching them instead |
+| Every courier says its keys are wrong after a redeploy | `APP_KEY` changed, so the saved keys cannot be decrypted; enter them again |
 | Frontend gets CORS errors | `CORS_ALLOWED_ORIGINS` must list the exact origin, with scheme and no trailing slash |
 | Every visitor shares one rate limit | `TRUSTED_PROXIES` unset while behind Cloudflare or a load balancer |
 | Bangla search returns nothing sensible | the server is MariaDB, not MySQL 8 - set `DB_CONNECTION=mariadb` and search falls back to a substring match |

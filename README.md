@@ -400,6 +400,8 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/orders/{id}` | `orders.view` | One order, its lines, history and allowed next steps |
 | `POST` | `/api/v1/admin/orders/{id}/status` | depends | Move the order on (see below) |
 | `POST` | `/api/v1/admin/orders/{id}/payment` | `orders.update` | Mark paid or unpaid (`payment_status`), at any time; marking paid confirms a pending order |
+| `POST` | `/api/v1/admin/orders/{id}/shipment` | `orders.fulfil` | Book a packed order with a courier; it becomes Shipped |
+| `POST` | `/api/v1/admin/orders/{id}/shipment/sync` | `orders.fulfil` | Ask the courier where the parcel is now |
 | `GET` | `/api/v1/admin/orders/{id}/invoice` | `orders.view` | The invoice, as a PDF |
 | `GET` | `/api/v1/admin/orders/{id}/refunds` | `orders.view` | Refunds made, and what is left to refund |
 | `POST` | `/api/v1/admin/orders/{id}/refunds` | `orders.refund` | Send money back (partial by default) |
@@ -407,6 +409,18 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/customers/{id}` | `customers.view` | One customer, with their addresses |
 | `PUT` | `/api/v1/admin/customers/{id}` | `customers.update` | Rename or deactivate |
 | `DELETE` | `/api/v1/admin/customers/{id}` | `customers.delete` | Delete a customer |
+
+**Couriers**
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/couriers` | `couriers.view` | Steadfast, Pathao and RedX: on/off, test mode, keys (masked), webhook address |
+| `PUT` | `/api/v1/admin/couriers/{courier}` | `couriers.update` | Switch on or off, test mode, keys, pickup store |
+| `POST` | `/api/v1/admin/couriers/{courier}/check` | `couriers.update` | Try the saved keys with the courier |
+| `GET` | `/api/v1/admin/couriers/{courier}/stores` | `couriers.view` | The merchant's pickup stores at that courier |
+| `GET` | `/api/v1/admin/couriers/available` | `orders.fulfil` | Couriers that can be shipped with right now |
+| `GET` | `/api/v1/admin/couriers/{courier}/areas` | `orders.fulfil` | The courier's places: Pathao cities → `city_id` zones → `zone_id` areas; RedX areas searched with `q` |
+| `POST` | `/api/v1/couriers/{courier}/webhook/{secret}` | none | The courier's own server reporting a parcel moved |
 
 **Shipping and discounts**
 
@@ -525,6 +539,26 @@ customer, a supplier or a check. Its stock stays reserved, the customer is not
 messaged, and an unpaid online order on hold is not cancelled when its payment
 window passes. It comes off hold only back to the step it was held at (or is
 cancelled), so hold can never be used to skip a step.
+
+**Shipping with a courier.** The owner sets couriers up under Couriers: keys
+(stored encrypted, shown back only as their last four characters), test mode
+for Pathao and RedX, and the pickup store. Staff ship a **packed** order by
+picking one of the couriers that are switched on; Pathao also needs a city and
+zone, and RedX an area, each picked from the courier's own list. The weight
+defaults to the order's own, and the cash to collect to the whole order unless
+it is already paid. The courier is asked first, and only once it has accepted
+the parcel does the order become Shipped, with the consignment id and tracking
+link on the order (and on the customer's order page). A refusal comes back as
+`502 COURIER_REQUEST_FAILED` with the courier's reason, and the order stays
+packed.
+
+After that the courier moves the order: **delivered** makes it Delivered and,
+for cash on delivery, Paid; **partly delivered** makes it Delivered and leaves
+the payment to staff; **returned** makes it Returned and puts the stock back.
+The courier's webhook only prompts this - its body is never believed, and the
+courier's API is asked directly - and a scheduled check every two hours
+catches any webhook that never came. **`COURIERS.md` has the full reference**:
+what each courier needs, going live, and how the frontend uses every endpoint.
 
 Anything else is refused with `409 INVALID_ORDER_TRANSITION`. Each order's
 detail carries `allowed_transitions`, each with the permission it needs, so the

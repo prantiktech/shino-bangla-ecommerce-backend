@@ -31,5 +31,9 @@ Schedule::command('orders:expire-unpaid')->everyFiveMinutes()->onOneServer()->wi
 // asked.
 Schedule::command('payments:poll-refunds')->hourly()->onOneServer()->withoutOverlapping();
 
+// Parcels whose courier webhook never arrived. Steadfast caches its status
+// answers for a minute, so asking more often than this tells us nothing new.
+Schedule::command('shipments:sync')->everyTwoHours()->onOneServer()->withoutOverlapping();
+
 // Report files hold every sale the shop has made; they do not linger.
 Schedule::command('reports:prune-exports')->dailyAt('04:00')->onOneServer();
