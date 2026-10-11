@@ -574,8 +574,8 @@ items.append(folder("15 · Back office · orders", [
              "and which permission each step needs."),
     req("Confirm it", "POST", "api/v1/admin/orders/{{order_id}}/status",
         body={"status": "confirmed", "note": "Confirmed by phone"}, token=ADMIN, tests=ok(),
-        desc="Pending → Confirmed → Processing → Packed → Shipped → Delivered. Cancelling is "
-             "allowed up to Packed; Returned and Refunded follow delivery."),
+        desc="Pending → Confirmed → Processing → Packed → Shipped → Delivered. Cancelling and "
+             "putting on hold are allowed up to Packed; Returned and Refunded follow delivery."),
     req("Record the cash", "POST", "api/v1/admin/orders/{{order_id}}/payment",
         body={"payment_status": "paid", "note": "Cash on delivery collected"}, token=ADMIN, tests=ok(),
         desc="`payment_status` is `paid` (the default when left out) or `unpaid`. Recording "
@@ -588,6 +588,14 @@ items.append(folder("15 · Back office · orders", [
         body={"payment_status": "paid"}, token=ADMIN, tests=ok()),
     req("Processing", "POST", "api/v1/admin/orders/{{order_id}}/status",
         body={"status": "processing"}, token=ADMIN, tests=ok()),
+    req("Put it on hold", "POST", "api/v1/admin/orders/{{order_id}}/status",
+        body={"status": "on_hold", "note": "Waiting for the customer to confirm the address"},
+        token=ADMIN, tests=ok(),
+        desc="Allowed from Pending, Confirmed, Processing or Packed. While held, "
+             "`allowed_transitions` offers only the step it was held at, and Cancelled."),
+    req("Take it off hold", "POST", "api/v1/admin/orders/{{order_id}}/status",
+        body={"status": "processing", "note": "Address confirmed"}, token=ADMIN, tests=ok(),
+        desc="Back to the step it was held at - here, Processing. Any other step is 409."),
     req("Packed", "POST", "api/v1/admin/orders/{{order_id}}/status",
         body={"status": "packed"}, token=ADMIN, tests=ok()),
     req("Shipped", "POST", "api/v1/admin/orders/{{order_id}}/status",

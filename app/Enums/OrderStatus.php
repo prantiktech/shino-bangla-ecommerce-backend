@@ -20,6 +20,14 @@ enum OrderStatus: string
 
     case Processing = 'processing';
     case Packed = 'packed';
+
+    /**
+     * Paused by the shop before it ships - waiting on the customer, a supplier
+     * or a check. It comes off hold back to the step it was held at, or is
+     * cancelled; see {@see \App\Models\Order::allowedNextStatuses()}.
+     */
+    case OnHold = 'on_hold';
+
     case Shipped = 'shipped';
     case Delivered = 'delivered';
     case Cancelled = 'cancelled';
@@ -33,15 +41,20 @@ enum OrderStatus: string
     /**
      * Where this status may go next.
      *
+     * For OnHold this is every step an order can be held at, since the status
+     * alone does not say which one it came from. Use
+     * {@see \App\Models\Order::allowedNextStatuses()} for a real order.
+     *
      * @return list<self>
      */
     public function allowedNext(): array
     {
         return match ($this) {
-            self::Pending => [self::Confirmed, self::Cancelled],
-            self::Confirmed => [self::Processing, self::Cancelled],
-            self::Processing => [self::Packed, self::Cancelled],
-            self::Packed => [self::Shipped, self::Cancelled],
+            self::Pending => [self::Confirmed, self::OnHold, self::Cancelled],
+            self::Confirmed => [self::Processing, self::OnHold, self::Cancelled],
+            self::Processing => [self::Packed, self::OnHold, self::Cancelled],
+            self::Packed => [self::Shipped, self::OnHold, self::Cancelled],
+            self::OnHold => [...self::holdable(), self::Cancelled],
             self::Shipped => [self::Delivered, self::Returned],
             self::Delivered => [self::Returned],
             self::Returned, self::Cancelled => [self::Refunded],
@@ -52,6 +65,17 @@ enum OrderStatus: string
     public function canMoveTo(self $next): bool
     {
         return in_array($next, $this->allowedNext(), true);
+    }
+
+    /**
+     * The steps an order can be put on hold at: anything before it ships.
+     * Once the courier has it, the shop can no longer pause it.
+     *
+     * @return list<self>
+     */
+    public static function holdable(): array
+    {
+        return [self::Pending, self::Confirmed, self::Processing, self::Packed];
     }
 
     /**

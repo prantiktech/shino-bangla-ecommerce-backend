@@ -216,6 +216,7 @@ class Dashboard
         return [
             'pending_orders' => Order::query()->where('status', OrderStatus::Pending)->count(),
             'processing_orders' => Order::query()->whereIn('status', [OrderStatus::Confirmed, OrderStatus::Processing, OrderStatus::Packed])->count(),
+            'on_hold_orders' => Order::query()->where('status', OrderStatus::OnHold)->count(),
             'pending_reviews' => Review::query()->where('status', ReviewStatus::Pending)->count(),
             'unread_messages' => DB::table('contact_messages')->whereNull('deleted_at')->where('is_read', false)->count(),
             'out_of_stock' => ProductVariant::query()->where('is_active', true)->where('stock', '<=', 0)->count(),

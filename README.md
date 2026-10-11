@@ -511,13 +511,20 @@ Where an order may go next, and what each step needs:
 
 | From | May become | Permission |
 |---|---|---|
-| Pending | Confirmed, Cancelled | `orders.update`, `orders.cancel` |
-| Confirmed | Processing, Cancelled | `orders.update`, `orders.cancel` |
-| Processing | Packed, Cancelled | `orders.fulfil`, `orders.cancel` |
-| Packed | Shipped, Cancelled | `orders.fulfil`, `orders.cancel` |
+| Pending | Confirmed, On hold, Cancelled | `orders.update`, `orders.update`, `orders.cancel` |
+| Confirmed | Processing, On hold, Cancelled | `orders.update`, `orders.update`, `orders.cancel` |
+| Processing | Packed, On hold, Cancelled | `orders.fulfil`, `orders.update`, `orders.cancel` |
+| Packed | Shipped, On hold, Cancelled | `orders.fulfil`, `orders.update`, `orders.cancel` |
+| On hold | The step it was held at, Cancelled | that step's permission, `orders.cancel` |
 | Shipped | Delivered, Returned | `orders.fulfil`, `orders.refund` |
 | Delivered | Returned | `orders.refund` |
 | Cancelled, Returned | Refunded | `orders.refund` |
+
+**On hold** (`on_hold`) pauses an order before it ships - waiting on the
+customer, a supplier or a check. Its stock stays reserved, the customer is not
+messaged, and an unpaid online order on hold is not cancelled when its payment
+window passes. It comes off hold only back to the step it was held at (or is
+cancelled), so hold can never be used to skip a step.
 
 Anything else is refused with `409 INVALID_ORDER_TRANSITION`. Each order's
 detail carries `allowed_transitions`, each with the permission it needs, so the

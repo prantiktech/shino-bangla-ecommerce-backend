@@ -38,9 +38,10 @@ class OrderStatusService
     public function transition(Order $order, OrderStatus $to, ?User $actor = null, ?string $note = null): Order
     {
         $from = $order->status;
+        $allowed = $order->allowedNextStatuses();
 
-        if (! $from->canMoveTo($to)) {
-            throw new InvalidOrderTransitionException($from, $to);
+        if (! in_array($to, $allowed, true)) {
+            throw new InvalidOrderTransitionException($from, $to, $allowed);
         }
 
         DB::transaction(function () use ($order, $from, $to, $actor, $note): void {
@@ -54,7 +55,9 @@ class OrderStatusService
 
             $order->forceFill(array_filter([
                 'status' => $to,
-                'confirmed_at' => $to === OrderStatus::Confirmed ? now() : null,
+                // Kept from the first time: coming back off hold is not
+                // being confirmed again.
+                'confirmed_at' => $to === OrderStatus::Confirmed && $order->confirmed_at === null ? now() : null,
                 'delivered_at' => $to === OrderStatus::Delivered ? now() : null,
                 'cancelled_at' => $to === OrderStatus::Cancelled ? now() : null,
             ], static fn (mixed $value): bool => $value !== null))->save();

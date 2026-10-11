@@ -152,7 +152,7 @@ class PaymentConfirmationService
             // means for the order depends on whether the order still stands:
             // a cancelled order has already put its stock back, and that
             // stock may since have been sold to somebody else.
-            $late = $order === null || ! in_array($order->status, [OrderStatus::Pending, OrderStatus::Confirmed], true);
+            $late = $order === null || ! in_array($order->status, [OrderStatus::Pending, OrderStatus::Confirmed, OrderStatus::OnHold], true);
 
             $payment->forceFill([
                 'state' => $late ? PaymentState::ValidatedAfterCancel : PaymentState::Validated,

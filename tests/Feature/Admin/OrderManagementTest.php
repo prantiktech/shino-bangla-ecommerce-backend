@@ -12,6 +12,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
+use App\Notifications\OrderStatusNotification;
 use App\Services\Checkout\OrderDraft;
 use App\Services\Checkout\PlaceOrder;
 use Illuminate\Support\Facades\Artisan;
@@ -190,9 +191,11 @@ class OrderManagementTest extends ApiTestCase
             ->assertOk()
             ->assertJsonPath('data.allowed_transitions.0.status', 'confirmed')
             ->assertJsonPath('data.allowed_transitions.0.permission', 'orders.update')
-            ->assertJsonPath('data.allowed_transitions.1.status', 'cancelled')
-            ->assertJsonPath('data.allowed_transitions.1.permission', 'orders.cancel')
-            ->assertJsonCount(2, 'data.allowed_transitions');
+            ->assertJsonPath('data.allowed_transitions.1.status', 'on_hold')
+            ->assertJsonPath('data.allowed_transitions.1.permission', 'orders.update')
+            ->assertJsonPath('data.allowed_transitions.2.status', 'cancelled')
+            ->assertJsonPath('data.allowed_transitions.2.permission', 'orders.cancel')
+            ->assertJsonCount(3, 'data.allowed_transitions');
     }
 
     public function test_orders_need_their_permissions(): void
@@ -406,5 +409,74 @@ class OrderManagementTest extends ApiTestCase
             ->getJson(route('api.v1.admin.orders.summary', ['from' => '2026-10-05', 'to' => '2026-10-01']))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('to');
+    }
+
+    /**
+     * Moves an order along the given steps as staff who may do all of them.
+     */
+    protected function moveThrough(Order $order, string ...$steps): void
+    {
+        $token = $this->staff(PermissionName::OrdersView, PermissionName::OrdersUpdate, PermissionName::OrdersFulfil, PermissionName::OrdersCancel);
+
+        foreach ($steps as $step) {
+            $this->asFreshRequest()->withToken($token)
+                ->postJson(route('api.v1.admin.orders.status', $order), ['status' => $step])
+                ->assertOk()
+                ->assertJsonPath('data.status', $step);
+        }
+    }
+
+    public function test_a_held_order_goes_back_to_the_step_it_was_held_at_and_no_further(): void
+    {
+        $order = $this->order();
+        $this->moveThrough($order, 'confirmed', 'processing', 'on_hold');
+
+        $token = $this->staff(PermissionName::OrdersView, PermissionName::OrdersUpdate, PermissionName::OrdersFulfil);
+
+        $this->withToken($token)
+            ->getJson(route('api.v1.admin.orders.show', $order))
+            ->assertOk()
+            ->assertJsonPath('data.status', 'on_hold')
+            ->assertJsonPath('data.allowed_transitions.0.status', 'processing')
+            ->assertJsonPath('data.allowed_transitions.1.status', 'cancelled')
+            ->assertJsonCount(2, 'data.allowed_transitions');
+
+        // Hold is not a way round a step.
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.status', $order), ['status' => 'packed'])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'INVALID_ORDER_TRANSITION')
+            ->assertJsonPath('message', 'An order that is on_hold cannot become packed. It can only become: processing, cancelled.');
+
+        $this->moveThrough($order, 'processing', 'packed', 'shipped');
+    }
+
+    public function test_an_order_can_be_held_only_before_it_ships(): void
+    {
+        $order = $this->order();
+        $this->moveThrough($order, 'confirmed', 'processing', 'packed', 'shipped');
+
+        $this->withToken($this->staff(PermissionName::OrdersView, PermissionName::OrdersUpdate))
+            ->postJson(route('api.v1.admin.orders.status', $order), ['status' => 'on_hold'])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'INVALID_ORDER_TRANSITION');
+    }
+
+    public function test_coming_off_hold_keeps_the_confirmation_and_does_not_tell_the_customer_again(): void
+    {
+        $order = $this->order();
+        $this->moveThrough($order, 'confirmed');
+        $confirmedAt = $order->refresh()->confirmed_at;
+
+        $this->travel(2)->hours();
+        $this->moveThrough($order, 'on_hold', 'confirmed');
+
+        $this->assertEquals($confirmedAt, $order->refresh()->confirmed_at);
+        Notification::assertSentOnDemandTimes(OrderStatusNotification::class, 1);
+
+        // A held order can still be cancelled, and that the customer is told.
+        $this->moveThrough($order, 'on_hold', 'cancelled');
+        $this->assertNotNull($order->refresh()->cancelled_at);
+        Notification::assertSentOnDemandTimes(OrderStatusNotification::class, 2);
     }
 }

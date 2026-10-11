@@ -106,7 +106,7 @@ class OrderResource extends JsonResource
             'allowed_transitions' => array_map(static fn (OrderStatus $status): array => [
                 'status' => $status,
                 'permission' => $status->permission(),
-            ], $this->status->allowedNext()),
+            ], $this->resource->allowedNextStatuses()),
 
             'payment_expires_at' => $this->payment_expires_at,
             'stock_released_at' => $this->stock_released_at,

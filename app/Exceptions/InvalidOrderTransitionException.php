@@ -12,11 +12,15 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class InvalidOrderTransitionException extends ApiException
 {
-    public function __construct(public readonly OrderStatus $from, public readonly OrderStatus $to)
+    /**
+     * @param  list<OrderStatus>|null  $allowed  where the order may go, when it
+     *                                           differs from what its status allows
+     */
+    public function __construct(public readonly OrderStatus $from, public readonly OrderStatus $to, ?array $allowed = null)
     {
         $allowed = implode(', ', array_map(
             static fn (OrderStatus $status): string => $status->value,
-            $from->allowedNext(),
+            $allowed ?? $from->allowedNext(),
         ));
 
         parent::__construct(

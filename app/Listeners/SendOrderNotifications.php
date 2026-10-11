@@ -2,6 +2,7 @@
 
 namespace App\Listeners;
 
+use App\Enums\OrderStatus;
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use App\Events\OrderPlaced;
@@ -33,6 +34,12 @@ class SendOrderNotifications
     public function statusChanged(OrderStatusChanged $event): void
     {
         if (! in_array($event->to->value, OrderStatusNotification::NOTIFIABLE, true)) {
+            return;
+        }
+
+        // Coming off hold puts the order back where the customer already knew
+        // it was; telling them it is confirmed a second time would only confuse.
+        if ($event->from === OrderStatus::OnHold && $event->to !== OrderStatus::Cancelled) {
             return;
         }
 

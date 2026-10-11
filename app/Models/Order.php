@@ -112,6 +112,31 @@ class Order extends Model
     }
 
     /**
+     * Where this order may go next.
+     *
+     * The same as its status allows, except on hold: a held order goes back to
+     * the step it was held at, or is cancelled - never on to a step it had not
+     * reached, which would let hold be used to skip one.
+     *
+     * @return list<OrderStatus>
+     */
+    public function allowedNextStatuses(): array
+    {
+        if ($this->status !== OrderStatus::OnHold) {
+            return $this->status->allowedNext();
+        }
+
+        $heldAt = $this->history()
+            ->reorder('id', 'desc')
+            ->where('to_status', OrderStatus::OnHold)
+            ->value('from_status');
+
+        $heldAt = $heldAt instanceof OrderStatus ? $heldAt : OrderStatus::tryFrom((string) $heldAt);
+
+        return $heldAt === null ? [OrderStatus::Cancelled] : [$heldAt, OrderStatus::Cancelled];
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function customer(): BelongsTo
