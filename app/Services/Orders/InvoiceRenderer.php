@@ -82,8 +82,13 @@ class InvoiceRenderer
                 .items th { text-align: left; border-bottom: 1px solid #444; padding: 2mm 1mm; }
                 .items td { border-bottom: 0.2mm solid #ddd; padding: 2mm 1mm; vertical-align: top; }
                 .right { text-align: right; }
+                /* `.items th` above outranks `.right`; restate it so the
+                   headings sit over their figures. */
+                .items th.right, .items td.right { text-align: right; }
                 .totals td { padding: 1.2mm 1mm; }
+                /* mPDF styles cells, not rows: the grand total is marked on its cells. */
                 .grand { font-weight: bold; border-top: 1px solid #444; }
+                .sign { font-weight: normal; }
             </style>
 
             <table>
@@ -118,11 +123,11 @@ class InvoiceRenderer
             <table class="items">
                 <thead>
                     <tr>
-                        <th>Item</th>
-                        <th class="right">Qty</th>
-                        <th class="right">Unit</th>
-                        <th class="right">VAT</th>
-                        <th class="right">Total</th>
+                        <th width="45%">Item</th>
+                        <th width="9%" class="right">Qty</th>
+                        <th width="15%" class="right">Unit</th>
+                        <th width="14%" class="right">VAT</th>
+                        <th width="17%" class="right">Total</th>
                     </tr>
                 </thead>
                 <tbody>{$this->itemRows($order)}</tbody>
@@ -130,8 +135,15 @@ class InvoiceRenderer
 
             <br>
 
-            <table class="totals" width="45%" align="right">
-                {$this->totalRows($order)}
+            <!-- mPDF ignores align on tables; an empty left cell puts the
+                 totals on the right. -->
+            <table>
+                <tr>
+                    <td width="55%"></td>
+                    <td width="45%">
+                        <table class="totals">{$this->totalRows($order)}</table>
+                    </td>
+                </tr>
             </table>
 
             <br><br>
@@ -179,7 +191,8 @@ class InvoiceRenderer
             $rows .= '<tr><td>Delivery</td><td class="right">৳'.Money::toTaka($order->shipping_total + $order->shipping_vat).'</td></tr>';
         }
 
-        return $rows.'<tr class="grand"><td>Total</td><td class="right">৳'.Money::toTaka($order->grand_total).'</td></tr>';
+        // The bold face has no taka sign, so the sign stays regular weight.
+        return $rows.'<tr><td class="grand">Total</td><td class="grand right"><span class="sign">৳</span>'.Money::toTaka($order->grand_total).'</td></tr>';
     }
 
     /**
