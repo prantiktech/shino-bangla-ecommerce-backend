@@ -7,12 +7,14 @@ use App\Http\Controllers\Api\V1\Admin\BrandController;
 use App\Http\Controllers\Api\V1\Admin\BusinessApplicationController as AdminBusinessApplicationController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\ContactMessageController as AdminContactMessageController;
+use App\Http\Controllers\Api\V1\Admin\ContactRuleController;
 use App\Http\Controllers\Api\V1\Admin\CouponController;
 use App\Http\Controllers\Api\V1\Admin\CourierController;
 use App\Http\Controllers\Api\V1\Admin\CustomerController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController;
 use App\Http\Controllers\Api\V1\Admin\FaqController as AdminFaqController;
 use App\Http\Controllers\Api\V1\Admin\FlashSaleController;
+use App\Http\Controllers\Api\V1\Admin\FraudCheckController;
 use App\Http\Controllers\Api\V1\Admin\HomeSectionController;
 use App\Http\Controllers\Api\V1\Admin\InventoryController;
 use App\Http\Controllers\Api\V1\Admin\MediaController;
@@ -57,6 +59,7 @@ use App\Http\Controllers\Api\V1\Shop\CartController;
 use App\Http\Controllers\Api\V1\Shop\CheckoutController;
 use App\Http\Controllers\Api\V1\Shop\OrderController;
 use App\Http\Controllers\Api\V1\Shop\OrderPaymentController;
+use App\Http\Controllers\Api\V1\Shop\OrderPhoneCodeController;
 use App\Http\Controllers\Api\V1\Shop\RecentlyViewedController;
 use App\Http\Controllers\Api\V1\Shop\ShippingController;
 use App\Http\Controllers\Api\V1\Shop\WishlistController;
@@ -221,6 +224,14 @@ Route::prefix('buy-now')->name('buy-now.')->middleware('optional.auth')->group(f
         ->middleware('throttle:guest-order')
         ->name('store');
 });
+
+/*
+ * The code that proves an order's mobile number, when the shop's Order
+ * settings ask for one. Same limits as every other code.
+ */
+Route::post('orders/phone-code', [OrderPhoneCodeController::class, 'store'])
+    ->middleware('throttle:otp-send')
+    ->name('orders.phone-code');
 
 /*
  * Tracking an order without signing in: its number and the mobile number it
@@ -801,6 +812,16 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->whereNumber('order')
         ->name('orders.shipment.sync');
 
+    Route::get('orders/{order}/fraud-check', [FraudCheckController::class, 'show'])
+        ->middleware('permission:fraud.view')
+        ->whereNumber('order')
+        ->name('orders.fraud-check.show');
+
+    Route::post('orders/{order}/fraud-check/provider', [FraudCheckController::class, 'provider'])
+        ->middleware('permission:fraud.view')
+        ->whereNumber('order')
+        ->name('orders.fraud-check.provider');
+
     Route::get('orders/{order}/invoice', [AdminOrderController::class, 'invoice'])
         ->middleware('permission:orders.view')
         ->whereNumber('order')
@@ -1050,6 +1071,28 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
     Route::post('reports/{type}/exports', [ReportController::class, 'export'])
         ->middleware('permission:reports.export')
         ->name('reports.exports.store');
+
+    /*
+     * Fraud protection: checking a mobile number by hand, and the phone
+     * numbers and IP addresses staff have blocked or trusted. The order
+     * settings themselves are store settings.
+     */
+    Route::get('fraud-check', [FraudCheckController::class, 'lookup'])
+        ->middleware('permission:fraud.view')
+        ->name('fraud-check.lookup');
+
+    Route::get('contact-rules', [ContactRuleController::class, 'index'])
+        ->middleware('permission:fraud.view')
+        ->name('contact-rules.index');
+
+    Route::post('contact-rules', [ContactRuleController::class, 'store'])
+        ->middleware('permission:fraud.update')
+        ->name('contact-rules.store');
+
+    Route::delete('contact-rules/{rule}', [ContactRuleController::class, 'destroy'])
+        ->middleware('permission:fraud.update')
+        ->whereNumber('rule')
+        ->name('contact-rules.destroy');
 
     /*
      * Business applications from the wholesale form. The documents are

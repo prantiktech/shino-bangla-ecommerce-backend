@@ -65,6 +65,7 @@ class OneTimeCodeNotification extends Notification implements ShouldQueue
             OtpPurpose::Verify => 'Verify your account',
             OtpPurpose::PasswordReset => 'Reset your password',
             OtpPurpose::ContactChange => 'Confirm your new email address',
+            OtpPurpose::OrderVerification => 'Confirm your order',
         };
     }
 }

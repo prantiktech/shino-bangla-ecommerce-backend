@@ -20,6 +20,7 @@ use App\Models\PurchaseEntry;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\Auth\IdentifierNormalizer;
+use App\Services\Fraud\FraudCheckManager;
 use App\Services\Media\MediaManager;
 use App\Services\Media\MediaStorage;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -44,6 +45,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(MediaManager::class);
+        $this->app->singleton(FraudCheckManager::class);
 
         // The driver chosen in config/media.php; swapping to an external media
         // service changes this binding and nothing that depends on it.

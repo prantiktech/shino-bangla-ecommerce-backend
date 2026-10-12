@@ -101,6 +101,9 @@ enum PermissionName: string
     case BusinessApplicationsUpdate = 'business-applications.update';
     case BusinessApplicationsDelete = 'business-applications.delete';
 
+    case FraudView = 'fraud.view';
+    case FraudUpdate = 'fraud.update';
+
     /**
      * Every permission name, in declaration order.
      *

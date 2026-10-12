@@ -112,6 +112,10 @@ class OrderResource extends JsonResource
 
             'payment_expires_at' => $this->payment_expires_at,
             'stock_released_at' => $this->stock_released_at,
+            // Where it came from: what this API saw, and what the frontend
+            // reported as the shopper's own address. Either can be blocked.
+            'ip_address' => $this->ip_address,
+            'customer_ip' => $this->customer_ip,
             'placed_at' => $this->placed_at,
             'confirmed_at' => $this->confirmed_at,
             'delivered_at' => $this->delivered_at,

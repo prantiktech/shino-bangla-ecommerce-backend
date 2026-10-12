@@ -93,6 +93,21 @@ enum ErrorCode: string
     /** The order has gone too far to be cancelled by the customer. */
     case OrderNotCancellable = 'ORDER_NOT_CANCELLABLE';
 
+    /** Mobile number verification is on and the order came without a code. */
+    case PhoneVerificationRequired = 'PHONE_VERIFICATION_REQUIRED';
+
+    /** The same mobile number ordered too recently. */
+    case DuplicateOrder = 'DUPLICATE_ORDER';
+
+    /** The number's delivery history is below the shop's success ratio. */
+    case DeliveryRiskTooHigh = 'DELIVERY_RISK_TOO_HIGH';
+
+    /** Staff have blocked this mobile number or address. */
+    case CustomerBlocked = 'CUSTOMER_BLOCKED';
+
+    /** No fraud-check provider is connected, or it could not answer. */
+    case FraudCheckUnavailable = 'FRAUD_CHECK_UNAVAILABLE';
+
     /** This mobile number already has a business application under review. */
     case BusinessApplicationExists = 'BUSINESS_APPLICATION_EXISTS';
 

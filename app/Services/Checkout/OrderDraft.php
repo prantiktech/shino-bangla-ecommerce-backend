@@ -35,5 +35,7 @@ final readonly class OrderDraft
         public ?string $idempotencyKey = null,
         public ?Cart $cart = null,
         public ?string $ipHash = null,
+        public ?string $ipAddress = null,
+        public ?string $customerIp = null,
     ) {}
 }

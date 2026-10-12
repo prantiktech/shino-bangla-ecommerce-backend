@@ -137,6 +137,8 @@ class DraftBuilder
             idempotencyKey: $this->idempotencyKey($request),
             cart: $cart,
             ipHash: $this->ipHash($request),
+            ipAddress: $request->ip(),
+            customerIp: is_string($data['customer_ip'] ?? null) && $data['customer_ip'] !== '' ? $data['customer_ip'] : null,
         );
     }
 

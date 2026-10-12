@@ -2,6 +2,7 @@
 
 namespace App\Enums;
 
+use App\Rules\RequiresSmsProvider;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 /**
@@ -39,6 +40,25 @@ enum SettingKey: string
     /** How long an online payment may stay unpaid before the order is cancelled. */
     case OrderPaymentTimeout = 'order_payment_timeout_minutes';
 
+    /** The shopper proves the order's mobile number with a code before ordering. */
+    case OrderPhoneVerification = 'order_phone_verification';
+
+    /** Send the "order received" message by SMS as well as by email. */
+    case OrderConfirmationSms = 'order_confirmation_sms';
+
+    /** Refuse a second order from the same mobile number within the window. */
+    case DuplicateOrderBlock = 'duplicate_order_block';
+    case DuplicateOrderMinutes = 'duplicate_order_minutes';
+
+    /**
+     * Refuse orders from a mobile number whose delivered share of finished
+     * parcels at this shop is below the ratio - once it has enough of them to
+     * judge.
+     */
+    case CourierProtection = 'courier_protection';
+    case CourierMinSuccessRate = 'courier_min_success_rate';
+    case CourierMinParcels = 'courier_min_parcels';
+
     case LogoUrl = 'logo_url';
     case FaviconUrl = 'favicon_url';
     case InvoiceLogoUrl = 'invoice_logo_url';
@@ -60,10 +80,17 @@ enum SettingKey: string
             self::InvoiceLogoUrl => '?string',
             self::DefaultVatRate,
             self::LowStockThreshold,
-            self::OrderPaymentTimeout => 'int',
+            self::OrderPaymentTimeout,
+            self::DuplicateOrderMinutes,
+            self::CourierMinSuccessRate,
+            self::CourierMinParcels => 'int',
             self::VatOnShipping,
             self::CashOnDeliveryEnabled,
-            self::BankTransferEnabled => 'bool',
+            self::BankTransferEnabled,
+            self::OrderPhoneVerification,
+            self::OrderConfirmationSms,
+            self::DuplicateOrderBlock,
+            self::CourierProtection => 'bool',
         };
     }
 
@@ -83,6 +110,13 @@ enum SettingKey: string
             self::CashOnDeliveryEnabled => true,
             self::BankTransferEnabled => false,
             self::OrderPaymentTimeout => 30,
+            self::OrderPhoneVerification,
+            self::OrderConfirmationSms,
+            self::DuplicateOrderBlock,
+            self::CourierProtection => false,
+            self::DuplicateOrderMinutes => 15,
+            self::CourierMinSuccessRate => 50,
+            self::CourierMinParcels => 3,
             default => null,
         };
     }
@@ -105,7 +139,14 @@ enum SettingKey: string
             self::OrderPaymentTimeout => ['required', 'integer', 'min:5', 'max:1440'],
             self::VatOnShipping,
             self::CashOnDeliveryEnabled,
-            self::BankTransferEnabled => ['required', 'boolean'],
+            self::BankTransferEnabled,
+            self::DuplicateOrderBlock,
+            self::CourierProtection => ['required', 'boolean'],
+            self::OrderPhoneVerification => ['required', 'boolean', new RequiresSmsProvider(masterCodeIsEnough: true)],
+            self::OrderConfirmationSms => ['required', 'boolean', new RequiresSmsProvider],
+            self::DuplicateOrderMinutes => ['required', 'integer', 'min:1', 'max:1440'],
+            self::CourierMinSuccessRate => ['required', 'integer', 'min:1', 'max:100'],
+            self::CourierMinParcels => ['required', 'integer', 'min:1', 'max:100'],
             self::LogoUrl,
             self::FaviconUrl,
             self::InvoiceLogoUrl => [],
@@ -125,6 +166,7 @@ enum SettingKey: string
             self::CashOnDeliveryEnabled,
             self::BankTransferEnabled,
             self::BankTransferInstructions,
+            self::OrderPhoneVerification,
             self::LogoUrl,
             self::FaviconUrl => true,
             default => false,

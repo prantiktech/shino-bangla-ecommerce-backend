@@ -50,6 +50,14 @@ trait ChecksOutAnOrder
         return [
             'payment_method' => ['required', new Enum(PaymentMethod::class)],
             'note' => ['sometimes', 'nullable', 'string', 'max:1000'],
+
+            // The shopper's own address, as the frontend saw it - it renders on
+            // its own server, so the address this API sees may be that server.
+            'customer_ip' => ['sometimes', 'nullable', 'ip'],
+
+            // The code sent to the order's mobile number, when the shop asks
+            // for one (`order_phone_verification`).
+            'phone_code' => ['sometimes', 'nullable', 'string', 'digits:6'],
         ];
     }
 

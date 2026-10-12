@@ -143,6 +143,8 @@ class PlaceOrder
                 : null,
             'placed_at' => now(),
             'ip_hash' => $draft->ipHash,
+            'ip_address' => $draft->ipAddress,
+            'customer_ip' => $draft->customerIp,
         ])->save();
 
         $variants = [];

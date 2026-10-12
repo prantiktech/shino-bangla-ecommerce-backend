@@ -2810,6 +2810,55 @@
           ]
         },
         {
+          "name": "Ask for an order code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/phone-code",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "phone-code"
+              ]
+            },
+            "description": "Only needed while the public setting `order_phone_verification` is on: sends a code to the number (202), which the order then carries as `phone_code`. While it is off (as here) nothing is sent and `required` is false.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"01812345678\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Order one item (COD)",
           "request": {
             "method": "POST",
@@ -2834,10 +2883,10 @@
                 "buy-now"
               ]
             },
-            "description": "No sign-in. The **mobile number is required**: it is how the shop confirms the order, how it is tracked, and how it joins an account later - but only once that account verifies the same number.",
+            "description": "No sign-in. The **mobile number is required**: it is how the shop confirms the order, how it is tracked, and how it joins an account later - but only once that account verifies the same number. `customer_ip` is the shopper's address as the frontend saw it. The shop's fake-order checks run first: CUSTOMER_BLOCKED (403), DUPLICATE_ORDER (409), DELIVERY_RISK_TOO_HIGH (403), PHONE_VERIFICATION_REQUIRED (422, send `phone_code`). The same applies to POST /checkout.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"variant_id\": \"{{variant_id}}\",\n  \"quantity\": 1,\n  \"name\": \"Walk-in Customer\",\n  \"phone\": \"01812345678\",\n  \"address\": {\n    \"name\": \"Walk-in Customer\",\n    \"phone\": \"01812345678\",\n    \"line1\": \"Shop 4, New Market\",\n    \"area\": \"New Market\",\n    \"district_id\": \"{{district_id}}\"\n  },\n  \"payment_method\": \"cod\"\n}",
+              "raw": "{\n  \"variant_id\": \"{{variant_id}}\",\n  \"quantity\": 1,\n  \"name\": \"Walk-in Customer\",\n  \"phone\": \"01812345678\",\n  \"address\": {\n    \"name\": \"Walk-in Customer\",\n    \"phone\": \"01812345678\",\n    \"line1\": \"Shop 4, New Market\",\n    \"area\": \"New Market\",\n    \"district_id\": \"{{district_id}}\"\n  },\n  \"payment_method\": \"cod\",\n  \"customer_ip\": \"103.92.84.10\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4270,6 +4319,59 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Order settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/settings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "settings"
+              ]
+            },
+            "description": "The fake-order switches. `order_phone_verification` and `order_confirmation_sms` are refused (422) until an SMS provider is connected. Courier protection uses only this shop's own orders, and only once a number has `courier_min_parcels` finished parcels.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"duplicate_order_block\": false,\n  \"duplicate_order_minutes\": 15,\n  \"courier_protection\": false,\n  \"courier_min_success_rate\": 50,\n  \"courier_min_parcels\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
                 ]
               }
             }
@@ -6923,6 +7025,323 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fraud check tab",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/orders/{{order_id}}/fraud-check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders",
+                "{{order_id}}",
+                "fraud-check"
+              ]
+            },
+            "description": "For the order's mobile number: this shop's delivery history (`shop`), any blocked or trusted rule, what courier protection would decide (`checkout`), and the addresses the order came from. Needs `fraud.view`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ask the fraud-check provider",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/orders/{{order_id}}/fraud-check/provider",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders",
+                "{{order_id}}",
+                "fraud-check",
+                "provider"
+              ]
+            },
+            "description": "The tab's button: adds the provider's figures across couriers under `provider`. 503 FRAUD_CHECK_UNAVAILABLE until the client chooses a provider."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 503', () => pm.response.to.have.status(503));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check any number",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/fraud-check?phone=01812345678",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "fraud-check"
+              ],
+              "query": [
+                {
+                  "key": "phone",
+                  "value": "01812345678"
+                }
+              ]
+            },
+            "description": "The same check without an order; `provider=1` asks the provider too."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Block a number",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/contact-rules",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "contact-rules"
+              ]
+            },
+            "description": "`type` phone or ip; `rule` blocked or trusted (phone only). A blocked number or address cannot order at all; a trusted number skips the duplicate and delivery checks. Setting a rule on a value that has one replaces it (200). Needs `fraud.update`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"phone\",\n  \"value\": \"01999999999\",\n  \"rule\": \"blocked\",\n  \"reason\": \"Fake orders\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('contact_rule_id', pm.response.json()['data']['id']);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Trust it instead",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/contact-rules",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "contact-rules"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"phone\",\n  \"value\": \"01999999999\",\n  \"rule\": \"trusted\",\n  \"reason\": \"Called, genuine\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Blocked and trusted",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/contact-rules",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "contact-rules"
+              ]
+            },
+            "description": "Filters: `type`, `rule`, `q`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove the rule",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/contact-rules/{{contact_rule_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "contact-rules",
+                "{{contact_rule_id}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
                 ]
               }
             }
@@ -11766,6 +12185,11 @@
     },
     {
       "key": "review_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "contact_rule_id",
       "value": "",
       "type": "string"
     },

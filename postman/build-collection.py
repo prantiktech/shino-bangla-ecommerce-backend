@@ -307,17 +307,25 @@ items.append(folder("07 · Buy Now · without an account", [
     req("Quote", "POST", "api/v1/buy-now/quote",
         body={"variant_id": "{{variant_id}}", "quantity": 1, "district_id": "{{district_id}}"},
         tests=ok()),
+    req("Ask for an order code", "POST", "api/v1/orders/phone-code",
+        body={"phone": "01812345678"}, tests=ok(),
+        desc="Only needed while the public setting `order_phone_verification` is on: sends a code "
+             "to the number (202), which the order then carries as `phone_code`. While it is off "
+             "(as here) nothing is sent and `required` is false."),
     req("Order one item (COD)", "POST", "api/v1/buy-now",
         body={"variant_id": "{{variant_id}}", "quantity": 1, "name": "Walk-in Customer",
               "phone": "01812345678",
               "address": {"name": "Walk-in Customer", "phone": "01812345678",
                           "line1": "Shop 4, New Market", "area": "New Market",
                           "district_id": "{{district_id}}"},
-              "payment_method": "cod"},
+              "payment_method": "cod", "customer_ip": "103.92.84.10"},
         tests=save("guest_order_number", "['data']['number']", 201),
         desc="No sign-in. The **mobile number is required**: it is how the shop confirms the "
              "order, how it is tracked, and how it joins an account later - but only once that "
-             "account verifies the same number."),
+             "account verifies the same number. `customer_ip` is the shopper's address as the "
+             "frontend saw it. The shop's fake-order checks run first: CUSTOMER_BLOCKED (403), "
+             "DUPLICATE_ORDER (409), DELIVERY_RISK_TOO_HIGH (403), PHONE_VERIFICATION_REQUIRED "
+             "(422, send `phone_code`). The same applies to POST /checkout."),
     req("Track it", "GET", "api/v1/orders/track",
         query={"number": "{{guest_order_number}}", "phone": "01812345678"}, tests=ok(),
         desc="A wrong pair answers 404 exactly as an unknown order does, so the endpoint "
@@ -467,6 +475,14 @@ items.append(folder("12 · Back office · sign in, settings, media", [
         tests=ok(409),
         desc="For choosing the default pickup store. Asks the courier, so it needs its keys: "
              "409 COURIER_UNAVAILABLE here."),
+    req("Order settings", "PUT", "api/v1/admin/settings", token=ADMIN,
+        body={"duplicate_order_block": False, "duplicate_order_minutes": 15,
+              "courier_protection": False, "courier_min_success_rate": 50, "courier_min_parcels": 3},
+        tests=ok(),
+        desc="The fake-order switches. `order_phone_verification` and `order_confirmation_sms` "
+             "are refused (422) until an SMS provider is connected. Courier protection uses only "
+             "this shop's own orders, and only once a number has `courier_min_parcels` finished "
+             "parcels."),
     req("Replace the logo", "POST", "api/v1/admin/settings/assets/logo", token=ADMIN,
         formdata=file_field(), tests=ok(),
         desc="`logo`, `favicon` or `invoice-logo`. System files stay on the API's own storage."),
@@ -664,6 +680,29 @@ items.append(folder("15 · Back office · orders", [
     req("Ask the courier now", "POST", "api/v1/admin/orders/{{order_id}}/shipment/sync", token=ADMIN,
         tests=ok(404),
         desc="Instead of waiting for the webhook. 404 here: this order was not booked with a courier."),
+    req("Fraud check tab", "GET", "api/v1/admin/orders/{{order_id}}/fraud-check", token=ADMIN,
+        tests=ok(),
+        desc="For the order's mobile number: this shop's delivery history (`shop`), any blocked or "
+             "trusted rule, what courier protection would decide (`checkout`), and the addresses the "
+             "order came from. Needs `fraud.view`."),
+    req("Ask the fraud-check provider", "POST", "api/v1/admin/orders/{{order_id}}/fraud-check/provider",
+        token=ADMIN, tests=ok(503),
+        desc="The tab's button: adds the provider's figures across couriers under `provider`. "
+             "503 FRAUD_CHECK_UNAVAILABLE until the client chooses a provider."),
+    req("Check any number", "GET", "api/v1/admin/fraud-check", query={"phone": "01812345678"},
+        token=ADMIN, tests=ok(), desc="The same check without an order; `provider=1` asks the provider too."),
+    req("Block a number", "POST", "api/v1/admin/contact-rules", token=ADMIN,
+        body={"type": "phone", "value": "01999999999", "rule": "blocked", "reason": "Fake orders"},
+        tests=save("contact_rule_id", "['data']['id']", 201),
+        desc="`type` phone or ip; `rule` blocked or trusted (phone only). A blocked number or "
+             "address cannot order at all; a trusted number skips the duplicate and delivery "
+             "checks. Setting a rule on a value that has one replaces it (200). Needs `fraud.update`."),
+    req("Trust it instead", "POST", "api/v1/admin/contact-rules", token=ADMIN,
+        body={"type": "phone", "value": "01999999999", "rule": "trusted", "reason": "Called, genuine"},
+        tests=ok()),
+    req("Blocked and trusted", "GET", "api/v1/admin/contact-rules", token=ADMIN, tests=ok(),
+        desc="Filters: `type`, `rule`, `q`."),
+    req("Remove the rule", "DELETE", "api/v1/admin/contact-rules/{{contact_rule_id}}", token=ADMIN, tests=ok(204)),
     req("Courier webhook", "POST", "api/v1/couriers/steadfast/webhook/{{courier_webhook_secret}}",
         body={"notification_type": "delivery_status", "consignment_id": 1424107, "status": "delivered"},
         tests=ok(202),
@@ -1061,7 +1100,7 @@ collection = {
         ("option_type_id", ""), ("new_option_type_id", ""),
         ("brand_id", ""), ("new_product_id", ""), ("media_id", ""), ("import_id", ""),
         ("purchase_id", ""), ("customer_id", ""), ("coupon_id", ""), ("flash_sale_id", ""),
-        ("zone_id", ""), ("new_zone_id", ""), ("review_id", ""), ("business_application_id", ""), ("business_document_id", ""),
+        ("zone_id", ""), ("new_zone_id", ""), ("review_id", ""), ("contact_rule_id", ""), ("business_application_id", ""), ("business_document_id", ""),
         ("reviewable_product_id", ""),
         ("section_id", ""), ("new_section_id", ""), ("banner_id", ""),
         ("page_id", ""), ("faq_id", ""), ("message_id", ""), ("campaign_id", ""),

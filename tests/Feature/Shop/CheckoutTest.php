@@ -413,6 +413,8 @@ class CheckoutTest extends ApiTestCase
 
     public function test_the_customer_and_the_shop_are_both_told_about_a_new_order(): void
     {
+        app(SettingsRepository::class)->update([SettingKey::OrderConfirmationSms->value => true]);
+
         $manager = User::factory()->withPermissions(PermissionName::OrdersView)->create();
         $variant = $this->variant(100_000, stock: 10);
         $customer = $this->customerWithCart($variant, quantity: 1);
@@ -427,6 +429,7 @@ class CheckoutTest extends ApiTestCase
 
     public function test_a_guest_is_told_on_the_number_they_gave(): void
     {
+        app(SettingsRepository::class)->update([SettingKey::OrderConfirmationSms->value => true]);
         $variant = $this->variant();
 
         $this->postJson(route('api.v1.buy-now.store'), [
@@ -443,6 +446,28 @@ class CheckoutTest extends ApiTestCase
             new AnonymousNotifiable,
             OrderPlacedNotification::class,
             static fn (OrderPlacedNotification $notification, array $channels, AnonymousNotifiable $notifiable): bool => $notifiable->routes['sms'] === '+8801712345678',
+        );
+    }
+
+    public function test_no_order_sms_goes_out_while_the_switch_is_off(): void
+    {
+        $variant = $this->variant();
+
+        $this->postJson(route('api.v1.buy-now.store'), [
+            'variant_id' => $variant->id,
+            'quantity' => 1,
+            'name' => 'Rafi Ahmed',
+            'phone' => '01712345678',
+            'email' => 'rafi@example.com',
+            'address' => $this->address(),
+            'payment_method' => 'cod',
+        ])->assertCreated();
+
+        // Email still goes; the SMS, which costs the shop, does not.
+        Notification::assertSentTo(
+            new AnonymousNotifiable,
+            OrderPlacedNotification::class,
+            static fn (OrderPlacedNotification $notification, array $channels): bool => $channels === ['mail'],
         );
     }
 

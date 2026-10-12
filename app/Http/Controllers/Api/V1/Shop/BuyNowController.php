@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Checkout\DraftBuilder;
 use App\Services\Checkout\PlaceOrder;
 use App\Services\Checkout\QuotePresenter;
+use App\Services\Fraud\OrderGuard;
 use App\Services\Payments\PaymentInitiator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,6 +32,7 @@ class BuyNowController extends Controller
         protected QuotePresenter $quotes,
         protected PlaceOrder $orders,
         protected PaymentInitiator $payments,
+        protected OrderGuard $guard,
     ) {}
 
     /**
@@ -49,7 +51,8 @@ class BuyNowController extends Controller
     }
 
     /**
-     * Place the order.
+     * Place the order, after the shop's fake-order checks (see
+     * {@see OrderGuard}).
      */
     public function store(BuyNowRequest $request): JsonResponse
     {
@@ -58,7 +61,11 @@ class BuyNowController extends Controller
         /** @var array<string, mixed> $data */
         $data = $request->validated();
 
-        $order = $this->orders->place($this->drafts->fromItem($request, $customer, $data));
+        $draft = $this->drafts->fromItem($request, $customer, $data);
+
+        $this->guard->check($draft, $request->filled('phone_code') ? $request->string('phone_code')->toString() : null);
+
+        $order = $this->orders->place($draft);
 
         return OrderResource::make($order->load(['items', 'history']))
             ->additional(['payment' => $this->payments->tryStart($order)])

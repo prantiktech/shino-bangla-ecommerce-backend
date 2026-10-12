@@ -265,6 +265,7 @@ are created in the back office (`/api/v1/staff`).
 | `POST` | `/api/v1/checkout` | token | Place the cart as an order (`Idempotency-Key`) |
 | `POST` | `/api/v1/buy-now/quote` | optional | What one item comes to |
 | `POST` | `/api/v1/buy-now` | optional | Order one item; a visitor must give a mobile number |
+| `POST` | `/api/v1/orders/phone-code` | optional | Send the code that proves an order's mobile number (when the shop asks for one) |
 | `GET` | `/api/v1/orders/track?number=&phone=` | – | Track an order without signing in |
 | `POST` | `/api/v1/orders/{number}/pay` | optional | Start or retry an online payment; returns `gateway_url` |
 
@@ -481,6 +482,12 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/faqs` | `content.view` | Questions and answers |
 | `POST`/`PUT`/`DELETE` | `/api/v1/admin/faqs[/{id}]` | `content.create`/`update`/`delete` | Manage them |
 | `GET` | `/api/v1/admin/contact-messages` | `content.view` | The contact form's inbox (`unread=1`) |
+| `GET` | `/api/v1/admin/orders/{id}/fraud-check` | `fraud.view` | The Fraud check tab: shop history, rule, checkout verdict, order IPs |
+| `POST` | `/api/v1/admin/orders/{id}/fraud-check/provider` | `fraud.view` | Ask the fraud-check provider too (503 until one is connected) |
+| `GET` | `/api/v1/admin/fraud-check?phone=` | `fraud.view` | The same check for any number |
+| `GET` | `/api/v1/admin/contact-rules` | `fraud.view` | Blocked and trusted numbers and addresses |
+| `POST` | `/api/v1/admin/contact-rules` | `fraud.update` | Block a phone or IP, or trust a phone |
+| `DELETE` | `/api/v1/admin/contact-rules/{id}` | `fraud.update` | Remove a rule |
 | `GET` | `/api/v1/admin/business-applications` | `business-applications.view` | Wholesale applications (`status`, `q`) |
 | `GET` | `/api/v1/admin/business-applications/{id}` | `business-applications.view` | One application with its documents |
 | `GET` | `/api/v1/admin/business-applications/{id}/documents/{doc}` | `business-applications.view` | Open a trade licence or NID file |
@@ -655,6 +662,29 @@ reversibly, which is not the same as rejecting it, and both leave the rating
 correct. The shop can also edit a review - the owner asked for this, mostly to
 take a phone number out of one - which marks it as edited and keeps the
 original wording in the activity log.
+
+**Fake-order protection** (Order settings, owner's decisions 2026-10-12). Before
+an order is placed, from the cart or Buy Now:
+
+| Check | Setting | Refusal |
+|---|---|---|
+| Phone number or IP address blocked by staff | Contact rules | `403 CUSTOMER_BLOCKED` |
+| Same mobile number ordered within the window (cancelled orders do not count) | `duplicate_order_block`, `duplicate_order_minutes` (15) | `409 DUPLICATE_ORDER` |
+| The number's delivered share of finished parcels **at this shop** is below the ratio, once it has enough of them | `courier_protection`, `courier_min_success_rate` (50), `courier_min_parcels` (3) | `403 DELIVERY_RISK_TOO_HIGH` |
+| The code sent to the number (`POST /orders/phone-code`, sent back as `phone_code`) | `order_phone_verification` | `422 PHONE_VERIFICATION_REQUIRED` |
+
+A **trusted** number skips the duplicate and delivery checks; that is how staff let
+in a customer those checks turned away. A signed-in customer ordering to their
+own verified number needs no code. Every refusal is in the security log.
+`order_phone_verification` and `order_confirmation_sms` (the "order received"
+SMS) **cannot be switched on until an SMS provider is connected**. Orders keep
+the IP the API saw (`ip_address`) and the one the frontend reported
+(`customer_ip`), and either can be blocked.
+
+The order's **Fraud check tab** shows this shop's delivery history for the
+number at once; the fraud-check provider (none chosen yet, `config/fraud.php`)
+is asked only when staff press the button, since it may charge per lookup.
+Checkout never asks the provider.
 
 **Business applications are a form, not B2B.** Anybody may apply to buy
 wholesale (owner's request, 2026-10-12): business and contact details, the

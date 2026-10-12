@@ -2,9 +2,12 @@
 
 namespace App\Notifications;
 
+use App\Enums\SettingKey;
 use App\Models\Order;
+use App\Notifications\Channels\SmsChannel;
 use App\Notifications\Concerns\ReachesTheCustomer;
 use App\Services\Money\Money;
+use App\Services\Settings\SettingsRepository;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -25,11 +28,20 @@ class OrderPlacedNotification extends Notification implements ShouldQueue
     }
 
     /**
+     * By email when there is an address, and by SMS only while the owner has
+     * "Order confirmation SMS" switched on - each message costs the shop.
+     *
      * @return list<string>
      */
     public function via(object $notifiable): array
     {
-        return $this->channelsFor($notifiable);
+        $channels = $this->channelsFor($notifiable);
+
+        if (! app(SettingsRepository::class)->boolean(SettingKey::OrderConfirmationSms)) {
+            $channels = array_values(array_filter($channels, static fn (string $channel): bool => $channel !== SmsChannel::class));
+        }
+
+        return $channels;
     }
 
     public function toMail(object $notifiable): MailMessage

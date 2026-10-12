@@ -19,4 +19,7 @@ enum OtpPurpose: string
 
     /** Proving a new email address or phone number on a signed-in account. */
     case ContactChange = 'contact_change';
+
+    /** Proving the mobile number on an order before it is placed. */
+    case OrderVerification = 'order_verification';
 }

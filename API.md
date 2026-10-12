@@ -79,6 +79,7 @@ differ on your server. Endpoints are grouped as in the README.
   - [`POST /api/v1/checkout`](#post-checkout)
   - [`POST /api/v1/buy-now/quote`](#post-buy-now-quote)
   - [`POST /api/v1/buy-now`](#post-buy-now)
+  - [`POST /api/v1/orders/phone-code`](#post-orders-phone-code)
   - [`GET /api/v1/orders/track`](#get-orders-track)
   - [`POST /api/v1/orders/{number}/pay`](#post-orders-number-pay)
   - [`POST /api/v1/payments/sslcommerz/success`](#post-payments-sslcommerz-success)
@@ -244,6 +245,12 @@ differ on your server. Endpoints are grouped as in the README.
   - [`PUT /api/v1/admin/faqs/{faq}`](#put-admin-faqs-faq)
   - [`DELETE /api/v1/admin/faqs/{faq}`](#delete-admin-faqs-faq)
   - [`GET /api/v1/admin/contact-messages`](#get-admin-contact-messages)
+  - [`GET /api/v1/admin/orders/{order}/fraud-check`](#get-admin-orders-order-fraud-check)
+  - [`POST /api/v1/admin/orders/{order}/fraud-check/provider`](#post-admin-orders-order-fraud-check-provider)
+  - [`GET /api/v1/admin/fraud-check`](#get-admin-fraud-check)
+  - [`GET /api/v1/admin/contact-rules`](#get-admin-contact-rules)
+  - [`POST /api/v1/admin/contact-rules`](#post-admin-contact-rules)
+  - [`DELETE /api/v1/admin/contact-rules/{rule}`](#delete-admin-contact-rules-rule)
   - [`GET /api/v1/admin/business-applications`](#get-admin-business-applications)
   - [`GET /api/v1/admin/business-applications/{application}`](#get-admin-business-applications-application)
   - [`GET /api/v1/admin/business-applications/{application}/documents/{document}`](#get-admin-business-applications-application-documents-document)
@@ -348,9 +355,9 @@ Response `200`
 {
   "data": {
     "token": {
-      "token": "2|ecom_ob67GMW0c92aVNxkDHinljIsnILiAMxlQju5IM3829af4642",
+      "token": "2|ecom_j2iwh1FF3s32iDq9NviIYSHmMCyPLzTF9LkUa58y3c7ff355",
       "token_type": "Bearer",
-      "expires_at": "2026-10-19T05:02:23+00:00",
+      "expires_at": "2026-10-19T07:49:54+00:00",
       "abilities": [
         "*"
       ]
@@ -372,9 +379,9 @@ Response `200`
         "customer"
       ],
       "permissions": [],
-      "last_login_at": "2026-10-12T05:02:23+00:00",
-      "created_at": "2026-10-12T05:02:23+00:00",
-      "updated_at": "2026-10-12T05:02:23+00:00"
+      "last_login_at": "2026-10-12T07:49:54+00:00",
+      "created_at": "2026-10-12T07:49:54+00:00",
+      "updated_at": "2026-10-12T07:49:54+00:00"
     }
   }
 }
@@ -462,9 +469,9 @@ Response `200`
 {
   "data": {
     "token": {
-      "token": "1|ecom_hr26LVfwsGjwFer0ZwXRtGCRcxF5AjCYjyoGKNWb3206c399",
+      "token": "1|ecom_dpmytA3XW09slGy9Fe0OX9qZrqu1qRgELectvXsN2c3d9798",
       "token_type": "Bearer",
-      "expires_at": "2026-10-19T05:02:23+00:00",
+      "expires_at": "2026-10-19T07:49:54+00:00",
       "abilities": [
         "*"
       ]
@@ -474,7 +481,7 @@ Response `200`
       "name": "Rafi Ahmed",
       "email": "customer@example.com",
       "email_verified": true,
-      "email_verified_at": "2026-10-12T05:02:19+00:00",
+      "email_verified_at": "2026-10-12T07:49:49+00:00",
       "phone": "+8801712345678",
       "phone_verified": true,
       "avatar_url": null,
@@ -486,9 +493,9 @@ Response `200`
         "customer"
       ],
       "permissions": [],
-      "last_login_at": "2026-10-12T05:02:23+00:00",
-      "created_at": "2026-10-12T05:02:19+00:00",
-      "updated_at": "2026-10-12T05:02:23+00:00"
+      "last_login_at": "2026-10-12T07:49:54+00:00",
+      "created_at": "2026-10-12T07:49:49+00:00",
+      "updated_at": "2026-10-12T07:49:54+00:00"
     }
   }
 }
@@ -531,7 +538,7 @@ Response `503`
 {
   "message": "Google sign-in is not configured.",
   "code": "SERVICE_UNAVAILABLE",
-  "request_id": "04bff80c-9851-4ae6-b6ae-29fb05d5e2c5"
+  "request_id": "579287da-2025-4270-a843-b14a6ffeac0e"
 }
 ```
 
@@ -606,7 +613,7 @@ POST /api/v1/auth/reset-password
 ```json
 {
   "login": "customer@example.com",
-  "code": "677170",
+  "code": "561312",
   "password": "New-Password-1!",
   "password_confirmation": "New-Password-1!"
 }
@@ -731,9 +738,9 @@ Response `200`
         "*"
       ],
       "is_current": true,
-      "last_used_at": "2026-10-12T05:02:25+00:00",
-      "expires_at": "2026-10-19T05:02:24+00:00",
-      "created_at": "2026-10-12T05:02:24+00:00"
+      "last_used_at": "2026-10-12T07:49:56+00:00",
+      "expires_at": "2026-10-19T07:49:55+00:00",
+      "created_at": "2026-10-12T07:49:55+00:00"
     }
   ]
 }
@@ -789,7 +796,7 @@ Response `200`
     "name": "Rafi Ahmed",
     "email": "customer@example.com",
     "email_verified": true,
-    "email_verified_at": "2026-10-12T05:02:19+00:00",
+    "email_verified_at": "2026-10-12T07:49:49+00:00",
     "phone": "+8801712345678",
     "phone_verified": true,
     "avatar_url": null,
@@ -801,9 +808,9 @@ Response `200`
       "customer"
     ],
     "permissions": [],
-    "last_login_at": "2026-10-12T05:02:23+00:00",
-    "created_at": "2026-10-12T05:02:19+00:00",
-    "updated_at": "2026-10-12T05:02:23+00:00"
+    "last_login_at": "2026-10-12T07:49:54+00:00",
+    "created_at": "2026-10-12T07:49:49+00:00",
+    "updated_at": "2026-10-12T07:49:54+00:00"
   }
 }
 ```
@@ -846,7 +853,7 @@ Response `200`
     "name": "Rafi Ahmed",
     "email": "customer@example.com",
     "email_verified": true,
-    "email_verified_at": "2026-10-12T05:02:19+00:00",
+    "email_verified_at": "2026-10-12T07:49:49+00:00",
     "phone": "+8801712345678",
     "phone_verified": true,
     "avatar_url": null,
@@ -858,9 +865,9 @@ Response `200`
       "customer"
     ],
     "permissions": [],
-    "last_login_at": "2026-10-12T05:02:23+00:00",
-    "created_at": "2026-10-12T05:02:19+00:00",
-    "updated_at": "2026-10-12T05:02:23+00:00"
+    "last_login_at": "2026-10-12T07:49:54+00:00",
+    "created_at": "2026-10-12T07:49:49+00:00",
+    "updated_at": "2026-10-12T07:49:54+00:00"
   }
 }
 ```
@@ -937,7 +944,7 @@ Authorization: Bearer <token>
 ```json
 {
   "login": "newaddress@example.com",
-  "code": "741119"
+  "code": "217589"
 }
 ```
 
@@ -949,7 +956,7 @@ Response `200`
     "name": "Rafi Ahmed",
     "email": "newaddress@example.com",
     "email_verified": true,
-    "email_verified_at": "2026-10-12T05:02:25+00:00",
+    "email_verified_at": "2026-10-12T07:49:56+00:00",
     "phone": "+8801712345678",
     "phone_verified": true,
     "avatar_url": null,
@@ -961,9 +968,9 @@ Response `200`
       "customer"
     ],
     "permissions": [],
-    "last_login_at": "2026-10-12T05:02:24+00:00",
-    "created_at": "2026-10-12T05:02:19+00:00",
-    "updated_at": "2026-10-12T05:02:25+00:00"
+    "last_login_at": "2026-10-12T07:49:55+00:00",
+    "created_at": "2026-10-12T07:49:49+00:00",
+    "updated_at": "2026-10-12T07:49:56+00:00"
   }
 }
 ```
@@ -1025,6 +1032,7 @@ Response `200`
     "cod_enabled": true,
     "bank_transfer_enabled": true,
     "bank_transfer_instructions": null,
+    "order_phone_verification": false,
     "logo_url": null,
     "favicon_url": null
   }
@@ -1070,7 +1078,7 @@ Response `200`
         ]
       }
     ],
-    "generated_at": "2026-10-12T05:02:22+00:00"
+    "generated_at": "2026-10-12T07:49:54+00:00"
   }
 }
 ```
@@ -1528,8 +1536,8 @@ Response `200`
       "description": "For wood, liquid and electrical fires. Refillable steel body.",
       "keywords": null
     },
-    "published_at": "2026-10-12T05:02:18+00:00",
-    "updated_at": "2026-10-12T05:02:18+00:00",
+    "published_at": "2026-10-12T07:49:49+00:00",
+    "updated_at": "2026-10-12T07:49:49+00:00",
     "price": {
       "min": 95000,
       "max": 349000
@@ -1814,7 +1822,7 @@ Response `200`
     "content": "<p>A demonstration shop, selling safety equipment and fasteners.</p>",
     "seo_title": null,
     "seo_description": null,
-    "updated_at": "2026-10-12T05:02:18.000000Z"
+    "updated_at": "2026-10-12T07:49:49.000000Z"
   }
 }
 ```
@@ -1880,7 +1888,7 @@ Response `200`
     "items": [
       {
         "slug": "abc-dry-powder-fire-extinguisher",
-        "updated_at": "2026-10-12T05:02:18+00:00"
+        "updated_at": "2026-10-12T07:49:49+00:00"
       }
     ]
   }
@@ -2653,7 +2661,7 @@ Auth: token
 ```http
 POST /api/v1/cart/claim
 Authorization: Bearer <token>
-X-Cart-Token: HlZCzWcBbgr5C0SKkYyVQoVhecScdMLcx0wfmHLy
+X-Cart-Token: HYlpy1ctAFrn3shvOW6rzyVjOcwEugOlbxdlUztv
 ```
 
 Response `200`
@@ -2835,13 +2843,15 @@ Send an `Idempotency-Key` header with a fresh UUID for each order. If the connec
 | `billing_address.postcode` | No | String, up to 16 characters, may be `null` |
 | `payment_method` | Yes | One of `cod`, `bank_transfer`, `sslcommerz` |
 | `note` | No | String, up to 1000 characters, may be `null` |
+| `customer_ip` | No | `ip`, may be `null` |
+| `phone_code` | No | String, 6 digits, may be `null` |
 
 **Example**
 
 ```http
 POST /api/v1/checkout
 Authorization: Bearer <token>
-Idempotency-Key: 1685ccd3-6bd9-45ca-8dc9-e248c5a073b2
+Idempotency-Key: c4431595-73a6-46ff-9d8d-4afe1eeeea74
 ```
 ```json
 {
@@ -2855,7 +2865,7 @@ Response `201`
 ```json
 {
   "data": {
-    "number": "261012-UMGB4",
+    "number": "261012-NKKG8",
     "status": "pending",
     "payment_status": "unpaid",
     "payment_method": "cod",
@@ -2923,7 +2933,7 @@ Response `201`
     "note": "Ring the bell",
     "can_cancel": true,
     "payment_expires_at": null,
-    "placed_at": "2026-10-12T05:02:27.000000Z",
+    "placed_at": "2026-10-12T07:49:58.000000Z",
     "confirmed_at": null,
     "delivered_at": null,
     "cancelled_at": null,
@@ -2931,7 +2941,7 @@ Response `201`
       {
         "status": "pending",
         "note": "Order placed",
-        "at": "2026-10-12T05:02:27.000000Z"
+        "at": "2026-10-12T07:49:58.000000Z"
       }
     ]
   },
@@ -3068,6 +3078,8 @@ Fields are shown as a visitor sends them. A signed-in customer may leave out `na
 | `coupon_code` | No | String, up to 32 characters, may be `null` |
 | `payment_method` | Yes | One of `cod`, `bank_transfer`, `sslcommerz` |
 | `note` | No | String, up to 1000 characters, may be `null` |
+| `customer_ip` | No | `ip`, may be `null` |
+| `phone_code` | No | String, 6 digits, may be `null` |
 
 **Example**
 
@@ -3087,7 +3099,8 @@ POST /api/v1/buy-now
     "area": "New Market",
     "district_id": 21
   },
-  "payment_method": "cod"
+  "payment_method": "cod",
+  "customer_ip": "103.92.84.10"
 }
 ```
 
@@ -3095,7 +3108,7 @@ Response `201`
 ```json
 {
   "data": {
-    "number": "261012-ZRD7B",
+    "number": "261012-ZWX8V",
     "status": "pending",
     "payment_status": "unpaid",
     "payment_method": "cod",
@@ -3163,7 +3176,7 @@ Response `201`
     "note": null,
     "can_cancel": true,
     "payment_expires_at": null,
-    "placed_at": "2026-10-12T05:02:27.000000Z",
+    "placed_at": "2026-10-12T07:49:58.000000Z",
     "confirmed_at": null,
     "delivered_at": null,
     "cancelled_at": null,
@@ -3171,7 +3184,7 @@ Response `201`
       {
         "status": "pending",
         "note": "Order placed",
-        "at": "2026-10-12T05:02:27.000000Z"
+        "at": "2026-10-12T07:49:58.000000Z"
       }
     ]
   },
@@ -3180,6 +3193,45 @@ Response `201`
 ```
 
 <sub>End of `POST /api/v1/buy-now` · [back to contents](#contents)</sub>
+
+---
+
+<a id="post-orders-phone-code"></a>
+
+### `POST /api/v1/orders/phone-code`
+
+Send the code that proves an order's mobile number (when the shop asks for one).
+
+Auth: optional
+
+**Body fields**
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `phone` | Yes | String, mobile number (01XXXXXXXXX) |
+
+**Example**
+
+```http
+POST /api/v1/orders/phone-code
+```
+```json
+{
+  "phone": "01812345678"
+}
+```
+
+Response `200`
+```json
+{
+  "data": {
+    "required": false,
+    "message": "This shop does not ask for a code. Place the order directly."
+  }
+}
+```
+
+<sub>End of `POST /api/v1/orders/phone-code` · [back to contents](#contents)</sub>
 
 ---
 
@@ -3201,14 +3253,14 @@ Auth: none
 **Example**
 
 ```http
-GET /api/v1/orders/track?number=261012-ZRD7B&phone=01812345678
+GET /api/v1/orders/track?number=261012-ZWX8V&phone=01812345678
 ```
 
 Response `200`
 ```json
 {
   "data": {
-    "number": "261012-ZRD7B",
+    "number": "261012-ZWX8V",
     "status": "pending",
     "payment_status": "unpaid",
     "payment_method": "cod",
@@ -3277,7 +3329,7 @@ Response `200`
     "tracking": null,
     "can_cancel": true,
     "payment_expires_at": null,
-    "placed_at": "2026-10-12T05:02:27.000000Z",
+    "placed_at": "2026-10-12T07:49:58.000000Z",
     "confirmed_at": null,
     "delivered_at": null,
     "cancelled_at": null,
@@ -3285,7 +3337,7 @@ Response `200`
       {
         "status": "pending",
         "note": "Order placed",
-        "at": "2026-10-12T05:02:27.000000Z"
+        "at": "2026-10-12T07:49:58.000000Z"
       }
     ]
   }
@@ -3317,7 +3369,7 @@ Path: `number`
 **Example (not configured yet)**
 
 ```http
-POST /api/v1/orders/261012-ZRD7B/pay
+POST /api/v1/orders/261012-ZWX8V/pay
 ```
 ```json
 {
@@ -3330,7 +3382,7 @@ Response `409`
 {
   "message": "This order can no longer be paid for online. Please contact us.",
   "code": "PAYMENT_NOT_PAYABLE",
-  "request_id": "1d0970d2-3dfa-4f0d-b902-6e54597577b2"
+  "request_id": "d74538f5-afbc-43d4-8c1d-1bc9154a1104"
 }
 ```
 
@@ -3879,7 +3931,7 @@ Response `200`
 {
   "data": [
     {
-      "number": "261012-UMGB4",
+      "number": "261012-NKKG8",
       "status": "pending",
       "payment_status": "unpaid",
       "payment_method": "cod",
@@ -3894,7 +3946,7 @@ Response `200`
         }
       ],
       "can_cancel": true,
-      "placed_at": "2026-10-12T05:02:27.000000Z"
+      "placed_at": "2026-10-12T07:49:58.000000Z"
     }
   ],
   "links": {
@@ -3941,7 +3993,7 @@ Path: `number`
 **Example**
 
 ```http
-GET /api/v1/me/orders/261012-UMGB4
+GET /api/v1/me/orders/261012-NKKG8
 Authorization: Bearer <token>
 ```
 
@@ -3949,7 +4001,7 @@ Response `200`
 ```json
 {
   "data": {
-    "number": "261012-UMGB4",
+    "number": "261012-NKKG8",
     "status": "pending",
     "payment_status": "unpaid",
     "payment_method": "cod",
@@ -4018,7 +4070,7 @@ Response `200`
     "tracking": null,
     "can_cancel": true,
     "payment_expires_at": null,
-    "placed_at": "2026-10-12T05:02:27.000000Z",
+    "placed_at": "2026-10-12T07:49:58.000000Z",
     "confirmed_at": null,
     "delivered_at": null,
     "cancelled_at": null,
@@ -4026,7 +4078,7 @@ Response `200`
       {
         "status": "pending",
         "note": "Order placed",
-        "at": "2026-10-12T05:02:27.000000Z"
+        "at": "2026-10-12T07:49:58.000000Z"
       }
     ]
   }
@@ -4056,7 +4108,7 @@ Path: `number`
 **Example**
 
 ```http
-POST /api/v1/me/orders/261012-UMGB4/cancel
+POST /api/v1/me/orders/261012-NKKG8/cancel
 Authorization: Bearer <token>
 ```
 ```json
@@ -4069,7 +4121,7 @@ Response `200`
 ```json
 {
   "data": {
-    "number": "261012-UMGB4",
+    "number": "261012-NKKG8",
     "status": "cancelled",
     "payment_status": "unpaid",
     "payment_method": "cod",
@@ -4138,15 +4190,15 @@ Response `200`
     "tracking": null,
     "can_cancel": false,
     "payment_expires_at": null,
-    "placed_at": "2026-10-12T05:02:27.000000Z",
+    "placed_at": "2026-10-12T07:49:58.000000Z",
     "confirmed_at": null,
     "delivered_at": null,
-    "cancelled_at": "2026-10-12T05:02:28.000000Z",
+    "cancelled_at": "2026-10-12T07:49:59.000000Z",
     "timeline": [
       {
         "status": "pending",
         "note": "Order placed",
-        "at": "2026-10-12T05:02:27.000000Z"
+        "at": "2026-10-12T07:49:58.000000Z"
       }
     ]
   }
@@ -4171,7 +4223,7 @@ Path: `number`
 **Example**
 
 ```http
-GET /api/v1/me/orders/261012-UMGB4/invoice
+GET /api/v1/me/orders/261012-NKKG8/invoice
 Authorization: Bearer <token>
 ```
 
@@ -4201,9 +4253,9 @@ Response `200`
 {
   "data": [
     {
-      "order_number": "261012-J8KQL",
+      "order_number": "261012-Z2SSX",
       "order_id": 3,
-      "delivered_at": "2026-10-12T05:02:32.000000Z",
+      "delivered_at": "2026-10-12T07:50:04.000000Z",
       "product_id": 7,
       "name": "Galvanised Nut & Washer Set",
       "slug": "galvanised-nut-washer-set",
@@ -4243,7 +4295,7 @@ Response `200`
       "comment": "Solid build, arrived the next day.",
       "photos": [],
       "is_edited": false,
-      "created_at": "2026-10-12T05:02:33.000000Z",
+      "created_at": "2026-10-12T07:50:04.000000Z",
       "status": "pending",
       "rejection_reason": null,
       "product": {
@@ -4325,7 +4377,7 @@ Response `201`
     "comment": "Solid build, arrived the next day.",
     "photos": [],
     "is_edited": false,
-    "created_at": "2026-10-12T05:02:33.000000Z",
+    "created_at": "2026-10-12T07:50:04.000000Z",
     "status": "pending",
     "rejection_reason": null,
     "product": {
@@ -4372,11 +4424,11 @@ Response `201`
 {
   "data": {
     "id": 4,
-    "url": "http://localhost:8000/storage/media/2026/10/01M4Q7VDGYYAFQX0QBR2TNFGV7/full.webp",
+    "url": "http://localhost:8000/storage/media/2026/10/01M4QHE53TCJQ5KMFXFPPSSKD7/full.webp",
     "sizes": {
-      "thumb": "http://localhost:8000/storage/media/2026/10/01M4Q7VDGYYAFQX0QBR2TNFGV7/thumb.webp",
-      "card": "http://localhost:8000/storage/media/2026/10/01M4Q7VDGYYAFQX0QBR2TNFGV7/card.webp",
-      "full": "http://localhost:8000/storage/media/2026/10/01M4Q7VDGYYAFQX0QBR2TNFGV7/full.webp"
+      "thumb": "http://localhost:8000/storage/media/2026/10/01M4QHE53TCJQ5KMFXFPPSSKD7/thumb.webp",
+      "card": "http://localhost:8000/storage/media/2026/10/01M4QHE53TCJQ5KMFXFPPSSKD7/card.webp",
+      "full": "http://localhost:8000/storage/media/2026/10/01M4QHE53TCJQ5KMFXFPPSSKD7/full.webp"
     },
     "width": 64,
     "height": 64,
@@ -4428,7 +4480,7 @@ Response `200`
     "comment": "Good, though the bracket was fiddly.",
     "photos": [],
     "is_edited": false,
-    "created_at": "2026-10-12T05:02:33.000000Z",
+    "created_at": "2026-10-12T07:50:04.000000Z",
     "status": "pending",
     "rejection_reason": null,
     "product": {
@@ -4534,8 +4586,8 @@ Response `200`
       "is_reserved": true,
       "permissions": [],
       "users_count": 2,
-      "created_at": "2026-10-12T05:02:18+00:00",
-      "updated_at": "2026-10-12T05:02:18+00:00"
+      "created_at": "2026-10-12T07:49:48+00:00",
+      "updated_at": "2026-10-12T07:49:48+00:00"
     }
   ]
 }
@@ -4574,8 +4626,8 @@ Response `200`
       "orders.view"
     ],
     "users_count": 0,
-    "created_at": "2026-10-12T05:02:30+00:00",
-    "updated_at": "2026-10-12T05:02:30+00:00"
+    "created_at": "2026-10-12T07:50:02+00:00",
+    "updated_at": "2026-10-12T07:50:02+00:00"
   }
 }
 ```
@@ -4599,7 +4651,7 @@ Auth: token with permission `roles.create`
 | --- | --- | --- |
 | `name` | Yes | String, at least 1 character, up to 125 characters, not `super-admin`, `customer`, must not be taken |
 | `permissions` | Yes (may be empty) | List |
-| `permissions[]` | No | String, no repeats, one of `products.view`, `products.create`, `products.update`, `products.delete`, `products.import`, `products.export`, `categories.view`, `categories.create`, `categories.update`, `categories.delete`, `brands.view`, `brands.create`, `brands.update`, `brands.delete`, `inventory.view`, `inventory.adjust`, `inventory.receive`, `shipping.view`, `shipping.update`, `orders.view`, `orders.update`, `orders.fulfil`, `orders.cancel`, `orders.refund`, `couriers.view`, `couriers.update`, `customers.view`, `customers.update`, `customers.delete`, `discounts.view`, `discounts.create`, `discounts.update`, `discounts.delete`, `reviews.view`, `reviews.create`, `reviews.moderate`, `reviews.delete`, `reports.view`, `reports.export`, `settings.view`, `settings.update`, `staff.view`, `staff.create`, `staff.update`, `staff.delete`, `roles.view`, `roles.create`, `roles.update`, `roles.delete`, `roles.assign`, `media.upload`, `media.delete`, `storefront.view`, `storefront.update`, `content.view`, `content.create`, `content.update`, `content.delete`, `marketing.view`, `marketing.update`, `dashboard.view`, `activity-log.view`, `business-applications.view`, `business-applications.update`, `business-applications.delete` |
+| `permissions[]` | No | String, no repeats, one of `products.view`, `products.create`, `products.update`, `products.delete`, `products.import`, `products.export`, `categories.view`, `categories.create`, `categories.update`, `categories.delete`, `brands.view`, `brands.create`, `brands.update`, `brands.delete`, `inventory.view`, `inventory.adjust`, `inventory.receive`, `shipping.view`, `shipping.update`, `orders.view`, `orders.update`, `orders.fulfil`, `orders.cancel`, `orders.refund`, `couriers.view`, `couriers.update`, `customers.view`, `customers.update`, `customers.delete`, `discounts.view`, `discounts.create`, `discounts.update`, `discounts.delete`, `reviews.view`, `reviews.create`, `reviews.moderate`, `reviews.delete`, `reports.view`, `reports.export`, `settings.view`, `settings.update`, `staff.view`, `staff.create`, `staff.update`, `staff.delete`, `roles.view`, `roles.create`, `roles.update`, `roles.delete`, `roles.assign`, `media.upload`, `media.delete`, `storefront.view`, `storefront.update`, `content.view`, `content.create`, `content.update`, `content.delete`, `marketing.view`, `marketing.update`, `dashboard.view`, `activity-log.view`, `business-applications.view`, `business-applications.update`, `business-applications.delete`, `fraud.view`, `fraud.update` |
 
 **Example**
 
@@ -4628,8 +4680,8 @@ Response `201`
       "orders.view"
     ],
     "users_count": 0,
-    "created_at": "2026-10-12T05:02:30+00:00",
-    "updated_at": "2026-10-12T05:02:30+00:00"
+    "created_at": "2026-10-12T07:50:02+00:00",
+    "updated_at": "2026-10-12T07:50:02+00:00"
   }
 }
 ```
@@ -4655,7 +4707,7 @@ Path: `role`
 | --- | --- | --- |
 | `name` | Yes | String, at least 1 character, up to 125 characters, not `super-admin`, `customer`, must not be taken |
 | `permissions` | Yes (may be empty) | List |
-| `permissions[]` | No | String, no repeats, one of `products.view`, `products.create`, `products.update`, `products.delete`, `products.import`, `products.export`, `categories.view`, `categories.create`, `categories.update`, `categories.delete`, `brands.view`, `brands.create`, `brands.update`, `brands.delete`, `inventory.view`, `inventory.adjust`, `inventory.receive`, `shipping.view`, `shipping.update`, `orders.view`, `orders.update`, `orders.fulfil`, `orders.cancel`, `orders.refund`, `couriers.view`, `couriers.update`, `customers.view`, `customers.update`, `customers.delete`, `discounts.view`, `discounts.create`, `discounts.update`, `discounts.delete`, `reviews.view`, `reviews.create`, `reviews.moderate`, `reviews.delete`, `reports.view`, `reports.export`, `settings.view`, `settings.update`, `staff.view`, `staff.create`, `staff.update`, `staff.delete`, `roles.view`, `roles.create`, `roles.update`, `roles.delete`, `roles.assign`, `media.upload`, `media.delete`, `storefront.view`, `storefront.update`, `content.view`, `content.create`, `content.update`, `content.delete`, `marketing.view`, `marketing.update`, `dashboard.view`, `activity-log.view`, `business-applications.view`, `business-applications.update`, `business-applications.delete` |
+| `permissions[]` | No | String, no repeats, one of `products.view`, `products.create`, `products.update`, `products.delete`, `products.import`, `products.export`, `categories.view`, `categories.create`, `categories.update`, `categories.delete`, `brands.view`, `brands.create`, `brands.update`, `brands.delete`, `inventory.view`, `inventory.adjust`, `inventory.receive`, `shipping.view`, `shipping.update`, `orders.view`, `orders.update`, `orders.fulfil`, `orders.cancel`, `orders.refund`, `couriers.view`, `couriers.update`, `customers.view`, `customers.update`, `customers.delete`, `discounts.view`, `discounts.create`, `discounts.update`, `discounts.delete`, `reviews.view`, `reviews.create`, `reviews.moderate`, `reviews.delete`, `reports.view`, `reports.export`, `settings.view`, `settings.update`, `staff.view`, `staff.create`, `staff.update`, `staff.delete`, `roles.view`, `roles.create`, `roles.update`, `roles.delete`, `roles.assign`, `media.upload`, `media.delete`, `storefront.view`, `storefront.update`, `content.view`, `content.create`, `content.update`, `content.delete`, `marketing.view`, `marketing.update`, `dashboard.view`, `activity-log.view`, `business-applications.view`, `business-applications.update`, `business-applications.delete`, `fraud.view`, `fraud.update` |
 
 **Example**
 
@@ -4685,8 +4737,8 @@ Response `200`
       "orders.view"
     ],
     "users_count": 0,
-    "created_at": "2026-10-12T05:02:30+00:00",
-    "updated_at": "2026-10-12T05:02:30+00:00"
+    "created_at": "2026-10-12T07:50:02+00:00",
+    "updated_at": "2026-10-12T07:50:02+00:00"
   }
 }
 ```
@@ -4743,7 +4795,7 @@ Response `200`
       "name": "Store Owner",
       "email": "owner@example.com",
       "email_verified": true,
-      "email_verified_at": "2026-10-12T05:02:18+00:00",
+      "email_verified_at": "2026-10-12T07:49:49+00:00",
       "phone": null,
       "phone_verified": false,
       "avatar_url": null,
@@ -4757,9 +4809,9 @@ Response `200`
       "permissions": [
         "products.view"
       ],
-      "last_login_at": "2026-10-12T05:02:28+00:00",
-      "created_at": "2026-10-12T05:02:18+00:00",
-      "updated_at": "2026-10-12T05:02:28+00:00"
+      "last_login_at": "2026-10-12T07:49:59+00:00",
+      "created_at": "2026-10-12T07:49:49+00:00",
+      "updated_at": "2026-10-12T07:49:59+00:00"
     }
   ],
   "links": {
@@ -4818,7 +4870,7 @@ Response `200`
     "name": "Shop Assistant",
     "email": "assistant@example.com",
     "email_verified": true,
-    "email_verified_at": "2026-10-12T05:02:31+00:00",
+    "email_verified_at": "2026-10-12T07:50:02+00:00",
     "phone": null,
     "phone_verified": false,
     "avatar_url": null,
@@ -4833,8 +4885,8 @@ Response `200`
       "inventory.view"
     ],
     "last_login_at": null,
-    "created_at": "2026-10-12T05:02:31+00:00",
-    "updated_at": "2026-10-12T05:02:31+00:00"
+    "created_at": "2026-10-12T07:50:02+00:00",
+    "updated_at": "2026-10-12T07:50:02+00:00"
   }
 }
 ```
@@ -4886,7 +4938,7 @@ Response `201`
     "name": "Shop Assistant",
     "email": "assistant@example.com",
     "email_verified": true,
-    "email_verified_at": "2026-10-12T05:02:31+00:00",
+    "email_verified_at": "2026-10-12T07:50:02+00:00",
     "phone": null,
     "phone_verified": false,
     "avatar_url": null,
@@ -4901,8 +4953,8 @@ Response `201`
       "inventory.view"
     ],
     "last_login_at": null,
-    "created_at": "2026-10-12T05:02:31+00:00",
-    "updated_at": "2026-10-12T05:02:31+00:00"
+    "created_at": "2026-10-12T07:50:02+00:00",
+    "updated_at": "2026-10-12T07:50:02+00:00"
   }
 }
 ```
@@ -4952,7 +5004,7 @@ Response `200`
     "name": "Shop Assistant",
     "email": "assistant@example.com",
     "email_verified": true,
-    "email_verified_at": "2026-10-12T05:02:31+00:00",
+    "email_verified_at": "2026-10-12T07:50:02+00:00",
     "phone": null,
     "phone_verified": false,
     "avatar_url": null,
@@ -4967,8 +5019,8 @@ Response `200`
       "inventory.view"
     ],
     "last_login_at": null,
-    "created_at": "2026-10-12T05:02:31+00:00",
-    "updated_at": "2026-10-12T05:02:31+00:00"
+    "created_at": "2026-10-12T07:50:02+00:00",
+    "updated_at": "2026-10-12T07:50:02+00:00"
   }
 }
 ```
@@ -5101,12 +5153,12 @@ Response `200`
     "recent_orders": [
       {
         "id": 2,
-        "number": "261012-ZRD7B",
+        "number": "261012-ZWX8V",
         "customer": "Walk-in Customer",
         "status": "delivered",
         "payment_status": "paid",
         "grand_total": 115250,
-        "placed_at": "2026-10-12T05:02:27.000000Z"
+        "placed_at": "2026-10-12T07:49:58.000000Z"
       }
     ],
     "low_stock": [
@@ -5267,7 +5319,7 @@ Response `202`
     "is_downloadable": false,
     "completed_at": null,
     "expires_at": null,
-    "created_at": "2026-10-12T05:02:30.000000Z"
+    "created_at": "2026-10-12T07:50:01.000000Z"
   }
 }
 ```
@@ -5301,13 +5353,13 @@ Response `200`
       "format": "xlsx",
       "status": "ready",
       "row_count": 0,
-      "size_bytes": 4515,
+      "size_bytes": 4516,
       "error": null,
       "is_downloadable": true,
       "requested_by": "Store Owner",
-      "completed_at": "2026-10-12T05:02:30.000000Z",
-      "expires_at": "2026-10-19T05:02:30.000000Z",
-      "created_at": "2026-10-12T05:02:30.000000Z"
+      "completed_at": "2026-10-12T07:50:01.000000Z",
+      "expires_at": "2026-10-19T07:50:01.000000Z",
+      "created_at": "2026-10-12T07:50:01.000000Z"
     }
   ],
   "links": {
@@ -5397,7 +5449,7 @@ Response `200`
 {
   "data": [
     {
-      "id": 129,
+      "id": 132,
       "log": "admin",
       "event": "deleted",
       "description": "deleted",
@@ -5425,9 +5477,9 @@ Response `200`
       "context": {
         "ip": "127.0.0.1",
         "user_agent": "Python-urllib/3.9",
-        "request_id": "d5957dfc-10c5-47b8-9921-74d8af0cd036"
+        "request_id": "cbd498fd-cfd9-4af9-a39c-6c2a5dc190a5"
       },
-      "created_at": "2026-10-12T05:02:30.000000Z"
+      "created_at": "2026-10-12T07:50:01.000000Z"
     }
   ],
   "links": {
@@ -5451,7 +5503,7 @@ Response `200`
     "path": "http://localhost:8000/api/v1/admin/activity-log",
     "per_page": 25,
     "to": 25,
-    "total": 116,
+    "total": 119,
     "logs": [
       "admin"
     ],
@@ -5489,10 +5541,10 @@ Response `200`
 {
   "data": [
     {
-      "id": 96,
+      "id": 99,
       "log": "admin",
       "event": "order_status",
-      "description": "Order 261012-ZRD7B: shipped to delivered",
+      "description": "Order 261012-ZWX8V: shipped to delivered",
       "causer": {
         "id": 1,
         "name": "Store Owner"
@@ -5513,9 +5565,9 @@ Response `200`
         "note": null,
         "ip": "127.0.0.1",
         "user_agent": "Python-urllib/3.9",
-        "request_id": "9c1dad1b-2dc1-4e63-98a4-63a7d2957759"
+        "request_id": "2888dc8b-9df9-4ba4-b711-706a93d382ab"
       },
-      "created_at": "2026-10-12T05:02:29.000000Z"
+      "created_at": "2026-10-12T07:50:00.000000Z"
     }
   ],
   "links": {
@@ -5582,6 +5634,13 @@ Response `200`
     "bank_transfer_enabled": true,
     "bank_transfer_instructions": null,
     "order_payment_timeout_minutes": 30,
+    "order_phone_verification": false,
+    "order_confirmation_sms": false,
+    "duplicate_order_block": false,
+    "duplicate_order_minutes": 15,
+    "courier_protection": false,
+    "courier_min_success_rate": 50,
+    "courier_min_parcels": 3,
     "logo_url": null,
     "favicon_url": null,
     "invoice_logo_url": null
@@ -5616,6 +5675,13 @@ Auth: token with permission `settings.update`
 | `bank_transfer_enabled` | Yes | Boolean |
 | `bank_transfer_instructions` | No | String, up to 2000 characters, may be `null` |
 | `order_payment_timeout_minutes` | Yes | Integer, at least 5, at most 1440 |
+| `order_phone_verification` | Yes | Boolean, checked by the server |
+| `order_confirmation_sms` | Yes | Boolean, checked by the server |
+| `duplicate_order_block` | Yes | Boolean |
+| `duplicate_order_minutes` | Yes | Integer, at least 1, at most 1440 |
+| `courier_protection` | Yes | Boolean |
+| `courier_min_success_rate` | Yes | Integer, at least 1, at most 100 |
+| `courier_min_parcels` | Yes | Integer, at least 1, at most 100 |
 
 **Example**
 
@@ -5651,6 +5717,13 @@ Response `200`
     "bank_transfer_enabled": true,
     "bank_transfer_instructions": null,
     "order_payment_timeout_minutes": 30,
+    "order_phone_verification": false,
+    "order_confirmation_sms": false,
+    "duplicate_order_block": false,
+    "duplicate_order_minutes": 15,
+    "courier_protection": false,
+    "courier_min_success_rate": 50,
+    "courier_min_parcels": 3,
     "logo_url": null,
     "favicon_url": null,
     "invoice_logo_url": null
@@ -5705,7 +5778,14 @@ Response `200`
     "bank_transfer_enabled": true,
     "bank_transfer_instructions": null,
     "order_payment_timeout_minutes": 30,
-    "logo_url": "http://localhost:8000/storage/system/logo-url-o6j0fvnk7ppm.png",
+    "order_phone_verification": false,
+    "order_confirmation_sms": false,
+    "duplicate_order_block": false,
+    "duplicate_order_minutes": 15,
+    "courier_protection": false,
+    "courier_min_success_rate": 50,
+    "courier_min_parcels": 3,
+    "logo_url": "http://localhost:8000/storage/system/logo-url-mghlzhabyjcw.png",
     "favicon_url": null,
     "invoice_logo_url": null
   }
@@ -5749,11 +5829,11 @@ Response `201`
 {
   "data": {
     "id": 2,
-    "url": "http://localhost:8000/storage/media/2026/10/01M4Q7V9AYGKDK4XYSE939NVR4/full.webp",
+    "url": "http://localhost:8000/storage/media/2026/10/01M4QHE0WRK20S3BQ6P26P0C2Z/full.webp",
     "sizes": {
-      "thumb": "http://localhost:8000/storage/media/2026/10/01M4Q7V9AYGKDK4XYSE939NVR4/thumb.webp",
-      "card": "http://localhost:8000/storage/media/2026/10/01M4Q7V9AYGKDK4XYSE939NVR4/card.webp",
-      "full": "http://localhost:8000/storage/media/2026/10/01M4Q7V9AYGKDK4XYSE939NVR4/full.webp"
+      "thumb": "http://localhost:8000/storage/media/2026/10/01M4QHE0WRK20S3BQ6P26P0C2Z/thumb.webp",
+      "card": "http://localhost:8000/storage/media/2026/10/01M4QHE0WRK20S3BQ6P26P0C2Z/card.webp",
+      "full": "http://localhost:8000/storage/media/2026/10/01M4QHE0WRK20S3BQ6P26P0C2Z/full.webp"
     },
     "width": 64,
     "height": 64,
@@ -5761,7 +5841,7 @@ Response `201`
     "size_bytes": 90,
     "alt": "Fire extinguisher",
     "is_attached": false,
-    "created_at": "2026-10-12T05:02:28+00:00"
+    "created_at": "2026-10-12T07:49:59+00:00"
   }
 }
 ```
@@ -5885,8 +5965,8 @@ Response `200`
     "logo": null,
     "banner": null,
     "products_count": 0,
-    "created_at": "2026-10-12T05:02:28+00:00",
-    "updated_at": "2026-10-12T05:02:28+00:00"
+    "created_at": "2026-10-12T07:49:59+00:00",
+    "updated_at": "2026-10-12T07:49:59+00:00"
   }
 }
 ```
@@ -5947,8 +6027,8 @@ Response `201`
     "seo_keywords": null,
     "logo": null,
     "banner": null,
-    "created_at": "2026-10-12T05:02:28+00:00",
-    "updated_at": "2026-10-12T05:02:28+00:00"
+    "created_at": "2026-10-12T07:49:59+00:00",
+    "updated_at": "2026-10-12T07:49:59+00:00"
   }
 }
 ```
@@ -6010,8 +6090,8 @@ Response `200`
     "seo_keywords": null,
     "logo": null,
     "banner": null,
-    "created_at": "2026-10-12T05:02:28+00:00",
-    "updated_at": "2026-10-12T05:02:28+00:00"
+    "created_at": "2026-10-12T07:49:59+00:00",
+    "updated_at": "2026-10-12T07:49:59+00:00"
   }
 }
 ```
@@ -6076,8 +6156,8 @@ Response `200`
       "seo_keywords": null,
       "icon": null,
       "products_count": 0,
-      "created_at": "2026-10-12T05:02:18+00:00",
-      "updated_at": "2026-10-12T05:02:18+00:00"
+      "created_at": "2026-10-12T07:49:49+00:00",
+      "updated_at": "2026-10-12T07:49:49+00:00"
     }
   ]
 }
@@ -6122,8 +6202,8 @@ Response `200`
     "icon": null,
     "banner": null,
     "products_count": 0,
-    "created_at": "2026-10-12T05:02:28+00:00",
-    "updated_at": "2026-10-12T05:02:28+00:00"
+    "created_at": "2026-10-12T07:49:59+00:00",
+    "updated_at": "2026-10-12T07:49:59+00:00"
   }
 }
 ```
@@ -6187,8 +6267,8 @@ Response `201`
     "seo_keywords": null,
     "icon": null,
     "banner": null,
-    "created_at": "2026-10-12T05:02:28+00:00",
-    "updated_at": "2026-10-12T05:02:28+00:00"
+    "created_at": "2026-10-12T07:49:59+00:00",
+    "updated_at": "2026-10-12T07:49:59+00:00"
   }
 }
 ```
@@ -6250,8 +6330,8 @@ Response `200`
     "seo_keywords": null,
     "icon": null,
     "banner": null,
-    "created_at": "2026-10-12T05:02:28+00:00",
-    "updated_at": "2026-10-12T05:02:28+00:00"
+    "created_at": "2026-10-12T07:49:59+00:00",
+    "updated_at": "2026-10-12T07:49:59+00:00"
   }
 }
 ```
@@ -6304,8 +6384,8 @@ Response `200`
     "seo_title": null,
     "seo_description": null,
     "seo_keywords": null,
-    "created_at": "2026-10-12T05:02:28+00:00",
-    "updated_at": "2026-10-12T05:02:28+00:00"
+    "created_at": "2026-10-12T07:49:59+00:00",
+    "updated_at": "2026-10-12T07:49:59+00:00"
   }
 }
 ```
@@ -6526,7 +6606,7 @@ Response `200`
         "name": "Hardware"
       },
       "image": null,
-      "updated_at": "2026-10-12T05:02:18+00:00"
+      "updated_at": "2026-10-12T07:49:49+00:00"
     }
   ],
   "links": {
@@ -6640,9 +6720,9 @@ Response `200`
     "rating_count": 0,
     "sold_count": 0,
     "view_count": 0,
-    "published_at": "2026-10-12T05:02:28+00:00",
-    "created_at": "2026-10-12T05:02:28+00:00",
-    "updated_at": "2026-10-12T05:02:28+00:00"
+    "published_at": "2026-10-12T07:50:00+00:00",
+    "created_at": "2026-10-12T07:50:00+00:00",
+    "updated_at": "2026-10-12T07:50:00+00:00"
   }
 }
 ```
@@ -6804,9 +6884,9 @@ Response `201`
     "rating_count": 0,
     "sold_count": 0,
     "view_count": 0,
-    "published_at": "2026-10-12T05:02:28+00:00",
-    "created_at": "2026-10-12T05:02:28+00:00",
-    "updated_at": "2026-10-12T05:02:28+00:00"
+    "published_at": "2026-10-12T07:50:00+00:00",
+    "created_at": "2026-10-12T07:50:00+00:00",
+    "updated_at": "2026-10-12T07:50:00+00:00"
   }
 }
 ```
@@ -6946,9 +7026,9 @@ Response `200`
     "rating_count": 0,
     "sold_count": 0,
     "view_count": 0,
-    "published_at": "2026-10-12T05:02:28+00:00",
-    "created_at": "2026-10-12T05:02:28+00:00",
-    "updated_at": "2026-10-12T05:02:28+00:00"
+    "published_at": "2026-10-12T07:50:00+00:00",
+    "created_at": "2026-10-12T07:50:00+00:00",
+    "updated_at": "2026-10-12T07:50:00+00:00"
   }
 }
 ```
@@ -7049,9 +7129,9 @@ Response `200`
     "rating_count": 0,
     "sold_count": 0,
     "view_count": 0,
-    "published_at": "2026-10-12T05:02:28+00:00",
-    "created_at": "2026-10-12T05:02:28+00:00",
-    "updated_at": "2026-10-12T05:02:29+00:00"
+    "published_at": "2026-10-12T07:50:00+00:00",
+    "created_at": "2026-10-12T07:50:00+00:00",
+    "updated_at": "2026-10-12T07:50:00+00:00"
   }
 }
 ```
@@ -7142,8 +7222,8 @@ Response `201`
     "sold_count": 0,
     "view_count": 0,
     "published_at": null,
-    "created_at": "2026-10-12T05:02:29+00:00",
-    "updated_at": "2026-10-12T05:02:29+00:00"
+    "created_at": "2026-10-12T07:50:00+00:00",
+    "updated_at": "2026-10-12T07:50:00+00:00"
   }
 }
 ```
@@ -7258,9 +7338,9 @@ Response `200`
     "rating_count": 0,
     "sold_count": 0,
     "view_count": 0,
-    "published_at": "2026-10-12T05:02:28+00:00",
-    "created_at": "2026-10-12T05:02:28+00:00",
-    "updated_at": "2026-10-12T05:02:29+00:00"
+    "published_at": "2026-10-12T07:50:00+00:00",
+    "created_at": "2026-10-12T07:50:00+00:00",
+    "updated_at": "2026-10-12T07:50:00+00:00"
   }
 }
 ```
@@ -7456,9 +7536,9 @@ Response `202`
     "products_updated": 0,
     "rows_failed": 0,
     "errors": [],
-    "started_at": "2026-10-12T05:02:29+00:00",
-    "finished_at": "2026-10-12T05:02:29+00:00",
-    "created_at": "2026-10-12T05:02:29+00:00"
+    "started_at": "2026-10-12T07:50:00+00:00",
+    "finished_at": "2026-10-12T07:50:00+00:00",
+    "created_at": "2026-10-12T07:50:00+00:00"
   }
 }
 ```
@@ -7523,9 +7603,9 @@ Response `200`
     "products_updated": 0,
     "rows_failed": 0,
     "errors": [],
-    "started_at": "2026-10-12T05:02:29+00:00",
-    "finished_at": "2026-10-12T05:02:29+00:00",
-    "created_at": "2026-10-12T05:02:29+00:00"
+    "started_at": "2026-10-12T07:50:00+00:00",
+    "finished_at": "2026-10-12T07:50:00+00:00",
+    "created_at": "2026-10-12T07:50:00+00:00"
   }
 }
 ```
@@ -7690,7 +7770,7 @@ Response `200`
         "id": 1,
         "name": "Store Owner"
       },
-      "created_at": "2026-10-12T05:02:29+00:00"
+      "created_at": "2026-10-12T07:50:00+00:00"
     }
   ],
   "links": {
@@ -7875,7 +7955,7 @@ Response `200`
       }
     ],
     "recorded_by": "Store Owner",
-    "created_at": "2026-10-12T05:02:29+00:00"
+    "created_at": "2026-10-12T07:50:00+00:00"
   }
 }
 ```
@@ -7948,7 +8028,7 @@ Response `201`
       }
     ],
     "recorded_by": "Store Owner",
-    "created_at": "2026-10-12T05:02:29+00:00"
+    "created_at": "2026-10-12T07:50:00+00:00"
   }
 }
 ```
@@ -7995,7 +8075,7 @@ Response `200`
   "data": [
     {
       "id": 2,
-      "number": "261012-ZRD7B",
+      "number": "261012-ZWX8V",
       "status": "pending",
       "payment_status": "unpaid",
       "payment_method": "cod",
@@ -8009,7 +8089,7 @@ Response `200`
       "district": "Dhaka",
       "item_count": 1,
       "grand_total": 115250,
-      "placed_at": "2026-10-12T05:02:27.000000Z"
+      "placed_at": "2026-10-12T07:49:58.000000Z"
     }
   ],
   "links": {
@@ -8129,7 +8209,7 @@ Response `200`
 {
   "data": {
     "id": 2,
-    "number": "261012-ZRD7B",
+    "number": "261012-ZWX8V",
     "status": "pending",
     "payment_status": "unpaid",
     "payment_method": "cod",
@@ -8216,7 +8296,9 @@ Response `200`
     ],
     "payment_expires_at": null,
     "stock_released_at": null,
-    "placed_at": "2026-10-12T05:02:27.000000Z",
+    "ip_address": "127.0.0.1",
+    "customer_ip": "103.92.84.10",
+    "placed_at": "2026-10-12T07:49:58.000000Z",
     "confirmed_at": null,
     "delivered_at": null,
     "cancelled_at": null,
@@ -8226,7 +8308,7 @@ Response `200`
         "to": "pending",
         "note": "Order placed",
         "by": null,
-        "at": "2026-10-12T05:02:27.000000Z"
+        "at": "2026-10-12T07:49:58.000000Z"
       }
     ]
   }
@@ -8275,7 +8357,7 @@ Response `200`
 {
   "data": {
     "id": 2,
-    "number": "261012-ZRD7B",
+    "number": "261012-ZWX8V",
     "status": "confirmed",
     "payment_status": "unpaid",
     "payment_method": "cod",
@@ -8362,8 +8444,10 @@ Response `200`
     ],
     "payment_expires_at": null,
     "stock_released_at": null,
-    "placed_at": "2026-10-12T05:02:27.000000Z",
-    "confirmed_at": "2026-10-12T05:02:29.000000Z",
+    "ip_address": "127.0.0.1",
+    "customer_ip": "103.92.84.10",
+    "placed_at": "2026-10-12T07:49:58.000000Z",
+    "confirmed_at": "2026-10-12T07:50:00.000000Z",
     "delivered_at": null,
     "cancelled_at": null,
     "history": [
@@ -8372,7 +8456,7 @@ Response `200`
         "to": "pending",
         "note": "Order placed",
         "by": null,
-        "at": "2026-10-12T05:02:27.000000Z"
+        "at": "2026-10-12T07:49:58.000000Z"
       }
     ]
   }
@@ -8397,7 +8481,7 @@ Response `409`
 {
   "message": "An order that is delivered cannot become pending. It can only become: returned.",
   "code": "INVALID_ORDER_TRANSITION",
-  "request_id": "43ad6ec9-c15c-41c4-9eea-338269bf8151"
+  "request_id": "f2e287e5-4323-48aa-9bfa-eaea83a886a7"
 }
 ```
 
@@ -8440,7 +8524,7 @@ Response `200`
 {
   "data": {
     "id": 2,
-    "number": "261012-ZRD7B",
+    "number": "261012-ZWX8V",
     "status": "confirmed",
     "payment_status": "paid",
     "payment_method": "cod",
@@ -8527,8 +8611,10 @@ Response `200`
     ],
     "payment_expires_at": null,
     "stock_released_at": null,
-    "placed_at": "2026-10-12T05:02:27.000000Z",
-    "confirmed_at": "2026-10-12T05:02:29.000000Z",
+    "ip_address": "127.0.0.1",
+    "customer_ip": "103.92.84.10",
+    "placed_at": "2026-10-12T07:49:58.000000Z",
+    "confirmed_at": "2026-10-12T07:50:00.000000Z",
     "delivered_at": null,
     "cancelled_at": null,
     "history": [
@@ -8537,7 +8623,7 @@ Response `200`
         "to": "pending",
         "note": "Order placed",
         "by": null,
-        "at": "2026-10-12T05:02:27.000000Z"
+        "at": "2026-10-12T07:49:58.000000Z"
       }
     ]
   }
@@ -8592,7 +8678,7 @@ Response `409`
 {
   "message": "Pathao Courier is not switched on. It can be set up under Couriers in the back office.",
   "code": "COURIER_UNAVAILABLE",
-  "request_id": "9b9d06d3-e84a-462a-8d0f-c5a04f0299b0"
+  "request_id": "d1bf4024-48c4-4036-9205-852446e47a13"
 }
 ```
 
@@ -8622,7 +8708,7 @@ Response `404`
 {
   "message": "The requested resource was not found.",
   "code": "NOT_FOUND",
-  "request_id": "902f413a-279a-424f-a153-8f3c5b190a2a"
+  "request_id": "9214dc98-7864-4ffd-8c75-4261aa066c54"
 }
 ```
 
@@ -8721,7 +8807,7 @@ Response `409`
 {
   "message": "This order was not paid for online, so there is nothing to refund through the gateway.",
   "code": "REFUND_NOT_POSSIBLE",
-  "request_id": "48bc22b4-3de8-40de-8f7b-b05356a7e6fb"
+  "request_id": "0e8a0039-e6af-4ab3-bb98-cc31a52c5d31"
 }
 ```
 
@@ -8769,8 +8855,8 @@ Response `200`
       "orders_count": 0,
       "spent": 0,
       "last_order_at": null,
-      "last_login_at": "2026-10-12T05:02:27.000000Z",
-      "created_at": "2026-10-12T05:02:19.000000Z"
+      "last_login_at": "2026-10-12T07:49:58.000000Z",
+      "created_at": "2026-10-12T07:49:49.000000Z"
     }
   ],
   "links": {
@@ -8856,8 +8942,8 @@ Response `200`
         "is_default_billing": true
       }
     ],
-    "last_login_at": "2026-10-12T05:02:27.000000Z",
-    "created_at": "2026-10-12T05:02:19.000000Z"
+    "last_login_at": "2026-10-12T07:49:58.000000Z",
+    "created_at": "2026-10-12T07:49:49.000000Z"
   }
 }
 ```
@@ -8929,8 +9015,8 @@ Response `200`
         "is_default_billing": true
       }
     ],
-    "last_login_at": "2026-10-12T05:02:27.000000Z",
-    "created_at": "2026-10-12T05:02:19.000000Z"
+    "last_login_at": "2026-10-12T07:49:58.000000Z",
+    "created_at": "2026-10-12T07:49:49.000000Z"
   }
 }
 ```
@@ -9002,10 +9088,10 @@ Response `200`
       ],
       "options": [],
       "webhook": {
-        "url": "http://localhost:8000/api/v1/couriers/steadfast/webhook/Ms821KvxvyQj7TahI2YRImzrvfmLSL0mLCIVELNS",
-        "secret": "Ms821KvxvyQj7TahI2YRImzrvfmLSL0mLCIVELNS"
+        "url": "http://localhost:8000/api/v1/couriers/steadfast/webhook/rHhKuWtS2XdIo0rhUeo5iXUjULJVXKyTOnBkwUgy",
+        "secret": "rHhKuWtS2XdIo0rhUeo5iXUjULJVXKyTOnBkwUgy"
       },
-      "updated_at": "2026-10-12T05:02:28.000000Z"
+      "updated_at": "2026-10-12T07:49:59.000000Z"
     }
   ]
 }
@@ -9070,10 +9156,10 @@ Response `200`
     ],
     "options": [],
     "webhook": {
-      "url": "http://localhost:8000/api/v1/couriers/steadfast/webhook/Ms821KvxvyQj7TahI2YRImzrvfmLSL0mLCIVELNS",
-      "secret": "Ms821KvxvyQj7TahI2YRImzrvfmLSL0mLCIVELNS"
+      "url": "http://localhost:8000/api/v1/couriers/steadfast/webhook/rHhKuWtS2XdIo0rhUeo5iXUjULJVXKyTOnBkwUgy",
+      "secret": "rHhKuWtS2XdIo0rhUeo5iXUjULJVXKyTOnBkwUgy"
     },
-    "updated_at": "2026-10-12T05:02:28.000000Z"
+    "updated_at": "2026-10-12T07:49:59.000000Z"
   }
 }
 ```
@@ -9105,7 +9191,7 @@ Response `409`
 {
   "message": "RedX has not been given all of its keys. It can be set up under Couriers in the back office.",
   "code": "COURIER_UNAVAILABLE",
-  "request_id": "8d357b5f-97d7-4239-9bd5-cb6ec540d3dd"
+  "request_id": "8bc54dc4-e0e6-4537-bcfb-622b8c3a32f2"
 }
 ```
 
@@ -9135,7 +9221,7 @@ Response `409`
 {
   "message": "RedX has not been given all of its keys. It can be set up under Couriers in the back office.",
   "code": "COURIER_UNAVAILABLE",
-  "request_id": "e492250e-3eea-4ff1-994d-1cae832e4426"
+  "request_id": "99f2c221-172a-4bfe-88f7-c4c163c3200f"
 }
 ```
 
@@ -9225,7 +9311,7 @@ Path: `courier`, `secret`
 **Example**
 
 ```http
-POST /api/v1/couriers/steadfast/webhook/Ms821KvxvyQj7TahI2YRImzrvfmLSL0mLCIVELNS
+POST /api/v1/couriers/steadfast/webhook/rHhKuWtS2XdIo0rhUeo5iXUjULJVXKyTOnBkwUgy
 ```
 ```json
 {
@@ -9590,7 +9676,7 @@ Response `200`
       "is_active": true,
       "status": "active",
       "summary": "৳100.00 off",
-      "created_at": "2026-10-12T05:02:18+00:00"
+      "created_at": "2026-10-12T07:49:49+00:00"
     }
   ],
   "links": {
@@ -9660,7 +9746,7 @@ Response `200`
     "is_active": true,
     "status": "active",
     "summary": "25% off",
-    "created_at": "2026-10-12T05:02:29+00:00"
+    "created_at": "2026-10-12T07:50:01+00:00"
   }
 }
 ```
@@ -9729,7 +9815,7 @@ Response `201`
     "is_active": true,
     "status": "active",
     "summary": "25% off",
-    "created_at": "2026-10-12T05:02:29+00:00"
+    "created_at": "2026-10-12T07:50:01+00:00"
   }
 }
 ```
@@ -9794,7 +9880,7 @@ Response `200`
     "is_active": false,
     "status": "inactive",
     "summary": "25% off",
-    "created_at": "2026-10-12T05:02:29+00:00"
+    "created_at": "2026-10-12T07:50:01+00:00"
   }
 }
 ```
@@ -9918,7 +10004,7 @@ Response `200`
         "usual_price": 95000
       }
     ],
-    "created_at": "2026-10-12T05:02:29+00:00"
+    "created_at": "2026-10-12T07:50:01+00:00"
   }
 }
 ```
@@ -9986,7 +10072,7 @@ Response `201`
         "usual_price": 95000
       }
     ],
-    "created_at": "2026-10-12T05:02:29+00:00"
+    "created_at": "2026-10-12T07:50:01+00:00"
   }
 }
 ```
@@ -10052,7 +10138,7 @@ Response `200`
         "usual_price": 95000
       }
     ],
-    "created_at": "2026-10-12T05:02:29+00:00"
+    "created_at": "2026-10-12T07:50:01+00:00"
   }
 }
 ```
@@ -10145,7 +10231,7 @@ Response `200`
       "photos": [],
       "moderated_by": null,
       "approved_at": null,
-      "created_at": "2026-10-12T05:02:33.000000Z"
+      "created_at": "2026-10-12T07:50:04.000000Z"
     }
   ],
   "links": {
@@ -10240,8 +10326,8 @@ Response `201`
     "order_id": null,
     "photos": [],
     "moderated_by": "Store Owner",
-    "approved_at": "2026-10-12T05:02:33.000000Z",
-    "created_at": "2026-10-12T05:02:33.000000Z"
+    "approved_at": "2026-10-12T07:50:04.000000Z",
+    "created_at": "2026-10-12T07:50:04.000000Z"
   }
 }
 ```
@@ -10297,7 +10383,7 @@ Response `200`
     "photos": [],
     "moderated_by": null,
     "approved_at": null,
-    "created_at": "2026-10-12T05:02:33.000000Z"
+    "created_at": "2026-10-12T07:50:04.000000Z"
   }
 }
 ```
@@ -10352,8 +10438,8 @@ Response `200`
     "order_id": null,
     "photos": [],
     "moderated_by": "Store Owner",
-    "approved_at": "2026-10-12T05:02:33.000000Z",
-    "created_at": "2026-10-12T05:02:33.000000Z"
+    "approved_at": "2026-10-12T07:50:04.000000Z",
+    "created_at": "2026-10-12T07:50:04.000000Z"
   }
 }
 ```
@@ -10420,7 +10506,7 @@ Response `200`
     "photos": [],
     "moderated_by": "Store Owner",
     "approved_at": null,
-    "created_at": "2026-10-12T05:02:33.000000Z"
+    "created_at": "2026-10-12T07:50:04.000000Z"
   }
 }
 ```
@@ -10476,7 +10562,7 @@ Response `200`
     "photos": [],
     "moderated_by": "Store Owner",
     "approved_at": null,
-    "created_at": "2026-10-12T05:02:33.000000Z"
+    "created_at": "2026-10-12T07:50:04.000000Z"
   }
 }
 ```
@@ -10530,7 +10616,7 @@ Response `200`
     "photos": [],
     "moderated_by": "Store Owner",
     "approved_at": null,
-    "created_at": "2026-10-12T05:02:33.000000Z"
+    "created_at": "2026-10-12T07:50:04.000000Z"
   }
 }
 ```
@@ -10586,7 +10672,7 @@ Response `200`
     "photos": [],
     "moderated_by": "Store Owner",
     "approved_at": null,
-    "created_at": "2026-10-12T05:02:33.000000Z"
+    "created_at": "2026-10-12T07:50:04.000000Z"
   }
 }
 ```
@@ -10640,7 +10726,7 @@ Response `200`
     "photos": [],
     "moderated_by": "Store Owner",
     "approved_at": null,
-    "created_at": "2026-10-12T05:02:33.000000Z"
+    "created_at": "2026-10-12T07:50:04.000000Z"
   }
 }
 ```
@@ -10709,7 +10795,7 @@ Response `200`
     "photos": [],
     "moderated_by": "Store Owner",
     "approved_at": null,
-    "created_at": "2026-10-12T05:02:33.000000Z"
+    "created_at": "2026-10-12T07:50:04.000000Z"
   }
 }
 ```
@@ -11186,11 +11272,11 @@ Response `201`
     "is_live": true,
     "image": {
       "id": 3,
-      "url": "http://localhost:8000/storage/media/2026/10/01M4Q7VATKMX4E81HMFPMH3A14/full.webp",
+      "url": "http://localhost:8000/storage/media/2026/10/01M4QHE2FJJN8WH7477ECD5364/full.webp",
       "sizes": {
-        "thumb": "http://localhost:8000/storage/media/2026/10/01M4Q7VATKMX4E81HMFPMH3A14/thumb.webp",
-        "card": "http://localhost:8000/storage/media/2026/10/01M4Q7VATKMX4E81HMFPMH3A14/card.webp",
-        "full": "http://localhost:8000/storage/media/2026/10/01M4Q7VATKMX4E81HMFPMH3A14/full.webp"
+        "thumb": "http://localhost:8000/storage/media/2026/10/01M4QHE2FJJN8WH7477ECD5364/thumb.webp",
+        "card": "http://localhost:8000/storage/media/2026/10/01M4QHE2FJJN8WH7477ECD5364/card.webp",
+        "full": "http://localhost:8000/storage/media/2026/10/01M4QHE2FJJN8WH7477ECD5364/full.webp"
       },
       "width": 64,
       "height": 64,
@@ -11258,11 +11344,11 @@ Response `200`
     "is_live": true,
     "image": {
       "id": 3,
-      "url": "http://localhost:8000/storage/media/2026/10/01M4Q7VATKMX4E81HMFPMH3A14/full.webp",
+      "url": "http://localhost:8000/storage/media/2026/10/01M4QHE2FJJN8WH7477ECD5364/full.webp",
       "sizes": {
-        "thumb": "http://localhost:8000/storage/media/2026/10/01M4Q7VATKMX4E81HMFPMH3A14/thumb.webp",
-        "card": "http://localhost:8000/storage/media/2026/10/01M4Q7VATKMX4E81HMFPMH3A14/card.webp",
-        "full": "http://localhost:8000/storage/media/2026/10/01M4Q7VATKMX4E81HMFPMH3A14/full.webp"
+        "thumb": "http://localhost:8000/storage/media/2026/10/01M4QHE2FJJN8WH7477ECD5364/thumb.webp",
+        "card": "http://localhost:8000/storage/media/2026/10/01M4QHE2FJJN8WH7477ECD5364/card.webp",
+        "full": "http://localhost:8000/storage/media/2026/10/01M4QHE2FJJN8WH7477ECD5364/full.webp"
       },
       "width": 64,
       "height": 64,
@@ -11328,7 +11414,7 @@ Response `200`
       "is_active": true,
       "seo_title": null,
       "seo_description": null,
-      "updated_at": "2026-10-12T05:02:18.000000Z"
+      "updated_at": "2026-10-12T07:49:49.000000Z"
     }
   ]
 }
@@ -11367,7 +11453,7 @@ Response `200`
     "is_active": true,
     "seo_title": null,
     "seo_description": null,
-    "updated_at": "2026-10-12T05:02:30.000000Z"
+    "updated_at": "2026-10-12T07:50:01.000000Z"
   }
 }
 ```
@@ -11418,7 +11504,7 @@ Response `201`
     "is_active": true,
     "seo_title": null,
     "seo_description": null,
-    "updated_at": "2026-10-12T05:02:30.000000Z"
+    "updated_at": "2026-10-12T07:50:01.000000Z"
   }
 }
 ```
@@ -11469,7 +11555,7 @@ Response `200`
     "is_active": true,
     "seo_title": null,
     "seo_description": null,
-    "updated_at": "2026-10-12T05:02:30.000000Z"
+    "updated_at": "2026-10-12T07:50:01.000000Z"
   }
 }
 ```
@@ -11686,7 +11772,7 @@ Response `200`
       "is_read": false,
       "replied_at": null,
       "customer": null,
-      "created_at": "2026-10-12T05:02:28.000000Z"
+      "created_at": "2026-10-12T07:49:59.000000Z"
     }
   ],
   "links": {
@@ -11718,6 +11804,289 @@ Response `200`
 _Lists trimmed to their first item; long text shortened._
 
 <sub>End of `GET /api/v1/admin/contact-messages` · [back to contents](#contents)</sub>
+
+---
+
+<a id="get-admin-orders-order-fraud-check"></a>
+
+### `GET /api/v1/admin/orders/{order}/fraud-check`
+
+The Fraud check tab: shop history, rule, checkout verdict, order IPs.
+
+Auth: token with permission `fraud.view`
+
+Path: `order`
+
+**Example**
+
+```http
+GET /api/v1/admin/orders/2/fraud-check
+Authorization: Bearer <token>
+```
+
+Response `200`
+```json
+{
+  "data": {
+    "phone": "+8801812345678",
+    "rule": null,
+    "shop": {
+      "orders": 1,
+      "delivered": 0,
+      "returned": 0,
+      "cancelled": 0,
+      "in_progress": 1,
+      "finished": 0,
+      "success_rate": null
+    },
+    "checkout": {
+      "courier_protection": false,
+      "min_success_rate": 50,
+      "min_parcels": 3,
+      "would_block": false
+    },
+    "provider": {
+      "connected": false,
+      "checked": false
+    },
+    "order": {
+      "id": 2,
+      "number": "261012-ZWX8V",
+      "ip_address": "127.0.0.1",
+      "customer_ip": "103.92.84.10"
+    }
+  }
+}
+```
+
+<sub>End of `GET /api/v1/admin/orders/{order}/fraud-check` · [back to contents](#contents)</sub>
+
+---
+
+<a id="post-admin-orders-order-fraud-check-provider"></a>
+
+### `POST /api/v1/admin/orders/{order}/fraud-check/provider`
+
+Ask the fraud-check provider too (503 until one is connected).
+
+Auth: token with permission `fraud.view`
+
+Path: `order`
+
+**Example (not configured yet)**
+
+```http
+POST /api/v1/admin/orders/2/fraud-check/provider
+Authorization: Bearer <token>
+```
+
+Response `503`
+```json
+{
+  "message": "No fraud-check provider is connected yet. The shop's own delivery history is shown instead.",
+  "code": "FRAUD_CHECK_UNAVAILABLE",
+  "request_id": "9dff6077-fb62-4073-adc4-2307b7a6a6bd"
+}
+```
+
+<sub>End of `POST /api/v1/admin/orders/{order}/fraud-check/provider` · [back to contents](#contents)</sub>
+
+---
+
+<a id="get-admin-fraud-check"></a>
+
+### `GET /api/v1/admin/fraud-check`
+
+The same check for any number.
+
+Auth: token with permission `fraud.view`
+
+**Body fields**
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `phone` | Yes | String, mobile number (01XXXXXXXXX) |
+| `provider` | No | Boolean |
+
+**Example**
+
+```http
+GET /api/v1/admin/fraud-check?phone=01812345678
+Authorization: Bearer <token>
+```
+
+Response `200`
+```json
+{
+  "data": {
+    "phone": "+8801812345678",
+    "rule": null,
+    "shop": {
+      "orders": 1,
+      "delivered": 0,
+      "returned": 0,
+      "cancelled": 0,
+      "in_progress": 1,
+      "finished": 0,
+      "success_rate": null
+    },
+    "checkout": {
+      "courier_protection": false,
+      "min_success_rate": 50,
+      "min_parcels": 3,
+      "would_block": false
+    },
+    "provider": {
+      "connected": false,
+      "checked": false
+    }
+  }
+}
+```
+
+<sub>End of `GET /api/v1/admin/fraud-check` · [back to contents](#contents)</sub>
+
+---
+
+<a id="get-admin-contact-rules"></a>
+
+### `GET /api/v1/admin/contact-rules`
+
+Blocked and trusted numbers and addresses.
+
+Auth: token with permission `fraud.view` · _paginated_
+
+**Query parameters**
+
+| Query | Type | Notes |
+| --- | --- | --- |
+| `type` | one of `phone`, `ip` | |
+| `rule` | one of `blocked`, `trusted` | |
+| `q` | string | search text |
+
+**Example**
+
+```http
+GET /api/v1/admin/contact-rules
+Authorization: Bearer <token>
+```
+
+Response `200`
+```json
+{
+  "data": [
+    {
+      "id": 1,
+      "type": "phone",
+      "value": "+8801999999999",
+      "rule": "trusted",
+      "reason": "Called, genuine",
+      "created_by": "Store Owner",
+      "created_at": "2026-10-12T07:50:00.000000Z"
+    }
+  ],
+  "links": {
+    "first": "http://localhost:8000/api/v1/admin/contact-rules?page=1",
+    "last": "http://localhost:8000/api/v1/admin/contact-rules?page=1",
+    "prev": null,
+    "next": null
+  },
+  "meta": {
+    "current_page": 1,
+    "from": 1,
+    "last_page": 1,
+    "links": [
+      {
+        "url": null,
+        "label": "&laquo; Previous",
+        "page": null,
+        "active": false
+      }
+    ],
+    "path": "http://localhost:8000/api/v1/admin/contact-rules",
+    "per_page": 25,
+    "to": 1,
+    "total": 1
+  }
+}
+```
+_Lists trimmed to their first item; long text shortened._
+
+<sub>End of `GET /api/v1/admin/contact-rules` · [back to contents](#contents)</sub>
+
+---
+
+<a id="post-admin-contact-rules"></a>
+
+### `POST /api/v1/admin/contact-rules`
+
+Block a phone or IP, or trust a phone.
+
+Auth: token with permission `fraud.update`
+
+**Body fields**
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `type` | Yes | One of `phone`, `ip` |
+| `value` | Yes | String, `ip` |
+| `rule` | Yes | One of `blocked`, `trusted`, one of `blocked` |
+| `reason` | No | String, up to 255 characters, may be `null` |
+
+**Example**
+
+```http
+POST /api/v1/admin/contact-rules
+Authorization: Bearer <token>
+```
+```json
+{
+  "type": "phone",
+  "value": "01999999999",
+  "rule": "blocked",
+  "reason": "Fake orders"
+}
+```
+
+Response `201`
+```json
+{
+  "data": {
+    "id": 1,
+    "type": "phone",
+    "value": "+8801999999999",
+    "rule": "blocked",
+    "reason": "Fake orders",
+    "created_by": "Store Owner",
+    "created_at": "2026-10-12T07:50:00.000000Z"
+  }
+}
+```
+
+<sub>End of `POST /api/v1/admin/contact-rules` · [back to contents](#contents)</sub>
+
+---
+
+<a id="delete-admin-contact-rules-rule"></a>
+
+### `DELETE /api/v1/admin/contact-rules/{rule}`
+
+Remove a rule.
+
+Auth: token with permission `fraud.update`
+
+Path: `rule`
+
+**Example**
+
+```http
+DELETE /api/v1/admin/contact-rules/1
+Authorization: Bearer <token>
+```
+
+Response `204`, no body.
+
+<sub>End of `DELETE /api/v1/admin/contact-rules/{rule}` · [back to contents](#contents)</sub>
 
 ---
 
@@ -11774,7 +12143,7 @@ Response `200`
       "reviewed_by": null,
       "reviewed_at": null,
       "customer_id": null,
-      "created_at": "2026-10-12T05:02:28.000000Z"
+      "created_at": "2026-10-12T07:49:59.000000Z"
     }
   ],
   "links": {
@@ -11866,7 +12235,7 @@ Response `200`
     "reviewed_by": null,
     "reviewed_at": null,
     "customer_id": null,
-    "created_at": "2026-10-12T05:02:28.000000Z"
+    "created_at": "2026-10-12T07:49:59.000000Z"
   }
 }
 ```
@@ -11973,9 +12342,9 @@ Response `200`
     ],
     "admin_note": "Called, sending a price list",
     "reviewed_by": "Store Owner",
-    "reviewed_at": "2026-10-12T05:02:29.000000Z",
+    "reviewed_at": "2026-10-12T07:50:01.000000Z",
     "customer_id": null,
-    "created_at": "2026-10-12T05:02:28.000000Z"
+    "created_at": "2026-10-12T07:49:59.000000Z"
   }
 }
 ```
@@ -12038,7 +12407,7 @@ Response `200`
     "is_read": true,
     "replied_at": null,
     "customer": null,
-    "created_at": "2026-10-12T05:02:28.000000Z"
+    "created_at": "2026-10-12T07:49:59.000000Z"
   }
 }
 ```
@@ -12075,9 +12444,9 @@ Response `200`
     "subject": "Do you deliver to Khulna?",
     "message": "Asking before I order.",
     "is_read": true,
-    "replied_at": "2026-10-12T05:02:30.000000Z",
+    "replied_at": "2026-10-12T07:50:01.000000Z",
     "customer": null,
-    "created_at": "2026-10-12T05:02:28.000000Z"
+    "created_at": "2026-10-12T07:49:59.000000Z"
   }
 }
 ```
@@ -12143,7 +12512,7 @@ Response `200`
       "email": "reader@example.com",
       "source": "footer",
       "is_subscribed": true,
-      "subscribed_at": "2026-10-12T05:02:28.000000Z",
+      "subscribed_at": "2026-10-12T07:49:59.000000Z",
       "unsubscribed_at": null
     }
   ],
@@ -12255,7 +12624,7 @@ Response `200`
     "scheduled_at": null,
     "sent_at": null,
     "author": "Store Owner",
-    "created_at": "2026-10-12T05:02:30.000000Z"
+    "created_at": "2026-10-12T07:50:01.000000Z"
   }
 }
 ```
@@ -12303,7 +12672,7 @@ Response `201`
     "sent_count": 0,
     "scheduled_at": null,
     "sent_at": null,
-    "created_at": "2026-10-12T05:02:30.000000Z"
+    "created_at": "2026-10-12T07:50:01.000000Z"
   }
 }
 ```
@@ -12355,7 +12724,7 @@ Response `200`
     "scheduled_at": null,
     "sent_at": null,
     "author": "Store Owner",
-    "created_at": "2026-10-12T05:02:30.000000Z"
+    "created_at": "2026-10-12T07:50:01.000000Z"
   }
 }
 ```
@@ -12413,9 +12782,9 @@ Response `200`
     "recipient_count": 1,
     "sent_count": 1,
     "scheduled_at": null,
-    "sent_at": "2026-10-12T05:02:30.000000Z",
+    "sent_at": "2026-10-12T07:50:01.000000Z",
     "author": "Store Owner",
-    "created_at": "2026-10-12T05:02:30.000000Z"
+    "created_at": "2026-10-12T07:50:01.000000Z"
   }
 }
 ```

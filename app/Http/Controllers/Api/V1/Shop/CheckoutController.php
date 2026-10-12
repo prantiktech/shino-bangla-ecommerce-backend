@@ -16,6 +16,7 @@ use App\Services\Cart\CartResolver;
 use App\Services\Checkout\DraftBuilder;
 use App\Services\Checkout\PlaceOrder;
 use App\Services\Checkout\QuotePresenter;
+use App\Services\Fraud\OrderGuard;
 use App\Services\Payments\PaymentInitiator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,6 +38,7 @@ class CheckoutController extends Controller
         protected QuotePresenter $quotes,
         protected PlaceOrder $orders,
         protected PaymentInitiator $payments,
+        protected OrderGuard $guard,
     ) {}
 
     /**
@@ -59,6 +61,11 @@ class CheckoutController extends Controller
     /**
      * Place the order.
      *
+     * The shop's fake-order checks run first (see {@see OrderGuard}): a
+     * blocked number or address, a repeat order inside the window, a poor
+     * delivery history, or a missing `phone_code` when mobile verification is
+     * on are each refused with their own code.
+     *
      * Prices and the coupon are worked out again here, stock is reserved, and
      * the cart is closed. The order starts Pending whichever way it is paid
      * for; an online payment confirms it once the gateway says it went through.
@@ -76,9 +83,11 @@ class CheckoutController extends Controller
             /** @var array<string, mixed> $data */
             $data = $request->validated();
 
-            $placed = $this->orders->place(
-                $this->drafts->fromCart($request, $this->cart($request, $customer), $customer, $data),
-            );
+            $draft = $this->drafts->fromCart($request, $this->cart($request, $customer), $customer, $data);
+
+            $this->guard->check($draft, $request->filled('phone_code') ? $request->string('phone_code')->toString() : null);
+
+            $placed = $this->orders->place($draft);
         }
 
         return OrderResource::make($placed->load(['items', 'history']))
