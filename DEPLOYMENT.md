@@ -754,6 +754,7 @@ That single entry drives everything in `routes/console.php`:
 | 02:30 | delete activity-log entries older than a year |
 | 03:00 | delete uploads nothing ever claimed |
 | 03:15 | delete sign-ups that never verified |
+| 03:20 | close visitor carts untouched for 30 days (`VISITOR_CART_TTL_DAYS`) |
 | 03:30 | delete spent one-time codes |
 | 04:00 | delete expired report files |
 | 08:00 | email the low-stock digest |

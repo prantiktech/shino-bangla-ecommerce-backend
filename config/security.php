@@ -171,4 +171,12 @@ return [
 
     'unverified_account_ttl_hours' => (int) env('UNVERIFIED_ACCOUNT_TTL_HOURS', 48),
 
+    /*
+    | A visitor's cart that nobody has added to or changed for this many days
+    | is marked abandoned every night, and its token stops opening it.
+    | Customers' carts are kept: they belong to the account.
+    */
+
+    'visitor_cart_ttl_days' => (int) env('VISITOR_CART_TTL_DAYS', 30),
+
 ];

@@ -19,6 +19,10 @@ Schedule::command('media:prune-unattached')->dailyAt('03:00')->onOneServer();
 
 Schedule::command('accounts:prune-unverified')->dailyAt('03:15')->onOneServer();
 
+// A visitor's cart lives only in their browser's token; one left behind is
+// closed rather than kept usable for ever.
+Schedule::command('carts:abandon-idle')->dailyAt('03:20')->onOneServer();
+
 // Spent and expired one-time codes are useless after a day.
 Schedule::command('model:prune', ['--model' => [App\Models\OtpCode::class]])->dailyAt('03:30')->onOneServer();
 

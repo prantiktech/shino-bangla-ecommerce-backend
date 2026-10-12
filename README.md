@@ -516,6 +516,10 @@ that prefix and keep their paths.
 visitor's cart into the customer's own - quantities are added up and trimmed to
 what may be bought, and doing it twice changes nothing. Pass `location_id` (a
 district) on any cart call to see the delivery charge in the totals.
+A visitor's cart nobody has added to or changed for 30 days
+(`VISITOR_CART_TTL_DAYS`) is closed overnight: its token then answers
+`404 CART_TOKEN_INVALID`, and the frontend forgets it and starts afresh.
+Customers' carts are never closed.
 
 **Totals are worked out in one place** for the cart, Buy Now and checkout: each
 line is priced, a coupon's discount is split across the lines in proportion to
@@ -921,7 +925,8 @@ the back office should use to decide what to render.
 - [ ] A cron entry running `php artisan schedule:run` every minute (activity-log
       pruning, unattached upload cleanup, unpaid-order expiry every five
       minutes - without it, abandoned online payments hold their stock for
-      good - hourly refund polling and daily deletion of expired report files)
+      good - hourly refund polling, nightly closing of idle visitor carts and
+      daily deletion of expired report files)
 - [ ] A queue worker running permanently (`php artisan queue:work`) - spreadsheet imports, order emails and SMS need it
 - [ ] `SSLCOMMERZ_STORE_ID`/`_STORE_PASSWORD` set and `SSLCOMMERZ_SANDBOX=false`
       for live payments; with no store id the online method is simply not
