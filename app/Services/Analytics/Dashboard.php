@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Enums\ProductStatus;
 use App\Enums\ReviewStatus;
 use App\Enums\SettingKey;
+use App\Models\Location;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -38,7 +39,7 @@ class Dashboard
     /**
      * @return array<string, mixed>
      */
-    public function build(Carbon $from, Carbon $to): array
+    public function build(Carbon $from, Carbon $to, int $limit = 8): array
     {
         return [
             'range' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
@@ -46,7 +47,8 @@ class Dashboard
             'today' => $this->totals(Carbon::today(), Carbon::today()->endOfDay()),
             'orders_by_status' => $this->ordersByStatus($from, $to),
             'chart' => $this->chart($from, $to),
-            'top_products' => $this->topProducts($from, $to),
+            'top_products' => $this->topProducts($from, $to, $limit),
+            'top_districts' => $this->topDistricts($from, $to, $limit),
             'most_viewed' => $this->mostViewed($from, $to),
             'needs_attention' => $this->needsAttention(),
             'recent_orders' => $this->recentOrders(),
@@ -166,16 +168,70 @@ class Dashboard
             ->limit($limit)
             ->get();
 
-        $names = Product::query()
+        $products = Product::query()
+            ->withTrashed()
             ->whereIn('id', $rows->pluck('product_id')->all())
-            ->pluck('name', 'id');
+            ->with('mainImage')
+            ->get(['id', 'name', 'slug'])
+            ->keyBy('id');
 
-        return array_values($rows->map(static fn ($row): array => [
-            'product_id' => (int) $row->product_id,
-            'name' => $names[$row->product_id] ?? null,
-            'quantity' => (int) $row->quantity,
-            'revenue' => (int) $row->revenue,
-        ])->all());
+        return array_values($rows->map(static function ($row) use ($products): array {
+            $product = $products->get((int) $row->product_id);
+
+            return [
+                'product_id' => (int) $row->product_id,
+                'name' => $product?->name,
+                'slug' => $product?->slug,
+                'image' => $product?->mainImage?->sizes['thumb'] ?? $product?->mainImage?->url,
+                'quantity' => (int) $row->quantity,
+                'revenue' => (int) $row->revenue,
+            ];
+        })->all());
+    }
+
+    /**
+     * Where the orders go: the districts with the most sold orders in the
+     * period, with their division and what they spent. `share` is the
+     * district's percentage of the period's orders that have a district.
+     *
+     * Only the district is used: it is picked from a list at checkout, so it
+     * is exact. The area typed inside it is free text, and not grouped here.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function topDistricts(Carbon $from, Carbon $to, int $limit = 8): array
+    {
+        $orders = $this->soldOrders($from, $to)->whereNotNull('district_id');
+        $total = (clone $orders)->count();
+
+        $rows = $orders
+            ->toBase()
+            ->selectRaw('district_id, count(*) as orders, coalesce(sum(grand_total), 0) as sales')
+            ->groupBy('district_id')
+            ->orderByDesc('orders')
+            ->orderBy('district_id')
+            ->limit($limit)
+            ->get();
+
+        $districts = Location::query()
+            ->whereIn('id', $rows->pluck('district_id')->all())
+            ->with('parent:id,name')
+            ->get(['id', 'name', 'name_bn', 'parent_id'])
+            ->keyBy('id');
+
+        return array_values($rows->map(static function ($row) use ($districts, $total): array {
+            $district = $districts->get((int) $row->district_id);
+
+            return [
+                'district_id' => (int) $row->district_id,
+                'name' => $district?->name,
+                'name_bn' => $district?->name_bn,
+                'division' => $district?->parent?->name,
+                'orders' => (int) $row->orders,
+                'sales' => (int) $row->sales,
+                'share' => $total === 0 ? 0 : round(((int) $row->orders) * 100 / $total, 1),
+            ];
+        })->all());
     }
 
     /**

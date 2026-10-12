@@ -58,6 +58,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string|null $idempotency_key
  * @property \Illuminate\Support\Carbon|null $payment_expires_at
  * @property \Illuminate\Support\Carbon|null $stock_released_at
+ * @property int|null $district_id
  * @property string|null $ip_address
  * @property string|null $customer_ip
  * @property \Illuminate\Support\Carbon $placed_at

@@ -8,6 +8,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PermissionName;
 use App\Models\Category;
+use App\Models\Location;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -17,6 +18,7 @@ use App\Models\VisitorDay;
 use App\Services\Checkout\OrderDraft;
 use App\Services\Checkout\PlaceOrder;
 use App\Services\Orders\OrderStatusService;
+use Database\Seeders\BangladeshLocationSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -44,7 +46,7 @@ class AnalyticsTest extends ApiTestCase
         return $variant->load('product');
     }
 
-    protected function order(?ProductVariant $variant = null, int $quantity = 1, ?User $customer = null): Order
+    protected function order(?ProductVariant $variant = null, int $quantity = 1, ?User $customer = null, ?int $districtId = null): Order
     {
         $variant ??= $this->variant();
 
@@ -54,9 +56,9 @@ class AnalyticsTest extends ApiTestCase
             contactName: $customer->name ?? 'Rafi Ahmed',
             contactPhone: '+8801712345678',
             contactEmail: null,
-            shippingAddress: ['name' => 'Rafi Ahmed', 'phone' => '+8801712345678', 'line1' => 'House 12'],
+            shippingAddress: ['name' => 'Rafi Ahmed', 'phone' => '+8801712345678', 'line1' => 'House 12', 'district_id' => $districtId],
             billingAddress: null,
-            districtId: null,
+            districtId: $districtId,
             paymentMethod: PaymentMethod::CashOnDelivery,
             source: OrderSource::Cart,
         ));
@@ -94,6 +96,60 @@ class AnalyticsTest extends ApiTestCase
             ->assertJsonPath('data.needs_attention.pending_orders', 1);
 
         $this->assertNotNull($kept->number);
+    }
+
+    public function test_the_dashboard_lists_the_best_sellers_and_where_orders_go(): void
+    {
+        $this->seed(BangladeshLocationSeeder::class);
+        $dhaka = Location::query()->where('level', 'district')->where('name', 'Dhaka')->value('id');
+        $sylhet = Location::query()->where('level', 'district')->where('name', 'Sylhet')->value('id');
+        $this->assertIsInt($dhaka);
+        $this->assertIsInt($sylhet);
+
+        $bestSeller = $this->variant();
+        $other = $this->variant();
+
+        $this->order($bestSeller, quantity: 3, districtId: $dhaka);
+        $this->order($bestSeller, quantity: 2, districtId: $dhaka);
+        $this->order($other, quantity: 1, districtId: $sylhet);
+        app(OrderStatusService::class)->transition($this->order($other, quantity: 9, districtId: $sylhet), OrderStatus::Cancelled);
+        $this->order($other, quantity: 1);
+
+        $response = $this->withToken($this->analyst())
+            ->getJson(route('api.v1.admin.dashboard', ['limit' => 5]))
+            ->assertOk()
+            ->assertJsonPath('data.top_products.0.product_id', $bestSeller->product_id)
+            ->assertJsonPath('data.top_products.0.quantity', 5)
+            ->assertJsonPath('data.top_products.0.slug', $bestSeller->product?->slug)
+            ->assertJsonPath('data.top_products.1.quantity', 2)
+            ->assertJsonPath('data.top_districts.0.name', 'Dhaka')
+            ->assertJsonPath('data.top_districts.0.division', 'Dhaka')
+            ->assertJsonPath('data.top_districts.0.orders', 2)
+            ->assertJsonPath('data.top_districts.1.name', 'Sylhet')
+            ->assertJsonPath('data.top_districts.1.orders', 1)
+            ->assertJsonCount(2, 'data.top_districts');
+
+        // The cancelled Sylhet order and the order with no district are left out.
+        $this->assertEquals(66.7, $response->json('data.top_districts.0.share'));
+        $this->assertSame($dhaka, Order::query()->latest('id')->skip(4)->firstOrFail()->district_id);
+
+        $this->withToken($this->analyst())
+            ->getJson(route('api.v1.admin.dashboard', ['limit' => 1]))
+            ->assertJsonCount(1, 'data.top_products')
+            ->assertJsonCount(1, 'data.top_districts');
+    }
+
+    public function test_orders_placed_before_the_district_column_get_it_from_their_address(): void
+    {
+        $this->seed(BangladeshLocationSeeder::class);
+        $dhaka = Location::query()->where('level', 'district')->where('name', 'Dhaka')->value('id');
+        $order = $this->order(districtId: is_int($dhaka) ? $dhaka : null);
+
+        $migration = require database_path('migrations/2026_10_12_073748_add_district_to_orders.php');
+        $migration->down();
+        $migration->up();
+
+        $this->assertSame($dhaka, $order->refresh()->district_id);
     }
 
     public function test_the_dashboard_chart_includes_the_quiet_days(): void

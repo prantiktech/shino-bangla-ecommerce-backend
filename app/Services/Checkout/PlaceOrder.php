@@ -123,6 +123,7 @@ class PlaceOrder
             'payment_method' => $draft->paymentMethod,
             'source' => $draft->source,
             'shipping_address' => $draft->shippingAddress,
+            'district_id' => $draft->districtId,
             'billing_address' => $draft->billingAddress,
             'shipping_zone_id' => $quote['shipping']['zone_id'] ?? null,
             'shipping_zone_name' => $quote['shipping']['zone_name'] ?? null,

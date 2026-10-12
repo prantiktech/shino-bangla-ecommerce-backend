@@ -328,7 +328,7 @@ that prefix and keep their paths.
 
 | Method | Path | Permission | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/admin/dashboard` | `dashboard.view` | Sales, visitors, queues and the chart |
+| `GET` | `/api/v1/admin/dashboard` | `dashboard.view` | Sales, visitors, queues, the chart, top products and top districts (`from`, `to`, `limit`) |
 | `GET` | `/api/v1/admin/reports` | `reports.view` | The reports that can be asked for |
 | `GET` | `/api/v1/admin/reports/{type}` | `reports.view` | One report: `columns`, `rows`, `totals` |
 | `POST` | `/api/v1/admin/reports/{type}/exports` | `reports.export` | Ask for it as a file (queued) |

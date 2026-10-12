@@ -952,9 +952,12 @@ items.append(folder("22 · Back office · newsletter", [
 
 items.append(folder("23 · Back office · dashboard, reports, log", [
     req("Dashboard", "GET", "api/v1/admin/dashboard", token=ADMIN, tests=ok(),
-        desc="Sales, visitors, the queues waiting for staff, the chart, top products and low "
-             "stock. Revenue excludes VAT and excludes cancelled, returned and refunded "
-             "orders. `from` and `to` set the period; the default is the last 30 days."),
+        query={"limit": 8},
+        desc="Sales, visitors, the queues waiting for staff, the chart, low stock, the best-selling "
+             "products (`top_products`, with image and slug) and the districts most orders go to "
+             "(`top_districts`, with division, orders, sales and share %). Revenue excludes VAT and "
+             "excludes cancelled, returned and refunded orders. `from` and `to` set the period; the "
+             "default is the last 30 days. `limit` (1-20, default 8) sets the length of both lists."),
     req("Which reports exist", "GET", "api/v1/admin/reports", token=ADMIN, tests=ok()),
     req("Sales by day", "GET", "api/v1/admin/reports/sales", token=ADMIN,
         query={"from": "2026-09-01", "to": "2026-09-30"}, tests=ok(),
