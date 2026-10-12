@@ -2,16 +2,20 @@
 
 namespace App\Services\Fraud;
 
+use App\Enums\FraudProviderName;
 use App\Exceptions\FraudCheckUnavailableException;
+use App\Models\FraudCheckAccount;
 use Illuminate\Support\Manager;
 
 /**
- * Hands out the fraud-check provider the shop has connected.
+ * Hands out the fraud-check provider staff are asking.
  *
- * None exists yet: the client has not chosen one. When they do, add a
- * `create{Name}Provider()` method here returning the new class, its settings
- * to config/fraud.php, and set `FRAUD_CHECK_DRIVER`. Nothing that calls
- * {@see provider()} changes.
+ * Normally that is the one the owner switched on under Fraud check settings,
+ * with the key entered there. `FRAUD_CHECK_DRIVER` overrides it, for a
+ * provider registered with {@see extend()} - which is how tests stand one in.
+ *
+ * Adding a service: a case on {@see FraudProviderName}, a class implementing
+ * {@see FraudCheckProvider}, and a line in {@see forAccount()}.
  */
 class FraudCheckManager extends Manager
 {
@@ -24,7 +28,7 @@ class FraudCheckManager extends Manager
 
     public function isConnected(): bool
     {
-        return $this->getDefaultDriver() !== null;
+        return $this->getDefaultDriver() !== null || FraudCheckAccount::active() !== null;
     }
 
     /**
@@ -35,7 +39,14 @@ class FraudCheckManager extends Manager
         $name = $this->getDefaultDriver();
 
         if ($name === null) {
-            throw new FraudCheckUnavailableException;
+            $account = FraudCheckAccount::active();
+
+            if ($account === null) {
+                throw new FraudCheckUnavailableException;
+            }
+
+            // Built fresh each time, so a key changed a moment ago is used.
+            return $this->forAccount($account);
         }
 
         $provider = $this->driver($name);
@@ -47,20 +58,20 @@ class FraudCheckManager extends Manager
         return $provider;
     }
 
+    public function forAccount(FraudCheckAccount $account): FraudCheckProvider
+    {
+        return match ($account->provider) {
+            FraudProviderName::FraudChecker => new FraudCheckerProvider($account),
+        };
+    }
+
     /**
-     * Laravel's own driver naming is `create{Name}Driver`; providers read
-     * better as providers.
+     * Only providers registered with {@see extend()} are made by name.
      */
     protected function createDriver($driver)
     {
         if (isset($this->customCreators[$driver])) {
             return $this->callCustomCreator($driver);
-        }
-
-        $method = 'create'.str_replace(' ', '', ucwords(str_replace(['-', '_'], ' ', $driver))).'Provider';
-
-        if (method_exists($this, $method)) {
-            return $this->$method();
         }
 
         throw new FraudCheckUnavailableException("The fraud-check provider \"{$driver}\" is not installed.");

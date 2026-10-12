@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CourierName;
+use App\Enums\FraudProviderName;
 use App\Http\Controllers\Api\V1\Admin\ActivityLogController;
 use App\Http\Controllers\Api\V1\Admin\BannerController;
 use App\Http\Controllers\Api\V1\Admin\BrandController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\Api\V1\Admin\DashboardController;
 use App\Http\Controllers\Api\V1\Admin\FaqController as AdminFaqController;
 use App\Http\Controllers\Api\V1\Admin\FlashSaleController;
 use App\Http\Controllers\Api\V1\Admin\FraudCheckController;
+use App\Http\Controllers\Api\V1\Admin\FraudProviderController;
 use App\Http\Controllers\Api\V1\Admin\HomeSectionController;
 use App\Http\Controllers\Api\V1\Admin\InventoryController;
 use App\Http\Controllers\Api\V1\Admin\MediaController;
@@ -1087,13 +1089,23 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->name('reports.exports.store');
 
     /*
-     * Fraud protection: checking a mobile number by hand, and the phone
-     * numbers and IP addresses staff have blocked or trusted. The order
+     * Fraud protection: checking a mobile number by hand, the fraud-check
+     * service's key, and the phone numbers and IP addresses staff have
+     * blocked or trusted. The order
      * settings themselves are store settings.
      */
     Route::get('fraud-check', [FraudCheckController::class, 'lookup'])
         ->middleware('permission:fraud.view')
         ->name('fraud-check.lookup');
+
+    Route::get('fraud-providers', [FraudProviderController::class, 'index'])
+        ->middleware('permission:fraud.view')
+        ->name('fraud-providers.index');
+
+    Route::put('fraud-providers/{provider}', [FraudProviderController::class, 'update'])
+        ->middleware('permission:fraud.update')
+        ->whereIn('provider', array_column(FraudProviderName::cases(), 'value'))
+        ->name('fraud-providers.update');
 
     Route::get('contact-rules', [ContactRuleController::class, 'index'])
         ->middleware('permission:fraud.view')

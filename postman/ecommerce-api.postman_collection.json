@@ -7032,6 +7032,100 @@
           ]
         },
         {
+          "name": "Fraud-check services",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/fraud-providers",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "fraud-providers"
+              ]
+            },
+            "description": "The settings screen for the Fraud check button's service (FraudChecker). Like the couriers: `credentials` lists the fields to ask for - `api_url` (shown in full, with a `default` to prefill) and `api_key` (`preview` masked; never shown again). Needs `fraud.view`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Set up FraudChecker",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/fraud-providers/fraudchecker",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "fraud-providers",
+                "fraudchecker"
+              ]
+            },
+            "description": "Saves the API URL (must be https; the field's `default` is FraudChecker's usual address) and the API key (encrypted). An empty or missing field keeps the saved value; `is_enabled: true` is refused (422) until both are in, and switching one service on switches the others off. Left off here, so the button below still answers 503. Needs `fraud.update`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_enabled\": false,\n  \"credentials\": {\n    \"api_url\": \"https://fraudchecker.link/api/v1/qc/\",\n    \"api_key\": \"fraudchecker-api-key\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Fraud check tab",
           "request": {
             "method": "GET",
@@ -7102,7 +7196,7 @@
                 "provider"
               ]
             },
-            "description": "The tab's button: adds the provider's figures across couriers under `provider`. 503 FRAUD_CHECK_UNAVAILABLE until the client chooses a provider."
+            "description": "The tab's button: asks FraudChecker and adds its figures under `provider`: `total`, `delivered`, `returned`, `success_rate` (whole percent, null with no parcels), its own `risk` wording (\"Low Risk\") and `couriers` [{name, total, delivered, returned}]. Each press is one paid lookup and is logged. 503 FRAUD_CHECK_UNAVAILABLE while no service is switched on, or with FraudChecker's own reason when it refuses or does not answer."
           },
           "event": [
             {

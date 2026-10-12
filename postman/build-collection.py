@@ -683,6 +683,18 @@ items.append(folder("15 · Back office · orders", [
     req("Ask the courier now", "POST", "api/v1/admin/orders/{{order_id}}/shipment/sync", token=ADMIN,
         tests=ok(404),
         desc="Instead of waiting for the webhook. 404 here: this order was not booked with a courier."),
+    req("Fraud-check services", "GET", "api/v1/admin/fraud-providers", token=ADMIN, tests=ok(),
+        desc="The settings screen for the Fraud check button's service (FraudChecker). Like the "
+             "couriers: `credentials` lists the fields to ask for - `api_url` (shown in full, with a "
+             "`default` to prefill) and `api_key` (`preview` masked; never shown again). Needs `fraud.view`."),
+    req("Set up FraudChecker", "PUT", "api/v1/admin/fraud-providers/fraudchecker", token=ADMIN,
+        body={"is_enabled": False, "credentials": {"api_url": "https://fraudchecker.link/api/v1/qc/",
+                                                 "api_key": "fraudchecker-api-key"}}, tests=ok(),
+        desc="Saves the API URL (must be https; the field's `default` is FraudChecker's usual address) "
+             "and the API key (encrypted). An empty or missing field keeps the saved value; "
+             "`is_enabled: true` is refused (422) until both are in, and switching one service on "
+             "switches the others off. Left off here, so the button below still answers 503. "
+             "Needs `fraud.update`."),
     req("Fraud check tab", "GET", "api/v1/admin/orders/{{order_id}}/fraud-check", token=ADMIN,
         tests=ok(),
         desc="For the order's mobile number: this shop's delivery history (`shop`), any blocked or "
@@ -690,8 +702,11 @@ items.append(folder("15 · Back office · orders", [
              "order came from. Needs `fraud.view`."),
     req("Ask the fraud-check provider", "POST", "api/v1/admin/orders/{{order_id}}/fraud-check/provider",
         token=ADMIN, tests=ok(503),
-        desc="The tab's button: adds the provider's figures across couriers under `provider`. "
-             "503 FRAUD_CHECK_UNAVAILABLE until the client chooses a provider."),
+        desc="The tab's button: asks FraudChecker and adds its figures under `provider`: `total`, "
+             "`delivered`, `returned`, `success_rate` (whole percent, null with no parcels), its own "
+             "`risk` wording (\"Low Risk\") and `couriers` [{name, total, delivered, returned}]. "
+             "Each press is one paid lookup and is logged. 503 FRAUD_CHECK_UNAVAILABLE while no "
+             "service is switched on, or with FraudChecker's own reason when it refuses or does not answer."),
     req("Check any number", "GET", "api/v1/admin/fraud-check", query={"phone": "01812345678"},
         token=ADMIN, tests=ok(), desc="The same check without an order; `provider=1` asks the provider too."),
     req("Block a number", "POST", "api/v1/admin/contact-rules", token=ADMIN,

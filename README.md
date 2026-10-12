@@ -487,6 +487,8 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/orders/{id}/fraud-check` | `fraud.view` | The Fraud check tab: shop history, rule, checkout verdict, order IPs |
 | `POST` | `/api/v1/admin/orders/{id}/fraud-check/provider` | `fraud.view` | Ask the fraud-check provider too (503 until one is connected) |
 | `GET` | `/api/v1/admin/fraud-check?phone=` | `fraud.view` | The same check for any number |
+| `GET` | `/api/v1/admin/fraud-providers` | `fraud.view` | The fraud-check service, its key masked |
+| `PUT` | `/api/v1/admin/fraud-providers/{provider}` | `fraud.update` | Enter its API URL and key, switch it on or off |
 | `GET` | `/api/v1/admin/contact-rules` | `fraud.view` | Blocked and trusted numbers and addresses |
 | `POST` | `/api/v1/admin/contact-rules` | `fraud.update` | Block a phone or IP, or trust a phone |
 | `DELETE` | `/api/v1/admin/contact-rules/{id}` | `fraud.update` | Remove a rule |
@@ -684,8 +686,9 @@ the IP the API saw (`ip_address`) and the one the frontend reported
 (`customer_ip`), and either can be blocked.
 
 The order's **Fraud check tab** shows this shop's delivery history for the
-number at once; the fraud-check provider (none chosen yet, `config/fraud.php`)
-is asked only when staff press the button, since it may charge per lookup.
+number at once; the fraud-check provider - **FraudChecker** (fraudchecker.link),
+its API URL and key entered in the back office, the key stored encrypted like
+the courier keys - is asked only when staff press the button, since it charges per lookup.
 Checkout never asks the provider.
 
 **Business applications are a form, not B2B.** Anybody may apply to buy

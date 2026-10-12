@@ -16,7 +16,9 @@ interface FraudCheckProvider
     public function name(): string;
 
     /**
-     * @return array{total: int, delivered: int, returned: int, success_rate: int|null, couriers: list<array{name: string, total: int, delivered: int, returned: int}>}
+     * `risk` is the provider's own verdict in its own words, when it gives one.
+     *
+     * @return array{total: int, delivered: int, returned: int, success_rate: int|null, risk?: string|null, couriers: list<array{name: string, total: int, delivered: int, returned: int}>}
      *
      * @throws FraudCheckUnavailableException when the provider cannot answer
      */
