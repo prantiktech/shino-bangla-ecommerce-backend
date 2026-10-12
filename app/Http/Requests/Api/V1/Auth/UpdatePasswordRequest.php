@@ -3,9 +3,9 @@
 namespace App\Http\Requests\Api\V1\Auth;
 
 use App\Models\User;
+use App\Services\Auth\PasswordRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rules\Password;
 
 class UpdatePasswordRequest extends FormRequest
 {
@@ -30,14 +30,19 @@ class UpdatePasswordRequest extends FormRequest
             'current_password' => $this->hasPassword()
                 ? ['required', 'string', 'current_password:sanctum']
                 : ['prohibited'],
-            'password' => ['required', 'string', 'confirmed', 'different:current_password', Password::defaults()],
+            'password' => ['required', 'string', 'confirmed', 'different:current_password', ...PasswordRules::for($this->signedIn())],
         ];
     }
 
     protected function hasPassword(): bool
     {
+        return $this->signedIn()?->password !== null;
+    }
+
+    protected function signedIn(): ?User
+    {
         $user = $this->user();
 
-        return $user instanceof User && $user->password !== null;
+        return $user instanceof User ? $user : null;
     }
 }

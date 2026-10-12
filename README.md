@@ -857,7 +857,7 @@ the back office should use to decide what to render.
 
 | Concern | How it is handled |
 |---|---|
-| Password policy | 12 chars, mixed case, digit, symbol, and checked against haveibeenpwned outside local. `config/security.php` |
+| Password policy | **Customers:** any password of at least 4 characters (owner's decision, 2026-10-12). **Staff:** 12 chars, mixed case, digit, symbol, and checked against haveibeenpwned outside local. `config/security.php`, `App\Services\Auth\PasswordRules` |
 | Brute force | Per-minute limits on login (by email or number **and** by host), registration, password reset, code requests and code guesses. Every spelling of a mobile number shares one bucket |
 | One-time codes | Six digits, stored only as a keyed hash, valid 5 minutes, void after 5 wrong guesses, only the latest works. Sending is capped per address or number (1 a minute, 5 an hour) whether or not an account exists there |
 | Account takeover by pre-registration | An unverified sign-up cannot hold an address: registering it again takes the account over, and a Google sign-in wipes any password set on it. Unverified sign-ups are deleted after 48 hours |

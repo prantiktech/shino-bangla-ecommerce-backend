@@ -144,16 +144,24 @@ class RegistrationTest extends ApiTestCase
         }
     }
 
-    public function test_a_password_that_fails_the_policy_is_rejected(): void
+    public function test_a_customer_password_needs_only_four_characters_of_any_kind(): void
     {
         $this->postJson(route('api.v1.auth.register'), $this->registration([
-            'password' => 'short',
-            'password_confirmation' => 'short',
+            'password' => 'abc',
+            'password_confirmation' => 'abc',
         ]))
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['password']);
 
         $this->assertDatabaseMissing('users', ['email' => 'ada@example.com']);
+
+        // No capitals, digits or symbols needed.
+        $this->postJson(route('api.v1.auth.register'), $this->registration([
+            'password' => 'abcd',
+            'password_confirmation' => 'abcd',
+        ]))->assertAccepted();
+
+        $this->assertDatabaseHas('users', ['email' => 'ada@example.com']);
     }
 
     public function test_registering_again_straight_away_does_not_send_another_message(): void

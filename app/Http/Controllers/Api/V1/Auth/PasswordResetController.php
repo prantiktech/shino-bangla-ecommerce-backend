@@ -14,9 +14,11 @@ use App\Services\Audit\AuditLogger;
 use App\Services\Auth\AccountRegistrar;
 use App\Services\Auth\IdentifierNormalizer;
 use App\Services\Auth\OtpService;
+use App\Services\Auth\PasswordRules;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 /**
@@ -84,6 +86,13 @@ class PasswordResetController extends Controller
         }
 
         $user = $this->normalizer->findUser($identifier) ?? throw new OtpInvalidException;
+
+        // Only now, with the code proven, may the answer depend on the account:
+        // a staff account must still meet the staff policy.
+        Validator::make(
+            ['password' => $request->string('password')->toString()],
+            ['password' => PasswordRules::for($user)],
+        )->validate();
 
         DB::transaction(function () use ($user, $request, $registrar, $identifier): void {
             $user->forceFill([

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use App\Enums\OtpPurpose;
+use App\Enums\PermissionName;
 use App\Models\User;
 use App\Notifications\OneTimeCodeNotification;
 use Illuminate\Support\Facades\Hash;
@@ -152,17 +153,48 @@ class PasswordResetTest extends ApiTestCase
         ])->assertJsonPath('code', 'OTP_INVALID');
     }
 
-    public function test_the_new_password_must_satisfy_the_policy(): void
+    public function test_a_customer_resets_to_any_password_of_four_characters(): void
     {
-        User::factory()->create(['email' => 'ada@example.com']);
+        $user = User::factory()->customer()->create(['email' => 'ada@example.com']);
 
         $this->postJson(route('api.v1.auth.password.reset'), [
             'login' => 'ada@example.com',
             'code' => '123456',
-            'password' => 'weak',
-            'password_confirmation' => 'weak',
+            'password' => 'abc',
+            'password_confirmation' => 'abc',
         ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['password']);
+
+        $this->postJson(route('api.v1.auth.password.forgot'), ['login' => 'ada@example.com'])->assertAccepted();
+
+        $this->postJson(route('api.v1.auth.password.reset'), [
+            'login' => 'ada@example.com',
+            'code' => $this->sentCode(),
+            'password' => 'abcd',
+            'password_confirmation' => 'abcd',
+        ])->assertOk();
+
+        $this->assertTrue(Hash::check('abcd', $user->refresh()->password ?? ''));
+    }
+
+    public function test_a_staff_account_still_needs_the_full_policy_once_the_code_is_proven(): void
+    {
+        $staff = User::factory()->create(['email' => 'karim@example.com']);
+        $staff->assignRole($this->staffRole('packer', PermissionName::OrdersView));
+        $originalHash = $staff->password;
+
+        $this->postJson(route('api.v1.auth.password.forgot'), ['login' => 'karim@example.com'])->assertAccepted();
+
+        $this->postJson(route('api.v1.auth.password.reset'), [
+            'login' => 'karim@example.com',
+            'code' => $this->sentCode(),
+            'password' => 'abcd',
+            'password_confirmation' => 'abcd',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['password']);
+
+        $this->assertSame($originalHash, $staff->refresh()->password);
     }
 }

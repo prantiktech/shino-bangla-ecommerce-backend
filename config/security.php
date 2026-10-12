@@ -46,14 +46,19 @@ return [
     | Password Policy
     |--------------------------------------------------------------------------
     |
-    | Applied wherever a user chooses a password: registration, reset, and
-    | change. The breach check calls the haveibeenpwned k-anonymity API, so it
-    | is disabled in local and testing environments to keep suites offline.
+    | `min_length` and the breach check are the staff policy: applied when a
+    | staff account is created, or its password changed or reset. The breach
+    | check calls the haveibeenpwned k-anonymity API, so it is disabled in
+    | local and testing environments to keep suites offline.
+    |
+    | Customers only need `customer_min_length` characters, of any kind
+    | (owner's decision, 2026-10-12).
     |
     */
 
     'password' => [
         'min_length' => (int) env('AUTH_PASSWORD_MIN_LENGTH', 12),
+        'customer_min_length' => (int) env('AUTH_CUSTOMER_PASSWORD_MIN_LENGTH', 4),
         'uncompromised' => (bool) env('AUTH_PASSWORD_UNCOMPROMISED', ! $isLocalOrTesting),
     ],
 

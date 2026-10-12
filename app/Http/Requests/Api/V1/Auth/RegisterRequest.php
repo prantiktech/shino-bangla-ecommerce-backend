@@ -3,9 +3,9 @@
 namespace App\Http\Requests\Api\V1\Auth;
 
 use App\Rules\ContactIdentifier;
+use App\Services\Auth\PasswordRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rules\Password;
 
 class RegisterRequest extends FormRequest
 {
@@ -25,7 +25,7 @@ class RegisterRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'min:1', 'max:255'],
             'login' => ['required', 'string', 'max:255', new ContactIdentifier],
-            'password' => ['required', 'string', 'confirmed', Password::defaults()],
+            'password' => ['required', 'string', 'confirmed', ...PasswordRules::customer()],
         ];
     }
 }

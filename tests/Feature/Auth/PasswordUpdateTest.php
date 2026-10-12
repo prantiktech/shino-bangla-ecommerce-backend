@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Enums\PermissionName;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Tests\ApiTestCase;
@@ -97,5 +98,30 @@ class PasswordUpdateTest extends ApiTestCase
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['current_password']);
+    }
+
+    public function test_a_customer_may_change_to_a_short_simple_password_but_staff_may_not(): void
+    {
+        $customer = User::factory()->customer()->create(['password' => self::VALID_PASSWORD]);
+
+        $this->withToken($this->tokenFor($customer))
+            ->putJson(route('api.v1.auth.password.update'), [
+                'current_password' => self::VALID_PASSWORD,
+                'password' => 'abcd',
+                'password_confirmation' => 'abcd',
+            ])
+            ->assertOk();
+
+        $staff = User::factory()->create(['password' => self::VALID_PASSWORD]);
+        $staff->assignRole($this->staffRole('packer', PermissionName::OrdersView));
+
+        $this->asFreshRequest()->withToken($this->tokenFor($staff))
+            ->putJson(route('api.v1.auth.password.update'), [
+                'current_password' => self::VALID_PASSWORD,
+                'password' => 'abcd',
+                'password_confirmation' => 'abcd',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['password']);
     }
 }
