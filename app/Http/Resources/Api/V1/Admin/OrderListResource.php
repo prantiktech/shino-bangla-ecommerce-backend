@@ -35,6 +35,13 @@ class OrderListResource extends JsonResource
             'district' => $this->shipping_address['district'] ?? null,
             'item_count' => $this->whenCounted('items'),
             'grand_total' => $this->grand_total,
+            'shipment' => $this->whenLoaded('shipment', fn () => $this->shipment === null ? null : [
+                'courier' => $this->shipment->courier,
+                'courier_label' => $this->shipment->courier->label(),
+                'consignment_id' => $this->shipment->consignment_id,
+                'tracking_code' => $this->shipment->tracking_code,
+                'state' => $this->shipment->state,
+            ]),
             'placed_at' => $this->placed_at,
         ];
     }

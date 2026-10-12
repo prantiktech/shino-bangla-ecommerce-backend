@@ -384,6 +384,38 @@ Failures (the order is **unchanged** in every case):
 | 422 | `VALIDATION_FAILED` | Field errors: missing city/zone/area, an area the courier doesn't know, weight or cash out of range |
 | 502 | `COURIER_REQUEST_FAILED` | `message`: the courier's own reason, e.g. *"Steadfast refused the request: The recipient phone must be 11 digits."* Staff can fix the order and try again. |
 
+### Shipping by scanning instead
+
+The invoice PDF carries the order number as a **Code 128 barcode**. A USB or
+Bluetooth barcode scanner types what it reads and presses Enter, so the
+shipment screen needs only a courier picker and one text box that submits on
+Enter:
+
+`POST /api/v1/admin/shipments/scan` (`orders.fulfil`)
+
+```json
+{ "courier": "steadfast", "number": "261012-PZPSD" }
+```
+
+| Answer | Meaning | What to show |
+|---|---|---|
+| `201`, `data.result: "shipped"` | Booked; `data.order` is the order with its `shipment` | A tick, clear the box, ready for the next scan |
+| `200`, `data.result: "needs_area"` | Pathao or RedX need a place; `data.missing` lists the fields, `data.order` shows who it is for | The place pickers from step 2, then send the **same scan again** with `city_id`/`zone_id` (Pathao) or `area_id` (RedX) |
+| `409 ORDER_NOT_SHIPPABLE` | Not packed yet, or already booked | `message` |
+| `404` | No order has that number | "Order not found" |
+
+Leave `courier` out to ship an order **by hand** (it just becomes Shipped). The
+other fields (`weight_kg`, `cod_amount`, `note`) work as in step 3.
+
+**Scan to return:** `POST /api/v1/admin/returns/scan` (`orders.refund`) with
+`{ "number": "…", "note": "Customer refused" }`. A shipped or delivered order
+becomes **Returned**, its stock goes back on the shelf, and its parcel is no
+longer tracked. Anything else is `409 INVALID_ORDER_TRANSITION`.
+
+The order list under the scanner is `GET /api/v1/admin/orders`, which now also
+filters by `product` (name or SKU) and `courier`, and shows each order's
+`shipment`.
+
 ---
 
 ## 8. Frontend: showing the parcel

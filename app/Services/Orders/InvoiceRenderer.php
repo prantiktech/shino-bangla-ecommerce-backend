@@ -52,6 +52,20 @@ class InvoiceRenderer
         return "invoice-{$order->number}.pdf";
     }
 
+    /**
+     * The order number as a Code 128 barcode, for the shipment screen's
+     * scanner: a scanner types what it reads, so this is the number exactly
+     * as the scan endpoints look it up. mPDF draws it itself.
+     */
+    protected function barcode(Order $order): string
+    {
+        $number = e($order->number);
+
+        return <<<HTML
+            <barcode code="{$number}" type="C128B" size="1.2" height="1.4" class="barcode" />
+            HTML;
+    }
+
     protected function html(Order $order): string
     {
         $store = e((string) $this->settings->string(SettingKey::StoreName));
@@ -82,6 +96,7 @@ class InvoiceRenderer
                     </td>
                     <td width="40%" class="right">
                         <h1>Invoice</h1>
+                        {$this->barcode($order)}
                         <div>Order <strong>{$order->number}</strong></div>
                         <div class="muted">{$order->placed_at->format('j F Y')}</div>
                         <div class="muted">{$this->paymentLabel($order)}</div>

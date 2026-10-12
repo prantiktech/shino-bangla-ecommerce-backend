@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Enums\CourierName;
 use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
@@ -44,12 +45,14 @@ class OrderController extends Controller
      * The order list, newest first. Requires `orders.view`.
      *
      * Filters: `status`, `payment_status`, `payment_method`, `source`,
-     * `customer_id`, `zone_id` (delivery zone), `from` and `to` (dates), and `q` - an
-     * order number, a mobile number or a customer's name.
+     * `customer_id`, `zone_id` (delivery zone), `from` and `to` (dates),
+     * `product` (a product name or SKU on the order), `courier` (the courier
+     * it was sent with), and `q` - an order number, a mobile number or a
+     * customer's name.
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Order::query()->withCount('items');
+        $query = Order::query()->withCount('items')->with('shipment');
 
         if ($request->filled('q')) {
             $term = '%'.addcslashes($request->string('q')->toString(), '%_\\').'%';
@@ -71,6 +74,23 @@ class OrderController extends Controller
             if ($value !== null) {
                 $query->where($field, $value->value);
             }
+        }
+
+        if ($request->filled('product')) {
+            $product = '%'.addcslashes($request->string('product')->toString(), '%_\\').'%';
+
+            // Grouped, so the "or" stays inside this order's own items.
+            $query->whereHas('items', static fn (Builder $items) => $items->where(
+                static fn (Builder $match) => $match
+                    ->where('order_items.product_name', 'like', $product)
+                    ->orWhere('order_items.sku', 'like', $product),
+            ));
+        }
+
+        $courier = CourierName::tryFrom($request->string('courier')->toString());
+
+        if ($courier !== null) {
+            $query->whereHas('shipment', static fn (Builder $shipment) => $shipment->where('shipments.courier', $courier->value));
         }
 
         if ($request->filled('customer_id')) {

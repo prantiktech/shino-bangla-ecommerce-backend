@@ -33,6 +33,7 @@ use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Api\V1\Admin\SettingAssetController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
 use App\Http\Controllers\Api\V1\Admin\ShipmentController;
+use App\Http\Controllers\Api\V1\Admin\ShipmentScanController;
 use App\Http\Controllers\Api\V1\Admin\ShippingZoneController;
 use App\Http\Controllers\Api\V1\Auth\AccessTokenController;
 use App\Http\Controllers\Api\V1\Auth\GoogleLoginController;
@@ -801,6 +802,19 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:orders.update')
         ->whereNumber('order')
         ->name('orders.payment');
+
+    /*
+     * The shipment screen's scanners: the invoice barcode carries the order
+     * number. Shipping needs `orders.fulfil`; a return `orders.refund`, as
+     * every return does.
+     */
+    Route::post('shipments/scan', [ShipmentScanController::class, 'shipping'])
+        ->middleware('permission:orders.fulfil')
+        ->name('shipments.scan');
+
+    Route::post('returns/scan', [ShipmentScanController::class, 'returning'])
+        ->middleware('permission:orders.refund')
+        ->name('returns.scan');
 
     Route::post('orders/{order}/shipment', [ShipmentController::class, 'store'])
         ->middleware('permission:orders.fulfil')

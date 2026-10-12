@@ -53,7 +53,7 @@ class ShipmentBooker
 
         try {
             $order->refresh();
-            $this->guard($order);
+            $this->ensureShippable($order);
 
             $client = $this->couriers->forBooking($courier);
             $parcel = new ParcelRequest(
@@ -87,9 +87,13 @@ class ShipmentBooker
     }
 
     /**
+     * Whether the order may go to a courier now: packed, and not already
+     * booked. Public so the scan screen can ask before it asks staff for a
+     * delivery area.
+     *
      * @throws OrderNotShippableException
      */
-    protected function guard(Order $order): void
+    public function ensureShippable(Order $order): void
     {
         $booked = $order->shipment()->where('state', '!=', ShipmentState::Cancelled)->first();
 

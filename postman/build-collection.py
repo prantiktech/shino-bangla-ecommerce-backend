@@ -626,7 +626,9 @@ items.append(folder("15 · Back office · orders", [
     req("Orders", "GET", "api/v1/admin/orders", token=ADMIN,
         tests=save("order_id", "['data'][0]['id']"),
         desc="Filters: status, payment_status, payment_method, source, customer_id, zone_id, "
-             "from, to, and `q` (order number, mobile number or name)."),
+             "from, to, `product` (name or SKU on the order), `courier`, and `q` (order number, "
+             "mobile number or name). Each row carries its `shipment` (courier, consignment, "
+             "tracking code, state) once it has one."),
     req("Only the ones waiting", "GET", "api/v1/admin/orders", query={"status": "pending"},
         token=ADMIN, tests=ok()),
     req("Order summary", "GET", "api/v1/admin/orders/summary",
@@ -635,7 +637,8 @@ items.append(folder("15 · Back office · orders", [
              "status, and sales (count, amount, average, in poisha). `from` and `to` are dates, "
              "both included; leave out `from` for all time. Sales leave out cancelled, returned "
              "and refunded orders."),
-    req("One order", "GET", "api/v1/admin/orders/{{order_id}}", token=ADMIN, tests=ok(),
+    req("One order", "GET", "api/v1/admin/orders/{{order_id}}", token=ADMIN,
+        tests=save("admin_order_number", "['data']['number']"),
         desc="Its lines, history, payments, and `allowed_transitions` - where it may go next "
              "and which permission each step needs."),
     req("Confirm it", "POST", "api/v1/admin/orders/{{order_id}}/status",
@@ -703,13 +706,23 @@ items.append(folder("15 · Back office · orders", [
     req("Blocked and trusted", "GET", "api/v1/admin/contact-rules", token=ADMIN, tests=ok(),
         desc="Filters: `type`, `rule`, `q`."),
     req("Remove the rule", "DELETE", "api/v1/admin/contact-rules/{{contact_rule_id}}", token=ADMIN, tests=ok(204)),
+    req("Scan to return", "POST", "api/v1/admin/returns/scan",
+        body={"number": "{{guest_order_number}}", "note": "Customer refused"}, token=ADMIN, tests=ok(409),
+        desc="The returns tab: a **shipped or delivered** order becomes Returned and its stock goes "
+             "back; its parcel stops being tracked. Needs `orders.refund`. The order scanned here is "
+             "still pending, so this answers 409 INVALID_ORDER_TRANSITION."),
     req("Courier webhook", "POST", "api/v1/couriers/steadfast/webhook/{{courier_webhook_secret}}",
         body={"notification_type": "delivery_status", "consignment_id": 1424107, "status": "delivered"},
         tests=ok(202),
         desc="Called by the courier's server, not the frontend. Only the parcel's reference is read; "
              "the courier's API is then asked where it really is. 202 whether or not the parcel is known."),
-    req("Shipped", "POST", "api/v1/admin/orders/{{order_id}}/status",
-        body={"status": "shipped"}, token=ADMIN, tests=ok()),
+    req("Scan to shipping", "POST", "api/v1/admin/shipments/scan",
+        body={"number": "{{admin_order_number}}"}, token=ADMIN, tests=ok(201),
+        desc="The shipment screen's scanner: `number` is what the invoice barcode carries. Only a "
+             "**packed** order. With `courier` it is booked with that courier (Steadfast at once; "
+             "Pathao and RedX first answer 200 `result: needs_area` with the fields to send back, "
+             "e.g. `city_id`/`zone_id`); without one, as here, it is shipped by hand. Answers 201 "
+             "`result: shipped` with the order. Needs `orders.fulfil`."),
     req("Delivered", "POST", "api/v1/admin/orders/{{order_id}}/status",
         body={"status": "delivered"}, token=ADMIN, tests=ok(),
         desc="A delivered order puts its products on the customer's \"rate what you bought\" list - folder 09."),
@@ -1098,7 +1111,7 @@ collection = {
         ("order_subject", "App%5CModels%5COrder"),
         ("variant_id", ""), ("product_id", ""), ("cart_item_id", ""),
         ("address_id", ""), ("new_address_id", ""), ("district_id", ""),
-        ("token_id", ""), ("order_number", ""), ("guest_order_number", ""), ("order_id", ""),
+        ("token_id", ""), ("order_number", ""), ("admin_order_number", ""), ("guest_order_number", ""), ("order_id", ""),
         ("category_id", ""), ("new_category_id", ""),
         ("option_type_id", ""), ("new_option_type_id", ""),
         ("brand_id", ""), ("new_product_id", ""), ("media_id", ""), ("import_id", ""),

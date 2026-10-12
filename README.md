@@ -397,11 +397,13 @@ that prefix and keep their paths.
 
 | Method | Path | Permission | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/admin/orders` | `orders.view` | Orders, filtered by status, payment, date or `q` |
+| `GET` | `/api/v1/admin/orders` | `orders.view` | Orders, filtered by status, payment, date, `product`, `courier` or `q` |
 | `GET` | `/api/v1/admin/orders/summary` | `orders.view` | Counts for a period (`from`, `to`): orders per step and per payment status, sales total and average |
 | `GET` | `/api/v1/admin/orders/{id}` | `orders.view` | One order, its lines, history and allowed next steps |
 | `POST` | `/api/v1/admin/orders/{id}/status` | depends | Move the order on (see below) |
 | `POST` | `/api/v1/admin/orders/{id}/payment` | `orders.update` | Mark paid or unpaid (`payment_status`), at any time; marking paid confirms a pending order |
+| `POST` | `/api/v1/admin/shipments/scan` | `orders.fulfil` | Scan an invoice barcode to ship a packed order (with a courier or by hand) |
+| `POST` | `/api/v1/admin/returns/scan` | `orders.refund` | Scan an invoice barcode to return a shipped or delivered order |
 | `POST` | `/api/v1/admin/orders/{id}/shipment` | `orders.fulfil` | Book a packed order with a courier; it becomes Shipped |
 | `POST` | `/api/v1/admin/orders/{id}/shipment/sync` | `orders.fulfil` | Ask the courier where the parcel is now |
 | `GET` | `/api/v1/admin/orders/{id}/invoice` | `orders.view` | The invoice, as a PDF |

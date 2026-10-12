@@ -6260,7 +6260,7 @@
                 "orders"
               ]
             },
-            "description": "Filters: status, payment_status, payment_method, source, customer_id, zone_id, from, to, and `q` (order number, mobile number or name)."
+            "description": "Filters: status, payment_status, payment_method, source, customer_id, zone_id, from, to, `product` (name or SKU on the order), `courier`, and `q` (order number, mobile number or name). Each row carries its `shipment` (courier, consignment, tracking code, state) once it has one."
           },
           "event": [
             {
@@ -6406,7 +6406,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('admin_order_number', pm.response.json()['data']['number']);"
                 ]
               }
             }
@@ -7348,6 +7349,60 @@
           ]
         },
         {
+          "name": "Scan to return",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/returns/scan",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "returns",
+                "scan"
+              ]
+            },
+            "description": "The returns tab: a **shipped or delivered** order becomes Returned and its stock goes back; its parcel stops being tracked. Needs `orders.refund`. The order scanned here is still pending, so this answers 409 INVALID_ORDER_TRANSITION.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"number\": \"{{guest_order_number}}\",\n  \"note\": \"Customer refused\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Courier webhook",
           "request": {
             "method": "POST",
@@ -7399,7 +7454,7 @@
           ]
         },
         {
-          "name": "Shipped",
+          "name": "Scan to shipping",
           "request": {
             "method": "POST",
             "header": [
@@ -7417,7 +7472,7 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/v1/admin/orders/{{order_id}}/status",
+              "raw": "{{base_url}}/api/v1/admin/shipments/scan",
               "host": [
                 "{{base_url}}"
               ],
@@ -7425,14 +7480,14 @@
                 "api",
                 "v1",
                 "admin",
-                "orders",
-                "{{order_id}}",
-                "status"
+                "shipments",
+                "scan"
               ]
             },
+            "description": "The shipment screen's scanner: `number` is what the invoice barcode carries. Only a **packed** order. With `courier` it is booked with that courier (Steadfast at once; Pathao and RedX first answer 200 `result: needs_area` with the fields to send back, e.g. `city_id`/`zone_id`); without one, as here, it is shipped by hand. Answers 201 `result: shipped` with the order. Needs `orders.fulfil`.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"shipped\"\n}",
+              "raw": "{\n  \"number\": \"{{admin_order_number}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7446,7 +7501,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                  "pm.test('status 201', () => pm.response.to.have.status(201));"
                 ]
               }
             }
@@ -12106,6 +12161,11 @@
     },
     {
       "key": "order_number",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "admin_order_number",
       "value": "",
       "type": "string"
     },

@@ -499,4 +499,152 @@ class ShipmentTest extends ApiTestCase
         $this->withToken($viewer)->getJson(route('api.v1.admin.couriers.available'))->assertForbidden();
         $this->withToken($viewer)->getJson(route('api.v1.admin.couriers.areas', 'redx'))->assertForbidden();
     }
+
+    public function test_scanning_a_packed_order_books_it_with_the_chosen_courier(): void
+    {
+        $this->steadfast();
+        $order = $this->order();
+        $token = $this->packer();
+
+        Http::fake(['*/create_order' => Http::response(['status' => 200, 'consignment' => ['consignment_id' => 555, 'tracking_code' => 'SCAN1']])]);
+
+        // Scanners can add spaces or send lower case.
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.shipments.scan'), ['courier' => 'steadfast', 'number' => ' '.strtolower($order->number).' '])
+            ->assertCreated()
+            ->assertJsonPath('data.result', 'shipped')
+            ->assertJsonPath('data.order.status', 'shipped')
+            ->assertJsonPath('data.order.shipment.consignment_id', '555');
+
+        // The same parcel scanned twice is not booked twice.
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.shipments.scan'), ['courier' => 'steadfast', 'number' => $order->number])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'ORDER_NOT_SHIPPABLE');
+
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.shipments.scan'), ['courier' => 'steadfast', 'number' => $this->order(OrderStatus::Processing)->number])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'ORDER_NOT_SHIPPABLE');
+
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.shipments.scan'), ['courier' => 'steadfast', 'number' => 'NO-SUCH-ORDER'])
+            ->assertNotFound();
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_a_scan_for_pathao_asks_for_the_area_first(): void
+    {
+        $this->pathao();
+        $order = $this->order();
+        $token = $this->packer();
+
+        Http::fake([
+            '*/aladdin/api/v1/issue-token' => Http::response(['expires_in' => 432000, 'access_token' => 'pathao-access']),
+            '*/aladdin/api/v1/orders' => Http::response(['data' => ['consignment_id' => 'DL1', 'order_status' => 'Pending', 'delivery_fee' => 60]]),
+        ]);
+
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.shipments.scan'), ['courier' => 'pathao', 'number' => $order->number])
+            ->assertOk()
+            ->assertJsonPath('data.result', 'needs_area')
+            ->assertJsonPath('data.missing', ['city_id', 'zone_id'])
+            ->assertJsonPath('data.order.number', $order->number);
+
+        Http::assertNothingSent();
+        $this->assertSame(OrderStatus::Packed, $order->refresh()->status);
+
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.shipments.scan'), ['courier' => 'pathao', 'number' => $order->number, 'city_id' => 1, 'zone_id' => 298])
+            ->assertCreated()
+            ->assertJsonPath('data.result', 'shipped')
+            ->assertJsonPath('data.order.shipment.consignment_id', 'DL1');
+    }
+
+    public function test_a_scan_without_a_courier_ships_it_by_hand(): void
+    {
+        $order = $this->order();
+
+        $this->withToken($this->packer())
+            ->postJson(route('api.v1.admin.shipments.scan'), ['number' => $order->number])
+            ->assertCreated()
+            ->assertJsonPath('data.order.status', 'shipped')
+            ->assertJsonPath('data.order.shipment', null);
+
+        $this->assertSame('Shipped by hand (scanned)', $order->history()->reorder('id', 'desc')->value('note'));
+    }
+
+    public function test_scanning_a_return_puts_the_order_and_its_stock_back(): void
+    {
+        $variant = $this->variant(stock: 10);
+        $shipped = $this->order(OrderStatus::Shipped, variant: $variant);
+        $shipment = $this->shipment($shipped, CourierName::Steadfast, '901');
+        $this->assertSame(8, $variant->refresh()->stock);
+
+        $returner = $this->tokenFor(User::factory()->withPermissions(PermissionName::OrdersView, PermissionName::OrdersRefund)->create());
+
+        $this->withToken($returner)
+            ->postJson(route('api.v1.admin.returns.scan'), ['number' => $shipped->number, 'note' => 'Customer refused'])
+            ->assertOk()
+            ->assertJsonPath('data.result', 'returned')
+            ->assertJsonPath('data.order.status', 'returned');
+
+        $this->assertSame(10, $variant->refresh()->stock);
+        $this->assertSame(ShipmentState::Returned, $shipment->refresh()->state);
+        $this->assertNotNull($shipment->finished_at);
+
+        // A delivered order can come back too; a packed one has nothing to return.
+        $delivered = $this->order(OrderStatus::Shipped);
+        app(OrderStatusService::class)->transition($delivered, OrderStatus::Delivered);
+
+        $this->withToken($returner)->postJson(route('api.v1.admin.returns.scan'), ['number' => $delivered->number])->assertOk();
+
+        $this->withToken($returner)
+            ->postJson(route('api.v1.admin.returns.scan'), ['number' => $this->order()->number])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'INVALID_ORDER_TRANSITION');
+
+        // Shipping is not the same job as taking returns.
+        $this->asFreshRequest()->withToken($this->packer())
+            ->postJson(route('api.v1.admin.returns.scan'), ['number' => $shipped->number])
+            ->assertForbidden();
+    }
+
+    public function test_the_order_list_filters_by_product_and_courier(): void
+    {
+        $sent = $this->order(OrderStatus::Shipped);
+        $this->shipment($sent, CourierName::Redx, 'RX1');
+        $this->order();
+
+        $product = $sent->items()->firstOrFail();
+        $token = $this->tokenFor(User::factory()->withPermissions(PermissionName::OrdersView)->create());
+
+        $this->withToken($token)
+            ->getJson(route('api.v1.admin.orders.index', ['courier' => 'redx']))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.shipment.courier', 'redx')
+            ->assertJsonPath('data.0.shipment.consignment_id', 'RX1');
+
+        $this->withToken($token)
+            ->getJson(route('api.v1.admin.orders.index', ['product' => $product->sku]))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.number', $sent->number);
+    }
+
+    public function test_the_invoice_carries_the_order_number_as_a_barcode(): void
+    {
+        $order = $this->order();
+
+        $html = (fn (): string => $this->html($order))->call(app(\App\Services\Orders\InvoiceRenderer::class));
+
+        $this->assertStringContainsString('<barcode code="'.$order->number.'" type="C128B"', $html);
+
+        $this->withToken($this->tokenFor(User::factory()->withPermissions(PermissionName::OrdersView)->create()))
+            ->get(route('api.v1.admin.orders.invoice', $order))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+    }
 }
