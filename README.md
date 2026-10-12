@@ -243,6 +243,7 @@ are created in the back office (`/api/v1/staff`).
 | `GET` | `/api/v1/faqs` | – | Published questions and answers |
 | `GET` | `/api/v1/sitemap?type=` | – | Slugs for sitemap.xml (`products`, `categories`, `brands`, `pages`) |
 | `POST` | `/api/v1/contact` | optional | Send a message to the shop |
+| `POST` | `/api/v1/business-applications` | optional | Apply to buy wholesale: business and contact details, trade licence, NID (multipart) |
 | `POST` | `/api/v1/newsletter/subscribe` | – | Join the mailing list |
 | `POST` | `/api/v1/newsletter/unsubscribe` | – | Leave it, by the token in the email |
 | `POST` | `/api/v1/track/view` | – | Note a page or product view (counted after the response) |
@@ -480,6 +481,11 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/faqs` | `content.view` | Questions and answers |
 | `POST`/`PUT`/`DELETE` | `/api/v1/admin/faqs[/{id}]` | `content.create`/`update`/`delete` | Manage them |
 | `GET` | `/api/v1/admin/contact-messages` | `content.view` | The contact form's inbox (`unread=1`) |
+| `GET` | `/api/v1/admin/business-applications` | `business-applications.view` | Wholesale applications (`status`, `q`) |
+| `GET` | `/api/v1/admin/business-applications/{id}` | `business-applications.view` | One application with its documents |
+| `GET` | `/api/v1/admin/business-applications/{id}/documents/{doc}` | `business-applications.view` | Open a trade licence or NID file |
+| `PUT` | `/api/v1/admin/business-applications/{id}` | `business-applications.update` | Status (new, contacted, approved, rejected) and internal note |
+| `DELETE` | `/api/v1/admin/business-applications/{id}` | `business-applications.delete` | Delete it; its documents are erased |
 | `GET` | `/api/v1/admin/contact-messages/{id}` | `content.view` | One message |
 | `POST` | `/api/v1/admin/contact-messages/{id}/replied` | `content.update` | Mark one answered |
 | `DELETE` | `/api/v1/admin/contact-messages/{id}` | `content.delete` | Delete one |
@@ -649,6 +655,16 @@ reversibly, which is not the same as rejecting it, and both leave the rating
 correct. The shop can also edit a review - the owner asked for this, mostly to
 take a phone number out of one - which marks it as edited and keeps the
 original wording in the activity log.
+
+**Business applications are a form, not B2B.** Anybody may apply to buy
+wholesale (owner's request, 2026-10-12): business and contact details, the
+trade licence (1-3 files) and both sides of the NID, JPG/PNG/WebP/PDF up to
+4 MB each, in one multipart request. Staff are emailed and work through the
+list. **The documents never get a public link**: they are kept on the private
+disk under random names, served only through the back office to
+`business-applications.view`, every opening is logged, and deleting an
+application erases them. Business accounts and prices are still not built;
+"approved" is only a label until they are.
 
 **The contact form and the newsletter box** are the only things anyone at all
 can write to, so both carry a honeypot field (`website`, which must be empty)

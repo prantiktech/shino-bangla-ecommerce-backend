@@ -811,7 +811,10 @@ crontab -e        # as deploy, not www-data
 ```
 
 Also back up `storage/app/public` - the uploaded product images live there and
-are not in the database.
+are not in the database - and `storage/app/private`, which holds the trade
+licences and national ID cards from business applications. Those are personal
+documents: keep the backup copies encrypted and access to them as tight as on
+the server.
 
 **Copy both off the server.** A backup on the same machine is not a backup:
 rclone to object storage, or pull them nightly to another box. And restore one

@@ -4,6 +4,7 @@ use App\Enums\CourierName;
 use App\Http\Controllers\Api\V1\Admin\ActivityLogController;
 use App\Http\Controllers\Api\V1\Admin\BannerController;
 use App\Http\Controllers\Api\V1\Admin\BrandController;
+use App\Http\Controllers\Api\V1\Admin\BusinessApplicationController as AdminBusinessApplicationController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\ContactMessageController as AdminContactMessageController;
 use App\Http\Controllers\Api\V1\Admin\CouponController;
@@ -60,6 +61,7 @@ use App\Http\Controllers\Api\V1\Shop\RecentlyViewedController;
 use App\Http\Controllers\Api\V1\Shop\ShippingController;
 use App\Http\Controllers\Api\V1\Shop\WishlistController;
 use App\Http\Controllers\Api\V1\StaffController;
+use App\Http\Controllers\Api\V1\Storefront\BusinessApplicationController;
 use App\Http\Controllers\Api\V1\Storefront\ContactMessageController;
 use App\Http\Controllers\Api\V1\Storefront\ContentController;
 use App\Http\Controllers\Api\V1\Storefront\HomeController;
@@ -152,6 +154,15 @@ Route::name('catalog.')->middleware(['throttle:catalog', 'cache.public:60,300'])
 Route::post('contact', [ContactMessageController::class, 'store'])
     ->middleware(['optional.auth', 'throttle:contact'])
     ->name('contact.store');
+
+/*
+ * Business applications: the wholesale enquiry form, with the trade licence
+ * and national ID attached. Open to anybody, signed in or not; the documents
+ * go to private storage, never to a public link.
+ */
+Route::post('business-applications', [BusinessApplicationController::class, 'store'])
+    ->middleware(['optional.auth', 'throttle:business-application'])
+    ->name('business-applications.store');
 
 Route::post('newsletter/subscribe', [NewsletterController::class, 'subscribe'])
     ->middleware('throttle:contact')
@@ -1039,6 +1050,34 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
     Route::post('reports/{type}/exports', [ReportController::class, 'export'])
         ->middleware('permission:reports.export')
         ->name('reports.exports.store');
+
+    /*
+     * Business applications from the wholesale form. The documents are
+     * served only from here, to staff with `business-applications.view`.
+     */
+    Route::get('business-applications', [AdminBusinessApplicationController::class, 'index'])
+        ->middleware('permission:business-applications.view')
+        ->name('business-applications.index');
+
+    Route::get('business-applications/{application}', [AdminBusinessApplicationController::class, 'show'])
+        ->middleware('permission:business-applications.view')
+        ->whereNumber('application')
+        ->name('business-applications.show');
+
+    Route::get('business-applications/{application}/documents/{document}', [AdminBusinessApplicationController::class, 'document'])
+        ->middleware('permission:business-applications.view')
+        ->whereNumber(['application', 'document'])
+        ->name('business-applications.documents.show');
+
+    Route::put('business-applications/{application}', [AdminBusinessApplicationController::class, 'update'])
+        ->middleware('permission:business-applications.update')
+        ->whereNumber('application')
+        ->name('business-applications.update');
+
+    Route::delete('business-applications/{application}', [AdminBusinessApplicationController::class, 'destroy'])
+        ->middleware('permission:business-applications.delete')
+        ->whereNumber('application')
+        ->name('business-applications.destroy');
 
     Route::get('activity-log', [ActivityLogController::class, 'index'])
         ->middleware('permission:activity-log.view')

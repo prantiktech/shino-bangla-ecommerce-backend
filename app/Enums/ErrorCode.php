@@ -93,6 +93,9 @@ enum ErrorCode: string
     /** The order has gone too far to be cancelled by the customer. */
     case OrderNotCancellable = 'ORDER_NOT_CANCELLABLE';
 
+    /** This mobile number already has a business application under review. */
+    case BusinessApplicationExists = 'BUSINESS_APPLICATION_EXISTS';
+
     /** The customer has already reviewed this product. */
     case ReviewExists = 'REVIEW_EXISTS';
 

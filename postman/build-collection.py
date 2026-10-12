@@ -372,6 +372,28 @@ items.append(folder("10 · Contact & newsletter", [
         tests=ok(201),
         desc="Needs an email address or a mobile number - a message nobody can answer helps "
              "nobody. `website` is a honeypot and must stay empty."),
+    req("Apply for a business account", "POST", "api/v1/business-applications",
+        formdata=[{"key": "business_name", "value": "Rahman Safety Traders", "type": "text"},
+                  {"key": "business_type", "value": "proprietorship", "type": "text"},
+                  {"key": "trade_license_number", "value": "TRAD/DNCC/012345/2026", "type": "text"},
+                  {"key": "bin_tin", "value": "000123456-0101", "type": "text"},
+                  {"key": "business_address", "value": "Shop 14, Nawabpur Road", "type": "text"},
+                  {"key": "district_id", "value": "{{district_id}}", "type": "text"},
+                  {"key": "interested_in", "value": "Fire extinguishers, about 50 a month", "type": "text"},
+                  {"key": "contact_name", "value": "Abdur Rahman", "type": "text"},
+                  {"key": "designation", "value": "Proprietor", "type": "text"},
+                  {"key": "phone", "value": "01712345678", "type": "text"},
+                  {"key": "email", "value": "rahman@example.com", "type": "text"},
+                  {"key": "message", "value": "We supply offices in Old Dhaka.", "type": "text"}]
+                 + file_field("trade_license[]") + file_field("nid_front") + file_field("nid_back"),
+        tests=ok(201),
+        desc="Anybody, signed in or not (a signed-in customer's application is linked to their "
+             "account). One multipart form: business and contact details plus the trade licence "
+             "(1-3 files as `trade_license[]`, or one as `trade_license`) and both sides of the "
+             "NID. JPG, PNG, WebP or PDF, 4 MB each. `business_type`: proprietorship, partnership, "
+             "limited_company or other. A second application from a mobile number whose first is "
+             "still open is 409 BUSINESS_APPLICATION_EXISTS. `website` is a honeypot. Five an "
+             "hour per address."),
     req("Join the mailing list", "POST", "api/v1/newsletter/subscribe",
         body={"email": "reader@example.com"},
         tests=ok(202), desc="Answers the same way whether or not the address was already on it."),
@@ -684,6 +706,26 @@ items.append(folder("16 · Back office · customers", [
         desc="Their orders stay - those are the shop's records too - but stop naming an "
              "account. Deletes the shopper registered in folder 02, so the demo customer "
              "survives for the next run."),
+    req("Business applications", "GET", "api/v1/admin/business-applications", token=ADMIN,
+        tests=save("business_application_id", "['data'][0]['id']"),
+        desc="From the wholesale form, newest first. `status` (new, contacted, approved, rejected) "
+             "and `q` (business, contact, mobile, trade licence no.) filter; `meta.new` counts "
+             "the ones nobody has looked at."),
+    req("One application", "GET", "api/v1/admin/business-applications/{{business_application_id}}",
+        token=ADMIN, tests=save("business_document_id", "['data']['documents'][0]['id']"),
+        desc="With its documents, each with a back-office `url` - there is no public link."),
+    req("Open a document", "GET",
+        "api/v1/admin/business-applications/{{business_application_id}}/documents/{{business_document_id}}",
+        token=ADMIN, tests=ok(),
+        desc="The file itself, shown inline (image or PDF). Needs the token and "
+             "`business-applications.view`; every opening is in the activity log."),
+    req("Record progress", "PUT", "api/v1/admin/business-applications/{{business_application_id}}",
+        body={"status": "contacted", "admin_note": "Called, sending a price list"}, token=ADMIN, tests=ok(),
+        desc="Status and/or an internal note the applicant never sees. Approving is only a label "
+             "until business accounts exist."),
+    req("Delete an application", "DELETE", "api/v1/admin/business-applications/{{business_application_id}}",
+        token=ADMIN, tests=ok(204),
+        desc="Soft-deletes the application and erases its documents for good."),
 ]))
 
 items.append(folder("17 · Back office · discounts", [
@@ -1019,7 +1061,7 @@ collection = {
         ("option_type_id", ""), ("new_option_type_id", ""),
         ("brand_id", ""), ("new_product_id", ""), ("media_id", ""), ("import_id", ""),
         ("purchase_id", ""), ("customer_id", ""), ("coupon_id", ""), ("flash_sale_id", ""),
-        ("zone_id", ""), ("new_zone_id", ""), ("review_id", ""),
+        ("zone_id", ""), ("new_zone_id", ""), ("review_id", ""), ("business_application_id", ""), ("business_document_id", ""),
         ("reviewable_product_id", ""),
         ("section_id", ""), ("new_section_id", ""), ("banner_id", ""),
         ("page_id", ""), ("faq_id", ""), ("message_id", ""), ("campaign_id", ""),

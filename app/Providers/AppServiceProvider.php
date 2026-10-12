@@ -284,6 +284,12 @@ class AppServiceProvider extends ServiceProvider
 
         // The contact form and the newsletter box are the two things anybody
         // at all can write to, so they are kept deliberately slow.
+        // The business application form carries five files of up to 4 MB, so
+        // it is limited per hour rather than per minute.
+        RateLimiter::for('business-application', static fn (Request $request): Limit => Limit::perHour(
+            (int) config('security.rate_limits.business_application')
+        )->by('business-application:'.$request->ip()));
+
         RateLimiter::for('contact', static fn (Request $request): Limit => Limit::perMinute(
             (int) config('security.rate_limits.contact')
         )->by('contact:'.$request->ip()));

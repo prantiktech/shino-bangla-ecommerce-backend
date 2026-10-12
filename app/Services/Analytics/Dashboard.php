@@ -219,6 +219,7 @@ class Dashboard
             'on_hold_orders' => Order::query()->where('status', OrderStatus::OnHold)->count(),
             'pending_reviews' => Review::query()->where('status', ReviewStatus::Pending)->count(),
             'unread_messages' => DB::table('contact_messages')->whereNull('deleted_at')->where('is_read', false)->count(),
+            'new_business_applications' => DB::table('business_applications')->whereNull('deleted_at')->where('status', 'new')->count(),
             'out_of_stock' => ProductVariant::query()->where('is_active', true)->where('stock', '<=', 0)->count(),
         ];
     }

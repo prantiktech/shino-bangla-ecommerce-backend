@@ -97,6 +97,10 @@ enum PermissionName: string
 
     case ActivityLogView = 'activity-log.view';
 
+    case BusinessApplicationsView = 'business-applications.view';
+    case BusinessApplicationsUpdate = 'business-applications.update';
+    case BusinessApplicationsDelete = 'business-applications.delete';
+
     /**
      * Every permission name, in declaration order.
      *
