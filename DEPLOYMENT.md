@@ -469,10 +469,13 @@ MAIL_HOST=smtp.yourprovider.com
 MAIL_PORT=587
 MAIL_USERNAME=your-smtp-username
 MAIL_PASSWORD=your-smtp-password
-MAIL_SCHEME=tls
+MAIL_SCHEME=smtp                # port 587 upgrades to TLS by itself; use smtps only with port 465
 MAIL_FROM_ADDRESS="no-reply@yourdomain.com"
 MAIL_FROM_NAME="${APP_NAME}"
 ```
+
+`MAIL_SCHEME` is `smtp` or `smtps`, nothing else: this Laravel version rejects
+`tls` (the old `MAIL_ENCRYPTION` value) and then no mail goes out at all.
 
 Then add the provider's SPF and DKIM records to your domain's DNS, or the mail
 will still be filtered.
