@@ -11,11 +11,16 @@ use Illuminate\Support\Facades\Log;
 /**
  * FraudChecker (fraudchecker.link): one GET to the API URL the owner entered,
  * with the API key and the number in the query string, answering how the
- * number's parcels went with each courier.
+ * number's parcels went with each courier:
  *
- * Its "cancelled" parcels are ones the courier carried and brought back -
- * what the rest of the API calls returned. Its own risk wording ("Low Risk")
- * is passed through as `risk`.
+ *     {"mobile_number": "01712345678", "total_parcels": 8, "total_delivered": 7,
+ *      "total_cancel": 1, "apis": {"Steadfast": {"courier_name": "Steadfast",
+ *      "total_parcels": 8, "total_delivered_parcels": 7, "total_cancelled_parcels": 1}}}
+ *
+ * The answer carries no success flag, delivery rate or risk wording, so a
+ * report is any successful answer with a parcel count, the rate is worked out
+ * here, and `risk` stays null. Its "cancelled" parcels are ones the courier
+ * carried and brought back - what the rest of the API calls returned.
  *
  * The key travels in the URL, so neither the URL nor the client's exception
  * message is ever logged or repeated in an error.
@@ -34,29 +39,31 @@ class FraudCheckerProvider implements FraudCheckProvider
         $body = $this->ask($this->localNumber($phone));
 
         $total = $this->count($body['total_parcels'] ?? null);
-        $rate = $body['delivery_rate'] ?? null;
+        $delivered = $this->count($body['total_delivered'] ?? null);
 
         $couriers = [];
 
-        foreach (is_array($body['couriers'] ?? null) ? $body['couriers'] : [] as $name => $figures) {
+        foreach (is_array($body['apis'] ?? null) ? $body['apis'] : [] as $key => $figures) {
             if (! is_array($figures)) {
                 continue;
             }
 
+            $name = $figures['courier_name'] ?? null;
+
             $couriers[] = [
-                'name' => (string) $name,
-                'total' => $this->count($figures['total'] ?? null),
-                'delivered' => $this->count($figures['delivered'] ?? null),
-                'returned' => $this->count($figures['cancelled'] ?? null),
+                'name' => is_string($name) && $name !== '' ? $name : (string) $key,
+                'total' => $this->count($figures['total_parcels'] ?? null),
+                'delivered' => $this->count($figures['total_delivered_parcels'] ?? null),
+                'returned' => $this->count($figures['total_cancelled_parcels'] ?? null),
             ];
         }
 
         return [
             'total' => $total,
-            'delivered' => $this->count($body['total_delivered'] ?? null),
-            'returned' => $this->count($body['total_cancelled'] ?? null),
-            'success_rate' => $total > 0 && is_numeric($rate) ? (int) round((float) $rate) : null,
-            'risk' => is_string($body['risk_status'] ?? null) ? $body['risk_status'] : null,
+            'delivered' => $delivered,
+            'returned' => $this->count($body['total_cancel'] ?? null),
+            'success_rate' => $total > 0 ? (int) round($delivered / $total * 100) : null,
+            'risk' => null,
             'couriers' => $couriers,
         ];
     }
@@ -83,7 +90,7 @@ class FraudCheckerProvider implements FraudCheckProvider
         $body = $response->json();
         $body = is_array($body) ? $body : [];
 
-        if ($response->failed() || ($body['success'] ?? false) !== true) {
+        if ($response->failed() || ($body['success'] ?? null) === false || ! is_numeric($body['total_parcels'] ?? null)) {
             Log::warning('Fraud-check provider refused a lookup', [
                 'provider' => $this->account->provider->value,
                 'status' => $response->status(),

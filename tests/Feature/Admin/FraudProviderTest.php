@@ -109,17 +109,16 @@ class FraudProviderTest extends ApiTestCase
 
     public function test_the_button_asks_fraudchecker_and_shows_its_figures(): void
     {
+        // The shape FraudChecker really answers with: no success flag, rate or risk wording.
         Http::fake(['fraudchecker.link/*' => Http::response([
-            'success' => true,
-            'phone' => '01712345678',
+            'mobile_number' => '01712345678',
             'total_parcels' => 18,
             'total_delivered' => 16,
-            'total_cancelled' => 2,
-            'delivery_rate' => 88.89,
-            'risk_status' => 'Low Risk',
-            'couriers' => [
-                'Pathao' => ['total' => 10, 'delivered' => 9, 'cancelled' => 1],
-                'Steadfast' => ['total' => 8, 'delivered' => 7, 'cancelled' => 1],
+            'total_cancel' => 2,
+            'apis' => [
+                'Pathao' => ['courier_name' => 'Pathao', 'total_parcels' => 10, 'total_delivered_parcels' => 9, 'total_cancelled_parcels' => 1],
+                'CarryBee' => ['courier_name' => 'Carrybee', 'total_parcels' => 0, 'total_delivered_parcels' => 0, 'total_cancelled_parcels' => 0, 'status' => 'found'],
+                'Steadfast' => ['courier_name' => 'Steadfast', 'total_parcels' => 8, 'total_delivered_parcels' => 7, 'total_cancelled_parcels' => 1],
             ],
         ])]);
 
@@ -141,9 +140,10 @@ class FraudProviderTest extends ApiTestCase
             ->assertJsonPath('data.provider.delivered', 16)
             ->assertJsonPath('data.provider.returned', 2)
             ->assertJsonPath('data.provider.success_rate', 89)
-            ->assertJsonPath('data.provider.risk', 'Low Risk')
+            ->assertJsonPath('data.provider.risk', null)
             ->assertJsonPath('data.provider.couriers', [
                 ['name' => 'Pathao', 'total' => 10, 'delivered' => 9, 'returned' => 1],
+                ['name' => 'Carrybee', 'total' => 0, 'delivered' => 0, 'returned' => 0],
                 ['name' => 'Steadfast', 'total' => 8, 'delivered' => 7, 'returned' => 1],
             ]);
 
@@ -162,7 +162,8 @@ class FraudProviderTest extends ApiTestCase
         Http::fake(['fraudchecker.link/*' => Http::sequence()
             ->push(['success' => false, 'message' => 'Insufficient balance'])
             ->push(['success' => false, 'message' => 'Invalid API key'], 401)
-            ->pushFailedConnection()]);
+            ->pushFailedConnection()
+            ->push('<html>Maintenance</html>')]);
 
         $response = $this->withToken($token)->getJson($lookup)
             ->assertStatus(503)
@@ -178,6 +179,11 @@ class FraudProviderTest extends ApiTestCase
             ->assertStatus(503)
             ->assertJsonPath('message', 'FraudChecker did not answer. Try again in a minute.');
         $this->assertStringNotContainsString(self::API_KEY, $response->getContent() ?: '');
+
+        // A 200 that carries no parcel figures is not a report.
+        $this->withToken($token)->getJson($lookup)
+            ->assertStatus(503)
+            ->assertJsonPath('message', 'FraudChecker could not check this number right now.');
     }
 
     public function test_switching_it_off_disconnects_the_button(): void
