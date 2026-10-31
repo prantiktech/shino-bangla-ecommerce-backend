@@ -12,7 +12,9 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Inventory\StockService;
+use App\Services\Money\Money;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * Moves an order from one status to the next, and changes whether it is paid.
@@ -97,11 +99,20 @@ class OrderStatusService
     {
         $this->changePaymentStatus($order, PaymentStatus::Paid, $actor, $note);
 
-        if ($order->status === OrderStatus::Pending) {
-            $this->transition($order, OrderStatus::Confirmed, $actor, $note ?? 'Payment received');
-        }
+        return $this->confirmIfWaiting($order, $actor, $note ?? 'Payment received');
+    }
 
-        return $order->refresh();
+    /**
+     * Record that part of an order has been paid - `$amount` is everything
+     * received so far, in poisha, not just the latest instalment. Like a full
+     * payment, it confirms an order that is still waiting: taking money up
+     * front is how the shop makes sure an order is real.
+     */
+    public function markPartiallyPaid(Order $order, int $amount, ?User $actor = null, ?string $note = null): Order
+    {
+        $this->changePaymentStatus($order, PaymentStatus::PartiallyPaid, $actor, $note, $amount);
+
+        return $this->confirmIfWaiting($order, $actor, $note ?? 'Partial payment received');
     }
 
     /**
@@ -109,40 +120,91 @@ class OrderStatusService
      *
      * Staff may set any status at any time - including back to unpaid after a
      * payment recorded by mistake - so nothing is refused here. Setting the
-     * status it already has changes nothing and logs nothing.
+     * status and amount it already has changes nothing and logs nothing.
+     *
+     * `amount_paid` follows the status: the whole total once paid, nothing
+     * while unpaid, pending or failed, and `$amount` when partially paid - the
+     * one status that needs it. A refund leaves it alone.
+     *
+     * @throws InvalidArgumentException when a partial amount is missing, or is
+     *                                  not more than nothing and less than the total
      */
-    public function changePaymentStatus(Order $order, PaymentStatus $to, ?User $actor = null, ?string $note = null): Order
+    public function changePaymentStatus(Order $order, PaymentStatus $to, ?User $actor = null, ?string $note = null, ?int $amount = null): Order
     {
-        $from = DB::transaction(function () use ($order, $to): ?PaymentStatus {
+        $change = DB::transaction(function () use ($order, $to, $amount): ?array {
             // Locked so the gateway confirming a payment and somebody editing
             // the order at the same moment cannot each overwrite the other.
             $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             $from = $locked->payment_status;
+            $paidBefore = $locked->amount_paid;
+            $paidAfter = $to === PaymentStatus::PartiallyPaid
+                ? $this->partialAmount($locked, $amount)
+                : $to->settledAmount($locked->grand_total) ?? $paidBefore;
 
-            if ($from === $to) {
+            if ($from === $to && $paidBefore === $paidAfter) {
                 return null;
             }
 
-            $order->forceFill(['payment_status' => $to])->save();
+            $order->forceFill(['payment_status' => $to, 'amount_paid' => $paidAfter])->save();
 
-            return $from;
+            return ['status' => $from, 'paid' => $paidBefore];
         });
 
-        if ($from === null) {
+        if ($change === null) {
             return $order;
+        }
+
+        /** @var PaymentStatus $from */
+        $from = $change['status'];
+        $paid = $to === PaymentStatus::PartiallyPaid ? ' (৳'.Money::toTaka($order->amount_paid).' paid)' : '';
+        $old = ['payment_status' => $from->value];
+        $new = ['payment_status' => $to->value];
+
+        // The amount is logged only when it moved, so a refund or a failed
+        // attempt reads the way it always has.
+        if ($change['paid'] !== $order->amount_paid) {
+            $old['amount_paid'] = $change['paid'];
+            $new['amount_paid'] = $order->amount_paid;
         }
 
         $this->audit->record(
             $this->logFor($order, $actor),
             'payment_status',
-            "Order {$order->number}: payment {$from->value} to {$to->value}",
+            "Order {$order->number}: payment {$from->value} to {$to->value}{$paid}",
             subject: $order,
-            changes: ['old' => ['payment_status' => $from->value], 'attributes' => ['payment_status' => $to->value]],
+            changes: ['old' => $old, 'attributes' => $new],
             properties: ['note' => $note],
             causer: $actor,
         );
 
         return $order;
+    }
+
+    /**
+     * An order that is still waiting is confirmed once money has come in.
+     */
+    protected function confirmIfWaiting(Order $order, ?User $actor, string $note): Order
+    {
+        if ($order->status === OrderStatus::Pending) {
+            $this->transition($order, OrderStatus::Confirmed, $actor, $note);
+        }
+
+        return $order->refresh();
+    }
+
+    /**
+     * A partial payment is something, and less than everything - all of it is
+     * simply paid.
+     *
+     * @throws InvalidArgumentException
+     */
+    protected function partialAmount(Order $order, ?int $amount): int
+    {
+        if ($amount === null || $amount < 1 || $amount >= $order->grand_total) {
+            throw new InvalidArgumentException("A partial payment on order {$order->number} must be more than 0 and less than {$order->grand_total} poisha.");
+        }
+
+        return $amount;
     }
 
     /**

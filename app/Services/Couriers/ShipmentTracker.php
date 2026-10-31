@@ -114,7 +114,7 @@ class ShipmentTracker
         if ($collected
             && $shipment->cod_amount > 0
             && $order->payment_method === PaymentMethod::CashOnDelivery
-            && $order->payment_status === PaymentStatus::Unpaid) {
+            && in_array($order->payment_status, [PaymentStatus::Unpaid, PaymentStatus::PartiallyPaid], true)) {
             $this->statuses->changePaymentStatus($order, PaymentStatus::Paid, null, "Cash collected by {$shipment->courier->label()}");
         }
     }

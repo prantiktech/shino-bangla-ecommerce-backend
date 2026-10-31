@@ -645,10 +645,18 @@ items.append(folder("15 · Back office · orders", [
         body={"status": "confirmed", "note": "Confirmed by phone"}, token=ADMIN, tests=ok(),
         desc="Pending → Confirmed → Processing → Packed → Shipped → Delivered. Cancelling and "
              "putting on hold are allowed up to Packed; Returned and Refunded follow delivery."),
+    req("Record an advance", "POST", "api/v1/admin/orders/{{order_id}}/payment",
+        body={"payment_status": "partially_paid", "amount": 10000, "note": "৳100 advance by bKash"},
+        token=ADMIN, tests=ok(),
+        desc="Part of the money taken up front. `amount` is everything received so far, in "
+             "poisha - more than 0 and less than the total; send it again to correct or top it "
+             "up. The order's `totals.amount_paid` and `totals.amount_due` follow, and a courier "
+             "booked afterwards collects only what is due. Confirms an order that is still waiting."),
     req("Record the cash", "POST", "api/v1/admin/orders/{{order_id}}/payment",
         body={"payment_status": "paid", "note": "Cash on delivery collected"}, token=ADMIN, tests=ok(),
-        desc="`payment_status` is `paid` (the default when left out) or `unpaid`. Recording "
-             "payment on an order that is still waiting confirms it as well."),
+        desc="`payment_status` is `paid` (the default when left out), `partially_paid` (with "
+             "`amount`) or `unpaid`. Recording payment on an order that is still waiting confirms "
+             "it as well."),
     req("Take the payment back", "POST", "api/v1/admin/orders/{{order_id}}/payment",
         body={"payment_status": "unpaid", "note": "Recorded on the wrong order"}, token=ADMIN, tests=ok(),
         desc="A payment recorded by mistake can be undone at any time. The order keeps its "

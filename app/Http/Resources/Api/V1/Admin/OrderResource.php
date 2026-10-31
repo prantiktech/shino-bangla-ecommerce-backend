@@ -81,6 +81,8 @@ class OrderResource extends JsonResource
                 'shipping' => $this->shipping_total,
                 'shipping_vat' => $this->shipping_vat,
                 'grand_total' => $this->grand_total,
+                'amount_paid' => $this->amount_paid,
+                'amount_due' => $this->amountDue(),
                 'cost' => $this->whenLoaded('items', fn (): int => (int) $this->items->sum(
                     static fn (OrderItem $item): int => ($item->unit_cost ?? 0) * $item->quantity,
                 )),

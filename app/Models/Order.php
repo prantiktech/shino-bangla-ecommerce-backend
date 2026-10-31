@@ -52,6 +52,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $shipping_total
  * @property int $shipping_vat
  * @property int $grand_total
+ * @property int $amount_paid
  * @property string $currency
  * @property int $weight_grams
  * @property string|null $customer_note
@@ -89,6 +90,7 @@ class Order extends Model
             'shipping_total' => 'integer',
             'shipping_vat' => 'integer',
             'grand_total' => 'integer',
+            'amount_paid' => 'integer',
             'weight_grams' => 'integer',
             'payment_expires_at' => 'datetime',
             'stock_released_at' => 'datetime',
@@ -97,6 +99,15 @@ class Order extends Model
             'delivered_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
+    }
+
+    /**
+     * What the customer still owes: the total, less what has been paid. Never
+     * below nothing.
+     */
+    public function amountDue(): int
+    {
+        return max(0, $this->grand_total - $this->amount_paid);
     }
 
     /**

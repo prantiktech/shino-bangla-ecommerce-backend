@@ -5,7 +5,6 @@ namespace App\Services\Couriers;
 use App\Enums\ActivityLogName;
 use App\Enums\CourierName;
 use App\Enums\OrderStatus;
-use App\Enums\PaymentStatus;
 use App\Enums\ShipmentState;
 use App\Exceptions\InvalidOrderTransitionException;
 use App\Exceptions\OrderNotShippableException;
@@ -120,8 +119,9 @@ class ShipmentBooker
     }
 
     /**
-     * What the rider should collect: as staff said, or else the whole order
-     * unless it has been paid for already.
+     * What the rider should collect: as staff said, or else whatever is still
+     * owed - the whole order when nothing has been paid, the rest of it after
+     * a partial payment, nothing once it is paid.
      */
     protected function cashToCollect(Order $order, int|string|null $amount): int
     {
@@ -129,9 +129,7 @@ class ShipmentBooker
             return (int) $amount;
         }
 
-        $paid = in_array($order->payment_status, [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded, PaymentStatus::Refunded], true);
-
-        return $paid ? 0 : $order->grand_total;
+        return $order->amountDue();
     }
 
     /**

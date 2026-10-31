@@ -2,6 +2,7 @@
 
 namespace App\Services\Orders;
 
+use App\Enums\PaymentStatus;
 use App\Enums\SettingKey;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -192,7 +193,15 @@ class InvoiceRenderer
         }
 
         // The bold face has no taka sign, so the sign stays regular weight.
-        return $rows.'<tr><td class="grand">Total</td><td class="grand right"><span class="sign">৳</span>'.Money::toTaka($order->grand_total).'</td></tr>';
+        $rows .= '<tr><td class="grand">Total</td><td class="grand right"><span class="sign">৳</span>'.Money::toTaka($order->grand_total).'</td></tr>';
+
+        // Only a partly paid order needs the split; paid and unpaid say it in the payment line.
+        if ($order->payment_status === PaymentStatus::PartiallyPaid) {
+            $rows .= '<tr><td>Paid</td><td class="right">৳'.Money::toTaka($order->amount_paid).'</td></tr>'
+                .'<tr><td class="grand">Due</td><td class="grand right"><span class="sign">৳</span>'.Money::toTaka($order->amountDue()).'</td></tr>';
+        }
+
+        return $rows;
     }
 
     /**
@@ -239,6 +248,6 @@ class InvoiceRenderer
 
     protected function paymentLabel(Order $order): string
     {
-        return e($order->payment_method->label().' - '.$order->payment_status->value);
+        return e($order->payment_method->label().' - '.$order->payment_status->label());
     }
 }

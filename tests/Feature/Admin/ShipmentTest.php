@@ -220,7 +220,7 @@ class ShipmentTest extends ApiTestCase
     {
         $this->steadfast();
         $order = $this->order();
-        $order->forceFill(['payment_status' => PaymentStatus::Paid])->save();
+        $order->forceFill(['payment_status' => PaymentStatus::Paid, 'amount_paid' => $order->grand_total])->save();
 
         Http::fake(['*/create_order' => Http::response(['status' => 200, 'consignment' => ['consignment_id' => 9, 'tracking_code' => 'B']])]);
 
@@ -358,6 +358,42 @@ class ShipmentTest extends ApiTestCase
             && $request['pickup_store_id'] === 55
             && $request['merchant_invoice_id'] === $order->number
             && $request['cash_collection_amount'] === (string) intdiv($order->grand_total + 50, 100));
+    }
+
+    public function test_after_a_partial_payment_the_rider_collects_only_what_is_still_due(): void
+    {
+        $this->steadfast();
+        $order = $this->order();
+        app(OrderStatusService::class)->markPartiallyPaid($order, 50_000);
+
+        Http::fake(['*/create_order' => Http::response(['status' => 200, 'consignment' => ['consignment_id' => 10, 'tracking_code' => 'C']])]);
+
+        $this->withToken($this->packer())
+            ->postJson(route('api.v1.admin.orders.shipment.store', $order), ['courier' => 'steadfast'])
+            ->assertCreated()
+            ->assertJsonPath('data.shipment.cod_amount', 150_000);
+
+        // Steadfast takes taka.
+        Http::assertSent(static fn (Request $request): bool => $request['cod_amount'] === 1500);
+    }
+
+    public function test_a_partly_paid_order_is_paid_once_the_rider_collects_the_rest(): void
+    {
+        $this->steadfast();
+        $order = $this->order(OrderStatus::Shipped);
+        app(OrderStatusService::class)->markPartiallyPaid($order, 50_000);
+        $this->shipment($order, CourierName::Steadfast, '5150');
+
+        Http::fake(['*/status_by_cid/5150' => Http::response(['status' => 200, 'delivery_status' => 'delivered'])]);
+
+        $this->postJson($this->webhook(CourierName::Steadfast), ['consignment_id' => 5150, 'status' => 'delivered'])->assertStatus(202);
+
+        $order->refresh();
+
+        $this->assertSame(OrderStatus::Delivered, $order->status);
+        $this->assertSame(PaymentStatus::Paid, $order->payment_status);
+        $this->assertSame($order->grand_total, $order->amount_paid);
+        $this->assertSame(0, $order->amountDue());
     }
 
     public function test_delivered_moves_the_order_on_and_marks_the_cash_collected(): void

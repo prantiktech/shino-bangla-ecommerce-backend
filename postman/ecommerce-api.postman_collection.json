@@ -6469,6 +6469,61 @@
           ]
         },
         {
+          "name": "Record an advance",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/orders/{{order_id}}/payment",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders",
+                "{{order_id}}",
+                "payment"
+              ]
+            },
+            "description": "Part of the money taken up front. `amount` is everything received so far, in poisha - more than 0 and less than the total; send it again to correct or top it up. The order's `totals.amount_paid` and `totals.amount_due` follow, and a courier booked afterwards collects only what is due. Confirms an order that is still waiting.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payment_status\": \"partially_paid\",\n  \"amount\": 10000,\n  \"note\": \"৳100 advance by bKash\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Record the cash",
           "request": {
             "method": "POST",
@@ -6500,7 +6555,7 @@
                 "payment"
               ]
             },
-            "description": "`payment_status` is `paid` (the default when left out) or `unpaid`. Recording payment on an order that is still waiting confirms it as well.",
+            "description": "`payment_status` is `paid` (the default when left out), `partially_paid` (with `amount`) or `unpaid`. Recording payment on an order that is still waiting confirms it as well.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"payment_status\": \"paid\",\n  \"note\": \"Cash on delivery collected\"\n}",

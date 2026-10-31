@@ -168,21 +168,28 @@ class OrderController extends Controller
     }
 
     /**
-     * Mark an order paid or unpaid. Requires `orders.update`.
+     * Mark an order paid, partially paid or unpaid. Requires `orders.update`.
      *
-     * `payment_status` is `paid` (the default) or `unpaid`, and either may be
-     * set at any time - a payment recorded by mistake can be taken back.
-     * Marking paid an order that is still waiting also confirms it; marking it
-     * unpaid again leaves its status alone. Every change is in the activity
-     * log, with the note.
+     * `payment_status` is `paid` (the default), `partially_paid` or `unpaid`,
+     * and any of them may be set at any time - a payment recorded by mistake
+     * can be taken back. `partially_paid` needs `amount`: everything received
+     * so far, in poisha, more than 0 and less than the total; send it again to
+     * correct or top it up. The order's `amount_paid` and `amount_due` follow.
+     *
+     * Marking paid or partially paid an order that is still waiting also
+     * confirms it; marking it unpaid again leaves its status alone. Every
+     * change is in the activity log, with the note.
      */
     public function markPaid(MarkOrderPaidRequest $request, Order $order): OrderResource
     {
         $actor = $this->authenticatedUser($request);
         $note = $request->filled('note') ? $request->string('note')->toString() : null;
+        $partialAmount = $request->partialAmount();
 
         if ($request->input('payment_status') === PaymentStatus::Unpaid->value) {
             $this->statuses->changePaymentStatus($order, PaymentStatus::Unpaid, $actor, $note);
+        } elseif ($partialAmount !== null) {
+            $this->statuses->markPartiallyPaid($order, $partialAmount, $actor, $note);
         } else {
             $this->statuses->markPaid($order, $actor, $note);
         }

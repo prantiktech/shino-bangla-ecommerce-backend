@@ -178,6 +178,7 @@ REQUIRED_OVERRIDES = {
     ('api/v1/admin/products/bulk', 'flag'): 'When `action` is `flag`',
     ('api/v1/admin/products/bulk', 'mode'): 'When `action` is `price` or `stock`',
     ('api/v1/admin/products/bulk', 'value'): 'When `action` is `flag`, `price` or `stock`',
+    ('api/v1/admin/orders/{order}/payment', 'amount'): 'When `payment_status` is `partially_paid`; not allowed otherwise',
 }
 RULE_OVERRIDES = {
     ('api/v1/auth/password', 'current_password'): 'String, the current password',
@@ -187,6 +188,7 @@ RULE_OVERRIDES = {
     ('api/v1/admin/products/bulk', 'mode'): 'For `stock`: `set` or `add`. For `price`: `set`, `increase_percent`, `decrease_percent`, `increase_amount` or `decrease_amount`',
     ('api/v1/admin/products/bulk', 'value'): 'Boolean for `flag`; integer otherwise (poisha for amounts, basis points up to 10000 for percent modes, -1,000,000 to 1,000,000 for stock)',
     ('api/v1/admin/inventory/adjustments', 'quantity'): 'Integer, -1,000,000 to 1,000,000; 0 or more when `mode` is `set`',
+    ('api/v1/admin/orders/{order}/payment', 'amount'): 'Integer, poisha: everything received so far, at least 1 and less than the order total (all of it is `paid`). Send again to correct or top it up',
 }
 ENDPOINT_NOTES = {
     ('POST', 'api/v1/buy-now'): 'Fields are shown as a visitor sends them. A signed-in customer may leave out `name` and `phone`, and may send a saved `address_id` instead of `address`.',

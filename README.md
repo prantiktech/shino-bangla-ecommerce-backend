@@ -401,7 +401,7 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/orders/summary` | `orders.view` | Counts for a period (`from`, `to`): orders per step and per payment status, sales total and average |
 | `GET` | `/api/v1/admin/orders/{id}` | `orders.view` | One order, its lines, history and allowed next steps |
 | `POST` | `/api/v1/admin/orders/{id}/status` | depends | Move the order on (see below) |
-| `POST` | `/api/v1/admin/orders/{id}/payment` | `orders.update` | Mark paid or unpaid (`payment_status`), at any time; marking paid confirms a pending order |
+| `POST` | `/api/v1/admin/orders/{id}/payment` | `orders.update` | Mark paid, partially paid (with `amount` received so far, in poisha) or unpaid (`payment_status`), at any time; paid or partially paid confirms a pending order |
 | `POST` | `/api/v1/admin/shipments/scan` | `orders.fulfil` | Scan an invoice barcode to ship a packed order (with a courier or by hand) |
 | `POST` | `/api/v1/admin/returns/scan` | `orders.refund` | Scan an invoice barcode to return a shipped or delivered order |
 | `POST` | `/api/v1/admin/orders/{id}/shipment` | `orders.fulfil` | Book a packed order with a courier; it becomes Shipped |
@@ -639,6 +639,16 @@ partial and repeated, never adding up to more than was paid
 `partially_refunded` or `refunded` accordingly. SSLCommerz processes refunds in
 its own time and never calls back, so a refund stays `processing` until
 `payments:poll-refunds` (hourly) asks how it went.
+
+**Partial payments** are recorded by staff: often an advance the shop asks for
+by phone to make sure an order is real. `payment_status=partially_paid` with
+`amount` - everything received so far, in poisha, more than 0 and less than the
+total - confirms a pending order, like a full payment. Every order carries
+`totals.amount_paid` and `totals.amount_due` (`amount_paid` and `amount_due` in
+lists): the whole total once paid, nothing while unpaid, pending or failed;
+refunds do not lower it. A courier booked afterwards collects only what is due,
+and once the rider reports the cash collected the order becomes `paid`. The
+customer cannot pay the rest online.
 
 **The home page is one call.** `GET /home` returns every section the owner set
 up, in their order, with the products in each already priced. Sections that

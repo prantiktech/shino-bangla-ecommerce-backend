@@ -66,6 +66,8 @@ class OrderResource extends JsonResource
                 'vat' => $this->vat_total,
                 'shipping' => $this->shipping_total + $this->shipping_vat,
                 'grand_total' => $this->grand_total,
+                'amount_paid' => $this->amount_paid,
+                'amount_due' => $this->amountDue(),
             ],
             'coupon_code' => $this->coupon_code,
             'currency' => $this->currency,
