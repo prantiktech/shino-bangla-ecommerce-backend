@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Enums\ActivityLogName;
 use App\Enums\ProductStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Admin\ImportProductsRequest;
@@ -10,6 +11,7 @@ use App\Jobs\ImportProducts;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImport;
+use App\Services\Audit\AuditLogger;
 use App\Services\Catalog\Spreadsheet\ProductExporter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,7 +32,7 @@ class ProductTransferController extends Controller
      * Upload a spreadsheet to import. Requires `products.import`. Answers
      * `202` at once; poll `GET /admin/product-imports/{id}` for the result.
      */
-    public function import(ImportProductsRequest $request): JsonResponse
+    public function import(ImportProductsRequest $request, AuditLogger $audit): JsonResponse
     {
         $file = $request->file('file');
 
@@ -41,11 +43,21 @@ class ProductTransferController extends Controller
         $extension = strtolower($file->getClientOriginalExtension()) === 'xlsx' ? 'xlsx' : 'csv';
         $path = $file->storeAs('imports', Str::uuid()->toString().'.'.$extension, 'local');
 
+        $uploader = $this->authenticatedUser($request);
+
         $import = ProductImport::query()->create([
             'original_name' => Str::limit($file->getClientOriginalName(), 250, '') ?: "import.{$extension}",
             'file_path' => (string) $path,
-            'user_id' => $this->authenticatedUser($request)->id,
+            'user_id' => $uploader->id,
         ]);
+
+        $audit->record(
+            ActivityLogName::Admin,
+            'product_import_started',
+            "Started importing products from {$import->original_name}",
+            subject: $import,
+            causer: $uploader,
+        );
 
         ImportProducts::dispatch($import);
 

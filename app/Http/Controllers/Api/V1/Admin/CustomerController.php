@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Enums\ActivityLogName;
 use App\Enums\OrderStatus;
 use App\Enums\RoleName;
 use App\Http\Controllers\Controller;
@@ -9,6 +10,7 @@ use App\Http\Requests\Api\V1\Admin\UpdateCustomerRequest;
 use App\Http\Resources\Api\V1\Admin\CustomerResource;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,6 +29,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 class CustomerController extends Controller
 {
+    public function __construct(protected AuditLogger $audit) {}
+
     /**
      * Customers, with what they have spent. `q` searches name, email and
      * mobile number; `is_active`, `has_orders` and `sort` (`spent`, `orders`,
@@ -110,16 +114,37 @@ class CustomerController extends Controller
     public function update(UpdateCustomerRequest $request, int $customer): CustomerResource
     {
         $user = $this->find($customer);
+        $before = $this->snapshot($user);
 
         /** @var array<string, mixed> $data */
         $data = $request->validated();
 
         $user->forceFill(array_intersect_key($data, array_flip(['name', 'is_active'])))->save();
 
-        if (array_key_exists('is_active', $data) && $data['is_active'] === false) {
+        $signedOut = array_key_exists('is_active', $data) && $data['is_active'] === false;
+
+        if ($signedOut) {
             // A deactivated account must not keep working until its tokens
             // happen to expire.
             $user->tokens()->delete();
+        }
+
+        $changes = $this->audit->diff($before, $this->snapshot($user));
+
+        if ($changes['attributes'] !== []) {
+            $this->audit->record(
+                ActivityLogName::Admin,
+                'customer_updated',
+                match ($changes['attributes']['is_active'] ?? null) {
+                    false => "Deactivated customer {$user->name}",
+                    true => "Reactivated customer {$user->name}",
+                    default => "Updated customer {$user->name}",
+                },
+                subject: $user,
+                changes: $changes,
+                properties: $signedOut ? ['signed_out' => true] : [],
+                causer: $this->authenticatedUser($request),
+            );
         }
 
         return new CustomerResource($user->refresh()->load(['addresses.district:id,name', 'customerGroup:id,name']));
@@ -129,14 +154,41 @@ class CustomerController extends Controller
      * Delete a customer. Their orders stay - they are the shop's records as
      * much as the customer's - but stop naming an account.
      */
-    public function destroy(int $customer): JsonResponse
+    public function destroy(Request $request, int $customer): JsonResponse
     {
         $user = $this->find($customer);
 
-        $user->tokens()->delete();
-        $user->delete();
+        DB::transaction(function () use ($request, $user): void {
+            $this->audit->record(
+                ActivityLogName::Admin,
+                'customer_deleted',
+                "Deleted customer {$user->name}",
+                subject: $user,
+                changes: ['old' => $this->snapshot($user)],
+                causer: $this->authenticatedUser($request),
+            );
+
+            $user->tokens()->delete();
+            $user->delete();
+        });
 
         return response()->json(null, Response::HTTP_NO_CONTENT);
+    }
+
+    /**
+     * What the log keeps of a customer: who they are and whether they may
+     * sign in. Never the password.
+     *
+     * @return array{name: string, email: string|null, phone: string|null, is_active: bool}
+     */
+    protected function snapshot(User $user): array
+    {
+        return [
+            'name' => $user->name,
+            'email' => $user->email,
+            'phone' => $user->phone,
+            'is_active' => (bool) $user->is_active,
+        ];
     }
 
     /**

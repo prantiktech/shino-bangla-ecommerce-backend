@@ -1024,9 +1024,10 @@ items.append(folder("23 · Back office · dashboard, reports, log", [
         desc="Streams: admin, account, security, system. Each admin entry carries the before "
              "and after of what changed. Filters: event, causer_id, subject_type, from, to, q."),
     req("Everything that happened to one order", "GET",
-        "api/v1/admin/activity-log/{{order_subject}}/{{order_id}}", token=ADMIN, tests=ok(),
-        desc="`order_subject` is the collection variable holding App\\Models\\Order, URL "
-             "encoded."),
+        "api/v1/admin/activity-log/order/{{order_id}}", token=ADMIN, tests=ok(),
+        desc="Records go by short type: `order`, `user` (customers and staff), `product`, "
+             "`category`, `coupon`... - the same name entries show as `subject.type`. A class "
+             "name such as App\\Models\\Order is still accepted."),
 ]))
 
 items.append(folder("24 · Back office · roles & staff", [
@@ -1131,7 +1132,6 @@ collection = {
         ("customer_token", ""), ("admin_token", ""), ("cart_token", ""),
         ("product_slug", "abc-dry-powder-fire-extinguisher"),
         ("brand_slug", "firex"),
-        ("order_subject", "App%5CModels%5COrder"),
         ("variant_id", ""), ("product_id", ""), ("cart_item_id", ""),
         ("address_id", ""), ("new_address_id", ""), ("district_id", ""),
         ("token_id", ""), ("order_number", ""), ("admin_order_number", ""), ("guest_order_number", ""), ("order_id", ""),

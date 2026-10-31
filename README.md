@@ -335,7 +335,7 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/report-exports` | `reports.export` | Files asked for, and whether they are ready |
 | `GET` | `/api/v1/admin/report-exports/{id}/download` | `reports.export` | Download one |
 | `GET` | `/api/v1/admin/activity-log` | `activity-log.view` | Who did what, with before and after |
-| `GET` | `/api/v1/admin/activity-log/{type}/{id}` | `activity-log.view` | Everything that happened to one record |
+| `GET` | `/api/v1/admin/activity-log/{type}/{id}` | `activity-log.view` | Everything that happened to one record, by short type: `order`, `user`, `product`... |
 
 **Store settings and media**
 
@@ -749,8 +749,20 @@ permissions ticked and unticked) and staff accounts added, changed, deactivated
 and removed, as `role_*` and `staff_*` events; and every change to an order's
 status (`order_status`) or payment status (`payment_status`), whoever or
 whatever made it, plus each online payment attempt and refund outcome
-(`payment_*`, `refund_*`). It never contains passwords,
-tokens or one-time codes - a staff password reset is noted, not recorded.
+(`payment_*`, `refund_*`). Changes that are not a record's own columns are
+logged too: customers edited, deactivated or deleted (`customer_*`), contact
+messages answered or deleted (`contact_message_*`), stock adjustments and
+purchases (`stock_adjusted`, `purchase_recorded`), home sections reordered,
+product links, tags and images (`product_links_updated`, `tags_updated`,
+`images_updated`), a category's place among its siblings (`category_moved`),
+and imports (`product_import_*`, whose products are credited to the uploader).
+It never contains passwords, tokens or one-time codes - a staff password reset
+is noted, not recorded.
+
+Records are named by short type - `order`, `user`, `product`, `coupon` - in
+`subject.type`, the `subject_type` filter and `/activity-log/{type}/{id}`, so
+an order's whole history is `/activity-log/order/{id}`. A class name such as
+`App\Models\Order` is still accepted.
 
 **Stock only ever changes through the stock service**, which locks the row,
 refuses to go below zero (`409 INSUFFICIENT_STOCK`, with what is left per

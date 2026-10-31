@@ -2,7 +2,11 @@
 
 namespace App\Services\Media;
 
+use App\Enums\ActivityLogName;
+use App\Models\Concerns\LogsAdminChanges;
 use App\Models\Media;
+use App\Services\Audit\AuditLogger;
+use App\Services\Audit\SubjectType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
@@ -14,6 +18,8 @@ use Illuminate\Validation\ValidationException;
  */
 class MediaAttacher
 {
+    public function __construct(protected AuditLogger $audit) {}
+
     /**
      * Make these uploads, in this order, the whole of the owner's collection.
      *
@@ -29,6 +35,7 @@ class MediaAttacher
         $mediaIds = array_values(array_unique($mediaIds));
         $morphType = $owner->getMorphClass();
         $ownerKey = $owner->getKey();
+        $before = $this->urls($owner, $collection);
 
         $uploads = Media::query()->whereKey($mediaIds)->get()->keyBy('id');
 
@@ -61,6 +68,57 @@ class MediaAttacher
                 'position' => $position,
             ])->save();
         }
+
+        $this->recordChange($owner, $collection, $before);
+    }
+
+    /**
+     * The images in one of a record's collections, in order, by address -
+     * what someone reading the log can open and look at.
+     *
+     * @return list<string>
+     */
+    protected function urls(Model $owner, string $collection): array
+    {
+        return array_values(Media::query()
+            ->where('model_type', $owner->getMorphClass())
+            ->where('model_id', $owner->getKey())
+            ->where('collection', $collection)
+            ->orderBy('position')
+            ->orderBy('id')
+            ->pluck('url')
+            ->all());
+    }
+
+    /**
+     * Images are attached by updating the uploads, not the record, so the
+     * record's own logging never sees them change. Logged here instead, for
+     * the records the back office manages - except while one is being
+     * created, when its images are part of its creation.
+     *
+     * @param  list<string>  $before
+     */
+    protected function recordChange(Model $owner, string $collection, array $before): void
+    {
+        if ($owner->wasRecentlyCreated || ! in_array(LogsAdminChanges::class, class_uses_recursive($owner), true)) {
+            return;
+        }
+
+        $after = $this->urls($owner, $collection);
+
+        if ($after === $before) {
+            return;
+        }
+
+        $type = SubjectType::nameOf($owner->getMorphClass());
+
+        $this->audit->record(
+            ActivityLogName::Admin,
+            'images_updated',
+            'Changed the '.str_replace('_', ' ', $collection)." images of {$type} #{$owner->getKey()}",
+            subject: $owner,
+            changes: ['old' => [$collection => $before], 'attributes' => [$collection => $after]],
+        );
     }
 
     /**

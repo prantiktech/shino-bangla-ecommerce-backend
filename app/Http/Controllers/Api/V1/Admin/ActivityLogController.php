@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Enums\ActivityLogName;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\Admin\ActivityResource;
+use App\Services\Audit\SubjectType;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,8 @@ class ActivityLogController extends Controller
     /**
      * The log, newest first. Filters: `log`, `event`, `causer_id`,
      * `subject_type` + `subject_id`, `from`, `to`, and `q` on the description.
+     * `subject_type` is a record's short name - `order`, `user`, `product` -
+     * as entries show it; a class name is accepted too.
      */
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -46,7 +49,7 @@ class ActivityLogController extends Controller
         }
 
         if ($request->filled('subject_type')) {
-            $query->where('subject_type', $request->string('subject_type')->toString());
+            $query->whereIn('subject_type', SubjectType::storedValues($request->string('subject_type')->toString()));
 
             if ($request->filled('subject_id')) {
                 $query->where('subject_id', $request->integer('subject_id'));
@@ -76,12 +79,14 @@ class ActivityLogController extends Controller
     /**
      * Everything that has happened to one record - an order, a product, a
      * review - so a question about it can be answered without searching.
+     * `type` is its short name (`order`, `user`, `product`, `coupon`...), as
+     * `subject.type` shows it; a class name is accepted too.
      */
     public function forSubject(Request $request, string $type, int $id): AnonymousResourceCollection
     {
         $entries = Activity::query()
             ->with('causer:id,name')
-            ->where('subject_type', $type)
+            ->whereIn('subject_type', SubjectType::storedValues($type))
             ->where('subject_id', $id)
             ->orderByDesc('id')
             ->paginate($this->perPage($request));

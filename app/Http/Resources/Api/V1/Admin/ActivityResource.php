@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Api\V1\Admin;
 
+use App\Services\Audit\SubjectType;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Spatie\Activitylog\Models\Activity;
@@ -41,7 +42,7 @@ class ActivityResource extends JsonResource
                 'name' => $this->causer->name ?? null,
             ]),
             'subject' => $this->subject_type === null ? null : [
-                'type' => $this->subject_type,
+                'type' => SubjectType::nameOf($this->subject_type),
                 'id' => $this->subject_id,
             ],
             'changes' => [
