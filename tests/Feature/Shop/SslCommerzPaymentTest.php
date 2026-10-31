@@ -19,6 +19,7 @@ use App\Models\Refund;
 use App\Models\User;
 use App\Services\Checkout\OrderDraft;
 use App\Services\Checkout\PlaceOrder;
+use App\Services\Orders\OrderStatusService;
 use Database\Seeders\BangladeshLocationSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
@@ -310,6 +311,21 @@ class SslCommerzPaymentTest extends ApiTestCase
         $this->postJson(route('api.v1.orders.pay', $order->number), ['phone' => '01712345678'])
             ->assertStatus(409)
             ->assertJsonPath('code', 'PAYMENT_NOT_PAYABLE');
+    }
+
+    public function test_the_rest_of_a_partly_paid_order_cannot_be_paid_online(): void
+    {
+        $order = $this->order();
+        app(OrderStatusService::class)->markPartiallyPaid($order, 10_000, note: 'Advance by bKash');
+        $this->fakeSession();
+
+        $this->postJson(route('api.v1.orders.pay', $order->number), ['phone' => '01712345678'])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'PAYMENT_NOT_PAYABLE');
+
+        Http::assertNothingSent();
+        $this->assertSame(0, $order->payments()->count());
+        $this->assertSame(PaymentStatus::PartiallyPaid, $order->refresh()->payment_status);
     }
 
     public function test_someone_elses_order_cannot_be_paid_for(): void

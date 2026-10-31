@@ -209,6 +209,40 @@ class AnalyticsTest extends ApiTestCase
         $this->assertSame(200_000, $response->json('data.totals.revenue'));
     }
 
+    public function test_the_order_report_shows_what_each_order_has_paid_and_still_owes(): void
+    {
+        $variant = $this->variant(100_000, stock: 20);
+        $statuses = app(OrderStatusService::class);
+
+        $partly = $this->order($variant, quantity: 1);
+        $statuses->markPartiallyPaid($partly, 40_000);
+        $paid = $this->order($variant, quantity: 1);
+        $statuses->markPaid($paid);
+        $unpaid = $this->order($variant, quantity: 1);
+
+        $response = $this->withToken($this->analyst())
+            ->getJson(route('api.v1.admin.reports.show', 'order'))
+            ->assertOk();
+
+        $this->assertSame(
+            [['key' => 'amount_paid', 'label' => 'Paid', 'type' => 'money'], ['key' => 'amount_due', 'label' => 'Due', 'type' => 'money']],
+            array_slice($response->json('data.columns'), -2),
+        );
+
+        $rows = $response->collect('data.rows')->keyBy('number');
+        $total = $partly->refresh()->grand_total;
+
+        $this->assertSame(
+            ['partially_paid', 40_000, $total - 40_000],
+            [$rows[$partly->number]['payment_status'], $rows[$partly->number]['amount_paid'], $rows[$partly->number]['amount_due']],
+        );
+        $this->assertSame([$total, 0], [$rows[$paid->number]['amount_paid'], $rows[$paid->number]['amount_due']]);
+        $this->assertSame([0, $total], [$rows[$unpaid->number]['amount_paid'], $rows[$unpaid->number]['amount_due']]);
+
+        $this->assertSame(40_000 + $total, $response->json('data.totals.amount_paid'));
+        $this->assertSame(($total - 40_000) + $total, $response->json('data.totals.amount_due'));
+    }
+
     public function test_the_tax_report_equals_the_vat_the_orders_recorded(): void
     {
         $fifteen = $this->variant(100_000, stock: 20);
