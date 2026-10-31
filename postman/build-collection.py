@@ -1053,6 +1053,11 @@ items.append(folder("24 · Back office · roles & staff", [
              "roles.assign - managing a colleague and deciding what they may do are separate "
              "responsibilities."),
     req("One member of staff", "GET", "api/v1/staff/{{staff_id}}", token=ADMIN, tests=ok()),
+    req("What they have done", "GET", "api/v1/staff/{{staff_id}}/activity-log", token=ADMIN,
+        query={"log": "admin"}, tests=ok(),
+        desc="Their activity log, newest first and paged like every list. Takes the log's "
+             "`log`, `event`, `from`, `to` and `q` filters; `meta.events` lists only what this "
+             "person has caused. Needs activity-log.view, not just staff.view."),
     req("Update them", "PUT", "api/v1/staff/{{staff_id}}", token=ADMIN,
         body={"is_active": False}, tests=ok(),
         desc="Deactivating takes effect on their very next request, not when their token "

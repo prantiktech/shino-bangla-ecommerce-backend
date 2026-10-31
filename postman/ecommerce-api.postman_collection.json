@@ -12088,6 +12088,53 @@
           ]
         },
         {
+          "name": "What they have done",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/staff/{{staff_id}}/activity-log?log=admin",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "staff",
+                "{{staff_id}}",
+                "activity-log"
+              ],
+              "query": [
+                {
+                  "key": "log",
+                  "value": "admin"
+                }
+              ]
+            },
+            "description": "Their activity log, newest first and paged like every list. Takes the log's `log`, `event`, `from`, `to` and `q` filters; `meta.events` lists only what this person has caused. Needs activity-log.view, not just staff.view."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Update them",
           "request": {
             "method": "PUT",

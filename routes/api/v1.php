@@ -463,6 +463,15 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
         ->middleware('permission:staff.delete')
         ->whereNumber('staff')
         ->name('staff.destroy');
+
+    /*
+     * What one member of staff has done. It is the activity log, so it takes
+     * the log's permission, not the staff screen's.
+     */
+    Route::get('staff/{staff}/activity-log', [ActivityLogController::class, 'forStaff'])
+        ->middleware('permission:activity-log.view')
+        ->whereNumber('staff')
+        ->name('staff.activity-log');
 });
 
 /*

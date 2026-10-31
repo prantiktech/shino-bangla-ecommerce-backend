@@ -323,6 +323,7 @@ that prefix and keep their paths.
 | `POST` | `/api/v1/staff` | `staff.create` | Create a staff account |
 | `PUT` | `/api/v1/staff/{id}` | `staff.update` | Update, re-role, reset password |
 | `DELETE` | `/api/v1/staff/{id}` | `staff.delete` | Delete a staff account |
+| `GET` | `/api/v1/staff/{id}/activity-log` | `activity-log.view` | Everything one staff member did, paginated; same filters as the log |
 
 **Dashboard, reports and the activity log**
 
@@ -763,6 +764,11 @@ Records are named by short type - `order`, `user`, `product`, `coupon` - in
 `subject.type`, the `subject_type` filter and `/activity-log/{type}/{id}`, so
 an order's whole history is `/activity-log/order/{id}`. A class name such as
 `App\Models\Order` is still accepted.
+
+One member of staff's own activity - everything they did, across all four
+streams - is `/api/v1/staff/{id}/activity-log`, for the staff screen. It is
+paged like every list and takes the log's filters. It needs `activity-log.view`:
+being able to see the staff list is not enough.
 
 **Stock only ever changes through the stock service**, which locks the row,
 refuses to go below zero (`409 INSUFFICIENT_STOCK`, with what is left per
