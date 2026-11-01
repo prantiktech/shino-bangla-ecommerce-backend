@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Enums\ActivityLogName;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\Admin\ContactMessageResource;
 use App\Models\ContactMessage;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -20,6 +22,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ContactMessageController extends Controller
 {
+    public function __construct(protected AuditLogger $audit) {}
+
     /**
      * Messages, newest first. `unread=1` shows only those nobody has opened.
      */
@@ -63,15 +67,37 @@ class ContactMessageController extends Controller
     /**
      * Record that the shop has answered this one.
      */
-    public function markReplied(ContactMessage $contactMessage): ContactMessageResource
+    public function markReplied(Request $request, ContactMessage $contactMessage): ContactMessageResource
     {
         $contactMessage->forceFill(['is_read' => true, 'replied_at' => now()])->save();
+
+        $this->audit->record(
+            ActivityLogName::Admin,
+            'contact_message_replied',
+            "Marked the message from {$contactMessage->name} as replied",
+            subject: $contactMessage,
+            causer: $this->authenticatedUser($request),
+        );
 
         return new ContactMessageResource($contactMessage->refresh()->load('sender:id,name'));
     }
 
-    public function destroy(ContactMessage $contactMessage): JsonResponse
+    public function destroy(Request $request, ContactMessage $contactMessage): JsonResponse
     {
+        $this->audit->record(
+            ActivityLogName::Admin,
+            'contact_message_deleted',
+            "Deleted the message from {$contactMessage->name}",
+            subject: $contactMessage,
+            changes: ['old' => [
+                'name' => $contactMessage->name,
+                'email' => $contactMessage->email,
+                'phone' => $contactMessage->phone,
+                'subject' => $contactMessage->subject,
+            ]],
+            causer: $this->authenticatedUser($request),
+        );
+
         $contactMessage->delete();
 
         return response()->json(null, Response::HTTP_NO_CONTENT);

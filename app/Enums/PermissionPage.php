@@ -39,6 +39,8 @@ enum PermissionPage: string
     case ActivityLog = 'activity-log';
     case BusinessApplications = 'business-applications';
     case Fraud = 'fraud';
+    case IncompleteOrders = 'incomplete-orders';
+    case Accounting = 'accounting';
 
     /**
      * The page's name as the back office should display it.
@@ -68,6 +70,8 @@ enum PermissionPage: string
             self::ActivityLog => 'Activity log',
             self::BusinessApplications => 'Business applications',
             self::Fraud => 'Fraud protection',
+            self::IncompleteOrders => 'Incomplete orders',
+            self::Accounting => 'Accounting',
         };
     }
 

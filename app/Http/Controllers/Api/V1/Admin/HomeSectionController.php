@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Enums\ActivityLogName;
 use App\Enums\HomeSectionType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Admin\ReorderHomeSectionsRequest;
@@ -10,6 +11,7 @@ use App\Http\Requests\Api\V1\Admin\UpdateHomeSectionRequest;
 use App\Http\Resources\Api\V1\Admin\HomeSectionResource;
 use App\Http\Resources\Api\V1\Catalog\CatalogArrayResource;
 use App\Models\HomeSection;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
@@ -99,10 +101,11 @@ class HomeSectionController extends Controller
      * Put the sections in a new order, by sending their ids in the order they
      * should appear.
      */
-    public function reorder(ReorderHomeSectionsRequest $request): AnonymousResourceCollection
+    public function reorder(ReorderHomeSectionsRequest $request, AuditLogger $audit): AnonymousResourceCollection
     {
         /** @var list<int> $ids */
         $ids = array_map('intval', (array) $request->input('ids'));
+        $before = $this->order();
 
         DB::transaction(static function () use ($ids): void {
             foreach ($ids as $position => $id) {
@@ -110,7 +113,36 @@ class HomeSectionController extends Controller
             }
         });
 
+        $after = $this->order();
+
+        // Written by query, so the model's own logging never sees it.
+        if ($after !== $before) {
+            $audit->record(
+                ActivityLogName::Admin,
+                'home_sections_reordered',
+                'Reordered the home page sections',
+                changes: ['old' => ['order' => $before], 'attributes' => ['order' => $after]],
+                causer: $this->authenticatedUser($request),
+            );
+        }
+
         return $this->index();
+    }
+
+    /**
+     * The sections as they stand, top to bottom, by title - what someone
+     * reading the log would recognise.
+     *
+     * @return list<string>
+     */
+    protected function order(): array
+    {
+        return array_values(HomeSection::query()
+            ->orderBy('position')
+            ->orderBy('id')
+            ->get(['id', 'title', 'type'])
+            ->map(static fn (HomeSection $section): string => "#{$section->id} ".($section->title ?? $section->type->value))
+            ->all());
     }
 
     public function destroy(HomeSection $homeSection): JsonResponse

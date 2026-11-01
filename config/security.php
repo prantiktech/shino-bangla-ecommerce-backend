@@ -123,6 +123,7 @@ return [
         'review_photo' => (int) env('RATE_LIMIT_REVIEW_PHOTO', 20),
         'review' => (int) env('RATE_LIMIT_REVIEW', 10),
         'track' => (int) env('RATE_LIMIT_TRACK', 120),
+        'incomplete_order' => (int) env('RATE_LIMIT_INCOMPLETE_ORDER', 30),
     ],
 
     /*

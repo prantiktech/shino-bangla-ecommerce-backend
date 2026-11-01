@@ -20,6 +20,7 @@ use App\Models\ShippingZone;
 use App\Models\User;
 use App\Notifications\NewOrderAlert;
 use App\Notifications\OrderPlacedNotification;
+use App\Services\Orders\OrderStatusService;
 use App\Services\Settings\SettingsRepository;
 use Database\Seeders\BangladeshLocationSeeder;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -314,6 +315,28 @@ class CheckoutTest extends ApiTestCase
         $this->asFreshRequest()->withToken($this->tokenFor($mine))
             ->getJson(route('api.v1.me.orders.show', $number))
             ->assertNotFound();
+    }
+
+    public function test_a_customer_sees_what_is_paid_and_due_in_their_order_list(): void
+    {
+        $variant = $this->variant(100_000, stock: 20);
+        $customer = $this->customerWithCart($variant, quantity: 1);
+
+        $number = $this->asFreshRequest()->withToken($this->tokenFor($customer))
+            ->postJson(route('api.v1.checkout.store'), ['address' => $this->address(), 'payment_method' => 'cod'])
+            ->assertCreated()
+            ->assertJsonPath('data.totals.amount_paid', 0)
+            ->json('data.number');
+
+        $order = Order::query()->where('number', $number)->sole();
+        app(OrderStatusService::class)->markPartiallyPaid($order, 30_000);
+
+        $this->asFreshRequest()->withToken($this->tokenFor($customer))
+            ->getJson(route('api.v1.me.orders.index'))
+            ->assertOk()
+            ->assertJsonPath('data.0.payment_status', 'partially_paid')
+            ->assertJsonPath('data.0.amount_paid', 30_000)
+            ->assertJsonPath('data.0.amount_due', $order->grand_total - 30_000);
     }
 
     public function test_a_customer_may_cancel_only_while_the_shop_has_not_started(): void

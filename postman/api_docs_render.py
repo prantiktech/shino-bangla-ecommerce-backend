@@ -178,6 +178,8 @@ REQUIRED_OVERRIDES = {
     ('api/v1/admin/products/bulk', 'flag'): 'When `action` is `flag`',
     ('api/v1/admin/products/bulk', 'mode'): 'When `action` is `price` or `stock`',
     ('api/v1/admin/products/bulk', 'value'): 'When `action` is `flag`, `price` or `stock`',
+    ('api/v1/admin/orders/{order}/payment', 'amount'): 'When `payment_status` is `partially_paid`; not allowed otherwise',
+    ('api/v1/incomplete-orders', 'phone'): 'Yes for a visitor; optional when signed in',
 }
 RULE_OVERRIDES = {
     ('api/v1/auth/password', 'current_password'): 'String, the current password',
@@ -187,8 +189,10 @@ RULE_OVERRIDES = {
     ('api/v1/admin/products/bulk', 'mode'): 'For `stock`: `set` or `add`. For `price`: `set`, `increase_percent`, `decrease_percent`, `increase_amount` or `decrease_amount`',
     ('api/v1/admin/products/bulk', 'value'): 'Boolean for `flag`; integer otherwise (poisha for amounts, basis points up to 10000 for percent modes, -1,000,000 to 1,000,000 for stock)',
     ('api/v1/admin/inventory/adjustments', 'quantity'): 'Integer, -1,000,000 to 1,000,000; 0 or more when `mode` is `set`',
+    ('api/v1/admin/orders/{order}/payment', 'amount'): 'Integer, poisha: everything received so far, at least 1 and less than the order total (all of it is `paid`). Send again to correct or top it up',
 }
 ENDPOINT_NOTES = {
+    ('POST', 'api/v1/incomplete-orders'): 'Who the customer is comes from the bearer token: send no user id or signed-in flag. `items` is everything they have now and replaces what was sent before; an empty list removes the record (`204`). Detail fields left out keep what was sent before. `201` starts a record, `200` updates the customer\'s open one for that `source`.',
     ('POST', 'api/v1/buy-now'): 'Fields are shown as a visitor sends them. A signed-in customer may leave out `name` and `phone`, and may send a saved `address_id` instead of `address`.',
     ('POST', 'api/v1/orders/{number}/pay'): 'A visitor must send the `phone` the order was placed with; a signed-in customer need not. Needs SSLCommerz credentials: until they are set every order answers `409 PAYMENT_NOT_PAYABLE`, as below.',
     ('POST', 'api/v1/auth/google'): 'Needs `GOOGLE_CLIENT_ID` on the server. Until it is set this answers `503 SERVICE_UNAVAILABLE`, as below; once set, the response is the same as `POST /auth/login`.',
@@ -531,7 +535,9 @@ def render(recorded, extracted_rules, openapi, route_list, *, local_base, captur
 
         table = field_table(method, uri)
         if table:
-            doc += ['**Body fields**', ''] + table + ['']
+            # A GET has no body: what its form request checks arrives in
+            # the query string.
+            doc += ['**Query parameters**' if method == 'GET' else '**Body fields**', ''] + table + ['']
 
         if good:
             doc += example_block(good, 'Example')

@@ -2,6 +2,7 @@
 
 use App\Enums\CourierName;
 use App\Enums\FraudProviderName;
+use App\Http\Controllers\Api\V1\Admin\AccountingController;
 use App\Http\Controllers\Api\V1\Admin\ActivityLogController;
 use App\Http\Controllers\Api\V1\Admin\BannerController;
 use App\Http\Controllers\Api\V1\Admin\BrandController;
@@ -13,11 +14,14 @@ use App\Http\Controllers\Api\V1\Admin\CouponController;
 use App\Http\Controllers\Api\V1\Admin\CourierController;
 use App\Http\Controllers\Api\V1\Admin\CustomerController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController;
+use App\Http\Controllers\Api\V1\Admin\ExpenseCategoryController;
+use App\Http\Controllers\Api\V1\Admin\ExpenseController;
 use App\Http\Controllers\Api\V1\Admin\FaqController as AdminFaqController;
 use App\Http\Controllers\Api\V1\Admin\FlashSaleController;
 use App\Http\Controllers\Api\V1\Admin\FraudCheckController;
 use App\Http\Controllers\Api\V1\Admin\FraudProviderController;
 use App\Http\Controllers\Api\V1\Admin\HomeSectionController;
+use App\Http\Controllers\Api\V1\Admin\IncompleteOrderController as AdminIncompleteOrderController;
 use App\Http\Controllers\Api\V1\Admin\InventoryController;
 use App\Http\Controllers\Api\V1\Admin\MediaController;
 use App\Http\Controllers\Api\V1\Admin\NewsletterController as AdminNewsletterController;
@@ -60,6 +64,7 @@ use App\Http\Controllers\Api\V1\Shop\AddressController;
 use App\Http\Controllers\Api\V1\Shop\BuyNowController;
 use App\Http\Controllers\Api\V1\Shop\CartController;
 use App\Http\Controllers\Api\V1\Shop\CheckoutController;
+use App\Http\Controllers\Api\V1\Shop\IncompleteOrderController as ShopIncompleteOrderController;
 use App\Http\Controllers\Api\V1\Shop\OrderController;
 use App\Http\Controllers\Api\V1\Shop\OrderPaymentController;
 use App\Http\Controllers\Api\V1\Shop\OrderPhoneCodeController;
@@ -227,6 +232,15 @@ Route::prefix('buy-now')->name('buy-now.')->middleware('optional.auth')->group(f
         ->middleware('throttle:guest-order')
         ->name('store');
 });
+
+/*
+ * A cart or Buy Now form the customer has not ordered yet, so the shop can
+ * ring them if they never do. Signed in or not; who they are comes from the
+ * token.
+ */
+Route::post('incomplete-orders', [ShopIncompleteOrderController::class, 'store'])
+    ->middleware(['optional.auth', 'throttle:incomplete-order'])
+    ->name('incomplete-orders.store');
 
 /*
  * The code that proves an order's mobile number, when the shop's Order
@@ -463,6 +477,15 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
         ->middleware('permission:staff.delete')
         ->whereNumber('staff')
         ->name('staff.destroy');
+
+    /*
+     * What one member of staff has done. It is the activity log, so it takes
+     * the log's permission, not the staff screen's.
+     */
+    Route::get('staff/{staff}/activity-log', [ActivityLogController::class, 'forStaff'])
+        ->middleware('permission:activity-log.view')
+        ->whereNumber('staff')
+        ->name('staff.activity-log');
 });
 
 /*
@@ -1147,6 +1170,91 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:business-applications.delete')
         ->whereNumber('application')
         ->name('business-applications.destroy');
+
+    /*
+     * The accounting page: one endpoint per part of the page, and the
+     * expenses that net profit is worked out from.
+     */
+    Route::prefix('accounting')->name('accounting.')->group(function (): void {
+        Route::get('summary', [AccountingController::class, 'summary'])
+            ->middleware('permission:accounting.view')
+            ->name('summary');
+
+        Route::get('timeline', [AccountingController::class, 'timeline'])
+            ->middleware('permission:accounting.view')
+            ->name('timeline');
+
+        Route::get('breakdown', [AccountingController::class, 'breakdown'])
+            ->middleware('permission:accounting.view')
+            ->name('breakdown');
+
+        Route::get('cash', [AccountingController::class, 'cash'])
+            ->middleware('permission:accounting.view')
+            ->name('cash');
+
+        Route::get('stock', [AccountingController::class, 'stock'])
+            ->middleware('permission:accounting.view')
+            ->name('stock');
+
+        Route::get('profit-and-loss', [AccountingController::class, 'profitAndLoss'])
+            ->middleware('permission:accounting.view')
+            ->name('profit-and-loss');
+
+        Route::get('expenses', [ExpenseController::class, 'index'])
+            ->middleware('permission:accounting.view')
+            ->name('expenses.index');
+
+        Route::get('expenses/{expense}', [ExpenseController::class, 'show'])
+            ->middleware('permission:accounting.view')
+            ->whereNumber('expense')
+            ->name('expenses.show');
+
+        Route::post('expenses', [ExpenseController::class, 'store'])
+            ->middleware('permission:accounting.create')
+            ->name('expenses.store');
+
+        Route::put('expenses/{expense}', [ExpenseController::class, 'update'])
+            ->middleware('permission:accounting.update')
+            ->whereNumber('expense')
+            ->name('expenses.update');
+
+        Route::delete('expenses/{expense}', [ExpenseController::class, 'destroy'])
+            ->middleware('permission:accounting.delete')
+            ->whereNumber('expense')
+            ->name('expenses.destroy');
+
+        Route::get('expense-categories', [ExpenseCategoryController::class, 'index'])
+            ->middleware('permission:accounting.view')
+            ->name('expense-categories.index');
+
+        Route::post('expense-categories', [ExpenseCategoryController::class, 'store'])
+            ->middleware('permission:accounting.create')
+            ->name('expense-categories.store');
+
+        Route::put('expense-categories/{expenseCategory}', [ExpenseCategoryController::class, 'update'])
+            ->middleware('permission:accounting.update')
+            ->whereNumber('expenseCategory')
+            ->name('expense-categories.update');
+
+        Route::delete('expense-categories/{expenseCategory}', [ExpenseCategoryController::class, 'destroy'])
+            ->middleware('permission:accounting.delete')
+            ->whereNumber('expenseCategory')
+            ->name('expense-categories.destroy');
+    });
+
+    Route::get('incomplete-orders', [AdminIncompleteOrderController::class, 'index'])
+        ->middleware('permission:incomplete-orders.view')
+        ->name('incomplete-orders.index');
+
+    Route::get('incomplete-orders/{incompleteOrder}', [AdminIncompleteOrderController::class, 'show'])
+        ->middleware('permission:incomplete-orders.view')
+        ->whereNumber('incompleteOrder')
+        ->name('incomplete-orders.show');
+
+    Route::patch('incomplete-orders/{incompleteOrder}', [AdminIncompleteOrderController::class, 'update'])
+        ->middleware('permission:incomplete-orders.update')
+        ->whereNumber('incompleteOrder')
+        ->name('incomplete-orders.update');
 
     Route::get('activity-log', [ActivityLogController::class, 'index'])
         ->middleware('permission:activity-log.view')

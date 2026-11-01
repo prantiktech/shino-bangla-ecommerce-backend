@@ -2,9 +2,11 @@
 
 namespace App\Services\Catalog;
 
+use App\Enums\ActivityLogName;
 use App\Exceptions\CategoryCycleException;
 use App\Exceptions\CategoryNotEmptyException;
 use App\Models\Category;
+use App\Services\Audit\AuditLogger;
 use App\Services\Media\MediaAttacher;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +24,7 @@ class CategoryManager
     public function __construct(
         protected SlugGenerator $slugs,
         protected MediaAttacher $media,
+        protected AuditLogger $audit,
     ) {}
 
     /**
@@ -75,6 +78,8 @@ class CategoryManager
     {
         return DB::transaction(function () use ($category, $parentId, $position): Category {
             $parent = $parentId === null ? null : Category::query()->findOrFail($parentId);
+            $parentBefore = $category->parent_id;
+            $positionBefore = $this->positionOf($category);
 
             if ($parent !== null && ($parent->is($category) || $parent->isDescendantOf($category))) {
                 throw new CategoryCycleException;
@@ -103,8 +108,36 @@ class CategoryManager
                 default => $category->saveAsRoot(),
             };
 
-            return $category->refresh();
+            $category->refresh();
+
+            // A change of parent is in the category's own log entry; a new
+            // place among the same siblings only touches the tree columns,
+            // which that entry leaves out, so it is logged here.
+            $positionAfter = $this->positionOf($category);
+
+            if ($category->parent_id === $parentBefore && $positionAfter !== $positionBefore) {
+                $this->audit->record(
+                    ActivityLogName::Admin,
+                    'category_moved',
+                    "Moved {$category->name} from position ".($positionBefore + 1).' to '.($positionAfter + 1),
+                    subject: $category,
+                    changes: ['old' => ['position' => $positionBefore], 'attributes' => ['position' => $positionAfter]],
+                );
+            }
+
+            return $category;
         });
+    }
+
+    /**
+     * Where a category sits among its siblings, 0 being first.
+     */
+    protected function positionOf(Category $category): int
+    {
+        return Category::query()
+            ->where('parent_id', $category->parent_id)
+            ->where('_lft', '<', $category->getLft())
+            ->count();
     }
 
     /**

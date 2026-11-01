@@ -136,6 +136,7 @@ class PlaceOrder
             'shipping_total' => $quote['shipping_total'],
             'shipping_vat' => $quote['shipping_vat'],
             'grand_total' => $quote['grand_total'],
+            'amount_paid' => 0,
             'weight_grams' => $quote['weight_grams'],
             'customer_note' => $draft->note,
             'idempotency_key' => $draft->idempotencyKey,

@@ -239,6 +239,8 @@ class ReportBuilder
                 'vat' => $order->vat_total,
                 'shipping' => $order->shipping_total,
                 'grand_total' => $order->grand_total,
+                'amount_paid' => $order->amount_paid,
+                'amount_due' => $order->amountDue(),
             ])->all());
 
         return [
@@ -255,9 +257,11 @@ class ReportBuilder
                 ['key' => 'vat', 'label' => 'VAT', 'type' => 'money'],
                 ['key' => 'shipping', 'label' => 'Delivery', 'type' => 'money'],
                 ['key' => 'grand_total', 'label' => 'Total', 'type' => 'money'],
+                ['key' => 'amount_paid', 'label' => 'Paid', 'type' => 'money'],
+                ['key' => 'amount_due', 'label' => 'Due', 'type' => 'money'],
             ],
             $items,
-            $this->sum($items, ['subtotal', 'discount', 'vat', 'shipping', 'grand_total']),
+            $this->sum($items, ['subtotal', 'discount', 'vat', 'shipping', 'grand_total', 'amount_paid', 'amount_due']),
         ];
     }
 

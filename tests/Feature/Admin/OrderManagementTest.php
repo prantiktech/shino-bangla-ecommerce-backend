@@ -15,6 +15,9 @@ use App\Models\User;
 use App\Notifications\OrderStatusNotification;
 use App\Services\Checkout\OrderDraft;
 use App\Services\Checkout\PlaceOrder;
+use App\Services\Orders\InvoiceRenderer;
+use App\Services\Orders\OrderStatusService;
+use App\Services\Settings\SettingsRepository;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Notification;
 use Spatie\Activitylog\Models\Activity;
@@ -313,7 +316,7 @@ class OrderManagementTest extends ApiTestCase
         $this->assertSame(0, Activity::query()->where('event', 'payment_status')->count());
     }
 
-    public function test_only_paid_and_unpaid_can_be_set_by_hand(): void
+    public function test_only_paid_partially_paid_and_unpaid_can_be_set_by_hand(): void
     {
         $order = $this->order();
 
@@ -323,6 +326,145 @@ class OrderManagementTest extends ApiTestCase
             ->assertJsonValidationErrors('payment_status');
 
         $this->assertSame(PaymentStatus::Unpaid, $order->refresh()->payment_status);
+    }
+
+    public function test_a_partial_payment_records_the_amount_and_confirms_the_order(): void
+    {
+        $order = $this->order();
+        $token = $this->staff(PermissionName::OrdersView, PermissionName::OrdersUpdate);
+
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.payment', $order), [
+                'payment_status' => 'partially_paid',
+                'amount' => 30_000,
+                'note' => 'Advance by bKash to confirm the order',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.payment_status', PaymentStatus::PartiallyPaid->value)
+            ->assertJsonPath('data.status', OrderStatus::Confirmed->value)
+            ->assertJsonPath('data.totals.grand_total', 100_000)
+            ->assertJsonPath('data.totals.amount_paid', 30_000)
+            ->assertJsonPath('data.totals.amount_due', 70_000);
+
+        $this->withToken($token)
+            ->getJson(route('api.v1.admin.orders.index', ['payment_status' => 'partially_paid']))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.amount_paid', 30_000)
+            ->assertJsonPath('data.0.amount_due', 70_000);
+
+        $entry = Activity::query()->where('event', 'payment_status')->sole();
+        $this->assertSame(
+            ['old' => ['payment_status' => 'unpaid', 'amount_paid' => 0], 'attributes' => ['payment_status' => 'partially_paid', 'amount_paid' => 30_000]],
+            $entry->attribute_changes?->toArray(),
+        );
+        $this->assertSame('Advance by bKash to confirm the order', $entry->properties?->get('note'));
+    }
+
+    public function test_a_partial_payment_can_be_raised_then_completed_or_taken_back(): void
+    {
+        $order = $this->order();
+        $token = $this->staff(PermissionName::OrdersView, PermissionName::OrdersUpdate);
+        $pay = fn (array $body) => $this->withToken($token)->postJson(route('api.v1.admin.orders.payment', $order), $body)->assertOk();
+
+        // The amount is everything received so far, not the latest instalment.
+        $pay(['payment_status' => 'partially_paid', 'amount' => 30_000]);
+        $pay(['payment_status' => 'partially_paid', 'amount' => 80_000])
+            ->assertJsonPath('data.totals.amount_paid', 80_000)
+            ->assertJsonPath('data.totals.amount_due', 20_000);
+
+        $pay(['payment_status' => 'paid'])
+            ->assertJsonPath('data.payment_status', PaymentStatus::Paid->value)
+            ->assertJsonPath('data.totals.amount_paid', 100_000)
+            ->assertJsonPath('data.totals.amount_due', 0);
+
+        $pay(['payment_status' => 'unpaid'])
+            ->assertJsonPath('data.payment_status', PaymentStatus::Unpaid->value)
+            ->assertJsonPath('data.totals.amount_paid', 0)
+            ->assertJsonPath('data.totals.amount_due', 100_000);
+
+        // Each change is logged, the same amount sent twice only once.
+        $pay(['payment_status' => 'partially_paid', 'amount' => 40_000]);
+        $pay(['payment_status' => 'partially_paid', 'amount' => 40_000]);
+
+        $this->assertSame(
+            [[0, 30_000], [30_000, 80_000], [80_000, 100_000], [100_000, 0], [0, 40_000]],
+            Activity::query()->where('event', 'payment_status')->orderBy('id')->get()->map(static fn (Activity $entry): array => [
+                $entry->attribute_changes?->get('old')['amount_paid'] ?? null,
+                $entry->attribute_changes?->get('attributes')['amount_paid'] ?? null,
+            ])->all(),
+        );
+    }
+
+    public function test_a_partial_payment_must_be_something_and_less_than_the_total(): void
+    {
+        $order = $this->order();
+        $token = $this->staff(PermissionName::OrdersView, PermissionName::OrdersUpdate);
+
+        foreach ([null, 0, -500, 100_000, 150_000, 'abc', 500.5] as $amount) {
+            $this->withToken($token)
+                ->postJson(route('api.v1.admin.orders.payment', $order), array_filter(
+                    ['payment_status' => 'partially_paid', 'amount' => $amount],
+                    static fn (mixed $value): bool => $value !== null,
+                ))
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('amount');
+        }
+
+        // The whole total is a full payment, and is told so.
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.payment', $order), ['payment_status' => 'partially_paid', 'amount' => 100_000])
+            ->assertJsonPath('errors.amount.0', 'A partial payment must be less than the order total. If all of it has been paid, mark the order paid.');
+
+        // An amount means nothing alongside paid or unpaid, so it is refused rather than ignored.
+        foreach ([[], ['payment_status' => 'paid'], ['payment_status' => 'unpaid']] as $body) {
+            $this->withToken($token)
+                ->postJson(route('api.v1.admin.orders.payment', $order), $body + ['amount' => 30_000])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('amount');
+        }
+
+        $order->refresh();
+        $this->assertSame(PaymentStatus::Unpaid, $order->payment_status);
+        $this->assertSame(0, $order->amount_paid);
+        $this->assertSame(OrderStatus::Pending, $order->status);
+    }
+
+    public function test_the_customer_sees_what_is_paid_and_what_is_still_due(): void
+    {
+        $order = $this->order();
+
+        $this->withToken($this->staff(PermissionName::OrdersView, PermissionName::OrdersUpdate))
+            ->postJson(route('api.v1.admin.orders.payment', $order), ['payment_status' => 'partially_paid', 'amount' => 25_000])
+            ->assertOk();
+
+        $this->asFreshRequest();
+
+        $this->getJson(route('api.v1.orders.track', ['number' => $order->number, 'phone' => '01712345678']))
+            ->assertOk()
+            ->assertJsonPath('data.payment_status', PaymentStatus::PartiallyPaid->value)
+            ->assertJsonPath('data.totals.amount_paid', 25_000)
+            ->assertJsonPath('data.totals.amount_due', 75_000);
+    }
+
+    public function test_the_invoice_of_a_partly_paid_order_shows_what_is_paid_and_due(): void
+    {
+        $order = $this->order();
+        app(OrderStatusService::class)->markPartiallyPaid($order, 25_000);
+
+        $invoice = new class(app(SettingsRepository::class)) extends InvoiceRenderer
+        {
+            public function markup(Order $order): string
+            {
+                return $this->html($order);
+            }
+        };
+
+        $html = $invoice->markup($order->refresh());
+
+        $this->assertStringContainsString('Cash on delivery - Partially paid', $html);
+        $this->assertStringContainsString('<td>Paid</td><td class="right">৳250</td>', $html);
+        $this->assertStringContainsString('<td class="grand">Due</td><td class="grand right"><span class="sign">৳</span>750</td>', $html);
     }
 
     public function test_every_status_change_is_logged_with_who_made_it(): void
@@ -379,6 +521,7 @@ class OrderManagementTest extends ApiTestCase
             ->assertJsonPath('data.by_payment_status.paid', 1)
             ->assertJsonPath('data.by_payment_status.unpaid', 2)
             ->assertJsonPath('data.by_payment_status.refunded', 0)
+            ->assertJsonPath('data.by_payment_status.partially_paid', 0)
             ->assertJsonPath('data.sales', ['orders' => 2, 'amount' => $sales, 'average' => intdiv($sales, 2)]);
     }
 

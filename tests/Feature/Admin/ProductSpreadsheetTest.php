@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Enums\PermissionName;
+use App\Jobs\ImportProducts;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
@@ -15,6 +16,7 @@ use App\Services\Catalog\Spreadsheet\ProductColumns;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use OpenSpout\Reader\XLSX\Reader;
+use Spatie\Activitylog\Models\Activity;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\ApiTestCase;
 
@@ -164,6 +166,32 @@ class ProductSpreadsheetTest extends ApiTestCase
         $this->assertSame(0, $import->products_created);
         $this->assertSame($before, ProductVariant::query()->orderBy('sku')->get(['sku', 'price', 'stock'])->toArray());
         $this->assertSame(0, StockMovement::query()->count(), 'Unchanged stock records nothing.');
+    }
+
+    public function test_an_import_is_logged_and_its_products_are_credited_to_whoever_uploaded_it(): void
+    {
+        Category::factory()->create(['name' => 'Fasteners']);
+        $uploader = User::factory()->withPermissions(PermissionName::ProductsImport)->create(['name' => 'Stock Keeper']);
+        $file = $this->csv([['name' => 'M8 Bolt', 'category' => 'Fasteners', 'status' => 'active', 'sku' => 'BOLT-M8', 'price' => '12.5', 'stock' => '500']]);
+        Storage::disk('local')->put('imports/bolts.csv', (string) file_get_contents($file->getRealPath()));
+
+        $import = ProductImport::query()->create(['original_name' => 'bolts.csv', 'file_path' => 'imports/bolts.csv', 'user_id' => $uploader->id]);
+
+        // Run as the queue worker runs it: nobody is signed in.
+        $this->assertNull(auth()->user());
+        ImportProducts::dispatchSync($import);
+
+        $finished = Activity::query()->where('event', 'product_import_finished')->sole();
+        $this->assertSame('Import of bolts.csv completed: 1 created, 0 updated, 0 rows refused', $finished->description);
+        $this->assertTrue($finished->causer?->is($uploader));
+        $this->assertTrue($finished->subject?->is($import));
+
+        $created = Activity::query()->where('event', 'created')->where('subject_type', 'product')->sole();
+        $this->assertTrue($created->causer?->is($uploader), 'The product the import made is credited to the uploader.');
+
+        // Starting one from the back office is logged too.
+        $this->import($file);
+        $this->assertSame(1, Activity::query()->where('event', 'product_import_started')->count());
     }
 
     public function test_the_template_downloads(): void

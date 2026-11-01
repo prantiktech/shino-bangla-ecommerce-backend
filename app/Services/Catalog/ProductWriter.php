@@ -2,6 +2,7 @@
 
 namespace App\Services\Catalog;
 
+use App\Enums\ActivityLogName;
 use App\Enums\ProductLinkType;
 use App\Enums\ProductStatus;
 use App\Enums\StockMovementType;
@@ -10,6 +11,7 @@ use App\Models\ProductOption;
 use App\Models\ProductOptionValue;
 use App\Models\ProductVariant;
 use App\Models\Tag;
+use App\Services\Audit\AuditLogger;
 use App\Services\Content\HtmlSanitizer;
 use App\Services\Inventory\StockReason;
 use App\Services\Inventory\StockService;
@@ -46,6 +48,7 @@ class ProductWriter
         protected MediaAttacher $media,
         protected ProductSummaryRefresher $summary,
         protected StockService $stock,
+        protected AuditLogger $audit,
     ) {}
 
     /**
@@ -151,6 +154,14 @@ class ProductWriter
     }
 
     /**
+     * @return list<string>
+     */
+    protected function tagNames(Product $product): array
+    {
+        return array_values($product->tags()->orderBy('tags.name')->pluck('tags.name')->all());
+    }
+
+    /**
      * Replace one type of hand-picked link with this list of product ids.
      *
      * @param  list<int>  $productIds
@@ -160,6 +171,8 @@ class ProductWriter
         $productIds = array_values(array_diff(array_unique($productIds), [$product->id]));
 
         DB::transaction(function () use ($product, $type, $productIds): void {
+            $before = $this->linkedIds($product, $type);
+
             DB::table('product_links')->where('product_id', $product->id)->where('type', $type->value)->delete();
 
             DB::table('product_links')->insert(array_map(
@@ -172,7 +185,31 @@ class ProductWriter
                 $productIds,
                 array_keys($productIds),
             ));
+
+            // Written by query, so the product's own logging never sees it.
+            if ($productIds !== $before) {
+                $this->audit->record(
+                    ActivityLogName::Admin,
+                    'product_links_updated',
+                    "Changed the {$type->value} products of {$product->name}",
+                    subject: $product,
+                    changes: ['old' => [$type->value => $before], 'attributes' => [$type->value => $productIds]],
+                );
+            }
         });
+    }
+
+    /**
+     * @return list<int>
+     */
+    protected function linkedIds(Product $product, ProductLinkType $type): array
+    {
+        return array_values(array_map('intval', DB::table('product_links')
+            ->where('product_id', $product->id)
+            ->where('type', $type->value)
+            ->orderBy('position')
+            ->pluck('linked_product_id')
+            ->all()));
     }
 
     /**
@@ -208,7 +245,21 @@ class ProductWriter
     protected function syncRelations(Product $product, array $data, ?StockReason $stockReason): void
     {
         if (array_key_exists('tags', $data)) {
+            $before = $this->tagNames($product);
             $product->tags()->sync($this->tagIds(array_values((array) $data['tags'])));
+            $after = $this->tagNames($product);
+
+            // A pivot, so the product's own logging never sees it. A new
+            // product's tags are part of its creation.
+            if ($product->wasRecentlyCreated === false && $after !== $before) {
+                $this->audit->record(
+                    ActivityLogName::Admin,
+                    'tags_updated',
+                    "Changed the tags of {$product->name}",
+                    subject: $product,
+                    changes: ['old' => ['tags' => $before], 'attributes' => ['tags' => $after]],
+                );
+            }
         }
 
         if (array_key_exists('main_image_id', $data)) {

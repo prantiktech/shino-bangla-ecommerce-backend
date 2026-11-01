@@ -265,6 +265,7 @@ are created in the back office (`/api/v1/staff`).
 | `POST` | `/api/v1/checkout` | token | Place the cart as an order (`Idempotency-Key`) |
 | `POST` | `/api/v1/buy-now/quote` | optional | What one item comes to |
 | `POST` | `/api/v1/buy-now` | optional | Order one item; a visitor must give a mobile number |
+| `POST` | `/api/v1/incomplete-orders` | optional | Report a cart or Buy Now form not yet ordered (`source`, `items`; a visitor's mobile number), so staff can ring |
 | `POST` | `/api/v1/orders/phone-code` | optional | Send the code that proves an order's mobile number (when the shop asks for one) |
 | `GET` | `/api/v1/orders/track?number=&phone=` | – | Track an order without signing in |
 | `POST` | `/api/v1/orders/{number}/pay` | optional | Start or retry an online payment; returns `gateway_url` |
@@ -323,6 +324,7 @@ that prefix and keep their paths.
 | `POST` | `/api/v1/staff` | `staff.create` | Create a staff account |
 | `PUT` | `/api/v1/staff/{id}` | `staff.update` | Update, re-role, reset password |
 | `DELETE` | `/api/v1/staff/{id}` | `staff.delete` | Delete a staff account |
+| `GET` | `/api/v1/staff/{id}/activity-log` | `activity-log.view` | Everything one staff member did, paginated; same filters as the log |
 
 **Dashboard, reports and the activity log**
 
@@ -335,7 +337,27 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/report-exports` | `reports.export` | Files asked for, and whether they are ready |
 | `GET` | `/api/v1/admin/report-exports/{id}/download` | `reports.export` | Download one |
 | `GET` | `/api/v1/admin/activity-log` | `activity-log.view` | Who did what, with before and after |
-| `GET` | `/api/v1/admin/activity-log/{type}/{id}` | `activity-log.view` | Everything that happened to one record |
+| `GET` | `/api/v1/admin/activity-log/{type}/{id}` | `activity-log.view` | Everything that happened to one record, by short type: `order`, `user`, `product`... |
+
+**Accounting** (the full guide for the frontend is [`ACCOUNTING_API.md`](ACCOUNTING_API.md))
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/accounting/summary` | `accounting.view` | The cards: sales, costs, profit, margins, averages, each against the period before |
+| `GET` | `/api/v1/admin/accounting/timeline` | `accounting.view` | Chart points by `group` (day, week, month, year) |
+| `GET` | `/api/v1/admin/accounting/breakdown` | `accounting.view` | Split `by` product, category, payment method, source, district or expense category |
+| `GET` | `/api/v1/admin/accounting/cash` | `accounting.view` | Collected, still owed and refunded |
+| `GET` | `/api/v1/admin/accounting/stock` | `accounting.view` | Stock bought in the period; value on the shelf now |
+| `GET` | `/api/v1/admin/accounting/profit-and-loss` | `accounting.view` | The P&L statement; with `format` (xlsx, csv, pdf) a file |
+| `GET` | `/api/v1/admin/accounting/expenses` | `accounting.view` | Expenses (`from`, `to`, `category_id`, `q`), with `meta.total_amount` |
+| `GET` | `/api/v1/admin/accounting/expenses/{id}` | `accounting.view` | One expense |
+| `POST` | `/api/v1/admin/accounting/expenses` | `accounting.create` | Enter one |
+| `PUT` | `/api/v1/admin/accounting/expenses/{id}` | `accounting.update` | Correct one |
+| `DELETE` | `/api/v1/admin/accounting/expenses/{id}` | `accounting.delete` | Delete one |
+| `GET` | `/api/v1/admin/accounting/expense-categories` | `accounting.view` | What money is spent on |
+| `POST` | `/api/v1/admin/accounting/expense-categories` | `accounting.create` | Add a category |
+| `PUT` | `/api/v1/admin/accounting/expense-categories/{id}` | `accounting.update` | Rename one |
+| `DELETE` | `/api/v1/admin/accounting/expense-categories/{id}` | `accounting.delete` | Delete one; its expenses keep it |
 
 **Store settings and media**
 
@@ -401,7 +423,7 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/orders/summary` | `orders.view` | Counts for a period (`from`, `to`): orders per step and per payment status, sales total and average |
 | `GET` | `/api/v1/admin/orders/{id}` | `orders.view` | One order, its lines, history and allowed next steps |
 | `POST` | `/api/v1/admin/orders/{id}/status` | depends | Move the order on (see below) |
-| `POST` | `/api/v1/admin/orders/{id}/payment` | `orders.update` | Mark paid or unpaid (`payment_status`), at any time; marking paid confirms a pending order |
+| `POST` | `/api/v1/admin/orders/{id}/payment` | `orders.update` | Mark paid, partially paid (with `amount` received so far, in poisha) or unpaid (`payment_status`), at any time; paid or partially paid confirms a pending order |
 | `POST` | `/api/v1/admin/shipments/scan` | `orders.fulfil` | Scan an invoice barcode to ship a packed order (with a courier or by hand) |
 | `POST` | `/api/v1/admin/returns/scan` | `orders.refund` | Scan an invoice barcode to return a shipped or delivered order |
 | `POST` | `/api/v1/admin/orders/{id}/shipment` | `orders.fulfil` | Book a packed order with a courier; it becomes Shipped |
@@ -413,6 +435,9 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/customers/{id}` | `customers.view` | One customer, with their addresses |
 | `PUT` | `/api/v1/admin/customers/{id}` | `customers.update` | Rename or deactivate |
 | `DELETE` | `/api/v1/admin/customers/{id}` | `customers.delete` | Delete a customer |
+| `GET` | `/api/v1/admin/incomplete-orders` | `incomplete-orders.view` | Carts and Buy Now forms never ordered: who to ring and what they nearly bought (`status`, `source`, `logged_in`, `from`, `to`, `q`) |
+| `GET` | `/api/v1/admin/incomplete-orders/{id}` | `incomplete-orders.view` | One of them |
+| `PATCH` | `/api/v1/admin/incomplete-orders/{id}` | `incomplete-orders.update` | Mark it contacted (or open again) and keep a note of the call |
 
 **Couriers**
 
@@ -640,6 +665,16 @@ partial and repeated, never adding up to more than was paid
 its own time and never calls back, so a refund stays `processing` until
 `payments:poll-refunds` (hourly) asks how it went.
 
+**Partial payments** are recorded by staff: often an advance the shop asks for
+by phone to make sure an order is real. `payment_status=partially_paid` with
+`amount` - everything received so far, in poisha, more than 0 and less than the
+total - confirms a pending order, like a full payment. Every order carries
+`totals.amount_paid` and `totals.amount_due` (`amount_paid` and `amount_due` in
+lists): the whole total once paid, nothing while unpaid, pending or failed;
+refunds do not lower it. A courier booked afterwards collects only what is due,
+and once the rider reports the cash collected the order becomes `paid`. The
+customer cannot pay the rest online.
+
 **The home page is one call.** `GET /home` returns every section the owner set
 up, in their order, with the products in each already priced. Sections that
 have nothing to show are left out rather than sent as empty rows, so the
@@ -739,8 +774,39 @@ permissions ticked and unticked) and staff accounts added, changed, deactivated
 and removed, as `role_*` and `staff_*` events; and every change to an order's
 status (`order_status`) or payment status (`payment_status`), whoever or
 whatever made it, plus each online payment attempt and refund outcome
-(`payment_*`, `refund_*`). It never contains passwords,
-tokens or one-time codes - a staff password reset is noted, not recorded.
+(`payment_*`, `refund_*`). Changes that are not a record's own columns are
+logged too: customers edited, deactivated or deleted (`customer_*`), contact
+messages answered or deleted (`contact_message_*`), stock adjustments and
+purchases (`stock_adjusted`, `purchase_recorded`), home sections reordered,
+product links, tags and images (`product_links_updated`, `tags_updated`,
+`images_updated`), a category's place among its siblings (`category_moved`),
+and imports (`product_import_*`, whose products are credited to the uploader).
+It never contains passwords, tokens or one-time codes - a staff password reset
+is noted, not recorded.
+
+Records are named by short type - `order`, `user`, `product`, `coupon` - in
+`subject.type`, the `subject_type` filter and `/activity-log/{type}/{id}`, so
+an order's whole history is `/activity-log/order/{id}`. A class name such as
+`App\Models\Order` is still accepted.
+
+One member of staff's own activity - everything they did, across all four
+streams - is `/api/v1/staff/{id}/activity-log`, for the staff screen. It is
+paged like every list and takes the log's filters. It needs `activity-log.view`:
+being able to see the staff list is not enough.
+
+**Incomplete orders** are carts and Buy Now forms a customer filled in but
+never ordered, kept so staff can ring them and make the sale. The frontend
+sends `POST /incomplete-orders` whenever a signed-in customer's cart changes,
+and whenever a visitor has typed a mobile number at checkout or on Buy Now -
+then again as they change things. Who the customer is comes from the bearer
+token, never from the body. Each call carries everything they have now
+(`items` replaces what was sent before; empty removes the record), while typed
+details are kept field by field. There is one record per customer - account,
+or mobile number for a visitor - per `source`, so a customer changing their
+mind five times is one call to make. Placing the order from the same source
+marks it `converted` and links the order; staff mark the rest `contacted` with
+a note. Product names and prices are copied when reported, so the record shows
+what the customer saw. Nothing is deleted automatically.
 
 **Stock only ever changes through the stock service**, which locks the row,
 refuses to go below zero (`409 INSUFFICIENT_STOCK`, with what is left per

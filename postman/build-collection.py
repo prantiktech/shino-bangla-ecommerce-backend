@@ -271,6 +271,14 @@ items.append(folder("05 · Cart", [
         headers={"X-Cart-Token": "{{cart_token}}"}, tests=ok(),
         desc="Folds the visitor's cart into the account's: quantities are added up and trimmed "
              "to what may be bought. Doing it twice changes nothing."),
+    req("Report the cart (signed in)", "POST", "api/v1/incomplete-orders", token=CUSTOMER,
+        body={"source": "cart", "items": [{"variant_id": "{{variant_id}}", "quantity": 2}]},
+        tests=["pm.test('status 200 or 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"],
+        desc="So the shop can ring a customer who never checks out. Send it whenever the cart "
+             "changes, with **everything** in it - each call replaces the products sent before. "
+             "Who the customer is comes from the token: no user id in the body. 201 starts the "
+             "record, 200 updates it; `items: []` (the cart emptied) removes it and answers 204. "
+             "Checking out closes it as converted - folder 06 does."),
 ]))
 
 items.append(folder("06 · Checkout · cash on delivery", [
@@ -326,6 +334,19 @@ items.append(folder("07 · Buy Now · without an account", [
              "frontend saw it. The shop's fake-order checks run first: CUSTOMER_BLOCKED (403), "
              "DUPLICATE_ORDER (409), DELIVERY_RISK_TOO_HIGH (403), PHONE_VERIFICATION_REQUIRED "
              "(422, send `phone_code`). The same applies to POST /checkout."),
+    req("A visitor who never orders", "POST", "api/v1/incomplete-orders",
+        body={"source": "buy_now", "phone": "01912345670", "name": "Nusrat Jahan",
+              "email": "nusrat@example.com",
+              "address": {"line1": "Flat 3B, Road 7", "area": "Uttara",
+                          "district_id": "{{district_id}}"},
+              "note": "Please call after 5pm",
+              "items": [{"variant_id": "{{variant_id}}", "quantity": 1}]},
+        tests=["pm.test('status 200 or 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"],
+        desc="Send once the visitor has typed a mobile number at checkout or on Buy Now, and "
+             "again as they fill in more. The **mobile number is required** without a sign-in; "
+             "everything else is optional and kept field by field - a field left out keeps what "
+             "was sent before. One record per number per `source` (`cart` or `buy_now`). This "
+             "visitor stops here, so the back office has somebody to ring (folder 16)."),
     req("Track it", "GET", "api/v1/orders/track",
         query={"number": "{{guest_order_number}}", "phone": "01812345678"}, tests=ok(),
         desc="A wrong pair answers 404 exactly as an unknown order does, so the endpoint "
@@ -645,10 +666,18 @@ items.append(folder("15 · Back office · orders", [
         body={"status": "confirmed", "note": "Confirmed by phone"}, token=ADMIN, tests=ok(),
         desc="Pending → Confirmed → Processing → Packed → Shipped → Delivered. Cancelling and "
              "putting on hold are allowed up to Packed; Returned and Refunded follow delivery."),
+    req("Record an advance", "POST", "api/v1/admin/orders/{{order_id}}/payment",
+        body={"payment_status": "partially_paid", "amount": 10000, "note": "৳100 advance by bKash"},
+        token=ADMIN, tests=ok(),
+        desc="Part of the money taken up front. `amount` is everything received so far, in "
+             "poisha - more than 0 and less than the total; send it again to correct or top it "
+             "up. The order's `totals.amount_paid` and `totals.amount_due` follow, and a courier "
+             "booked afterwards collects only what is due. Confirms an order that is still waiting."),
     req("Record the cash", "POST", "api/v1/admin/orders/{{order_id}}/payment",
         body={"payment_status": "paid", "note": "Cash on delivery collected"}, token=ADMIN, tests=ok(),
-        desc="`payment_status` is `paid` (the default when left out) or `unpaid`. Recording "
-             "payment on an order that is still waiting confirms it as well."),
+        desc="`payment_status` is `paid` (the default when left out), `partially_paid` (with "
+             "`amount`) or `unpaid`. Recording payment on an order that is still waiting confirms "
+             "it as well."),
     req("Take the payment back", "POST", "api/v1/admin/orders/{{order_id}}/payment",
         body={"payment_status": "unpaid", "note": "Recorded on the wrong order"}, token=ADMIN, tests=ok(),
         desc="A payment recorded by mistake can be undone at any time. The order keeps its "
@@ -773,6 +802,21 @@ items.append(folder("16 · Back office · customers", [
         desc="Their orders stay - those are the shop's records too - but stop naming an "
              "account. Deletes the shopper registered in folder 02, so the demo customer "
              "survives for the next run."),
+    req("Incomplete orders", "GET", "api/v1/admin/incomplete-orders", token=ADMIN,
+        query={"status": "open"}, tests=save("incomplete_order_id", "['data'][0]['id']"),
+        desc="Carts and Buy Now forms never ordered, most recently active first, to ring and make "
+             "the sale. `contact` is who to call: what they typed, else their account's details. "
+             "`customer` is the account (null for a visitor), `items` what they nearly bought. "
+             "Filters: `status` (open, contacted, converted), `source` (cart, buy_now), "
+             "`logged_in`, `from`, `to`, `q` (name, mobile, email). `meta.statuses` counts each "
+             "status. Needs `incomplete-orders.view`."),
+    req("One incomplete order", "GET", "api/v1/admin/incomplete-orders/{{incomplete_order_id}}",
+        token=ADMIN, tests=ok()),
+    req("Record the call", "PATCH", "api/v1/admin/incomplete-orders/{{incomplete_order_id}}",
+        body={"status": "contacted", "admin_note": "Will order on Friday"}, token=ADMIN, tests=ok(),
+        desc="`contacted` (or back to `open`) and/or an internal note; who called and when are "
+             "kept. `converted` is set only by the customer placing the order, and a converted "
+             "one's status no longer changes. Needs `incomplete-orders.update`."),
     req("Business applications", "GET", "api/v1/admin/business-applications", token=ADMIN,
         tests=save("business_application_id", "['data'][0]['id']"),
         desc="From the wholesale form, newest first. `status` (new, contacted, approved, rejected) "
@@ -1016,9 +1060,10 @@ items.append(folder("23 · Back office · dashboard, reports, log", [
         desc="Streams: admin, account, security, system. Each admin entry carries the before "
              "and after of what changed. Filters: event, causer_id, subject_type, from, to, q."),
     req("Everything that happened to one order", "GET",
-        "api/v1/admin/activity-log/{{order_subject}}/{{order_id}}", token=ADMIN, tests=ok(),
-        desc="`order_subject` is the collection variable holding App\\Models\\Order, URL "
-             "encoded."),
+        "api/v1/admin/activity-log/order/{{order_id}}", token=ADMIN, tests=ok(),
+        desc="Records go by short type: `order`, `user` (customers and staff), `product`, "
+             "`category`, `coupon`... - the same name entries show as `subject.type`. A class "
+             "name such as App\\Models\\Order is still accepted."),
 ]))
 
 items.append(folder("24 · Back office · roles & staff", [
@@ -1044,6 +1089,11 @@ items.append(folder("24 · Back office · roles & staff", [
              "roles.assign - managing a colleague and deciding what they may do are separate "
              "responsibilities."),
     req("One member of staff", "GET", "api/v1/staff/{{staff_id}}", token=ADMIN, tests=ok()),
+    req("What they have done", "GET", "api/v1/staff/{{staff_id}}/activity-log", token=ADMIN,
+        query={"log": "admin"}, tests=ok(),
+        desc="Their activity log, newest first and paged like every list. Takes the log's "
+             "`log`, `event`, `from`, `to` and `q` filters; `meta.events` lists only what this "
+             "person has caused. Needs activity-log.view, not just staff.view."),
     req("Update them", "PUT", "api/v1/staff/{{staff_id}}", token=ADMIN,
         body={"is_active": False}, tests=ok(),
         desc="Deactivating takes effect on their very next request, not when their token "
@@ -1051,6 +1101,78 @@ items.append(folder("24 · Back office · roles & staff", [
     req("Remove them", "DELETE", "api/v1/staff/{{staff_id}}", token=ADMIN, tests=ok(204)),
     req("Delete the role", "DELETE", "api/v1/roles/{{role_id}}", token=ADMIN, tests=ok(204),
         desc="Refused while anybody still holds it."),
+]))
+
+items.append(folder("25 · Back office · accounting", [
+    req("Summary cards", "GET", "api/v1/admin/accounting/summary", token=ADMIN,
+        query={"preset": "this_month"}, tests=ok(),
+        desc="The cards: sales, costs, profit, margins and averages, each `{value, previous, change, "
+             "change_percent}` against the same-length period before. Period: `preset` (today, "
+             "yesterday, this_week, last_week, last_7_days, this_month, last_month, last_30_days, "
+             "this_year, last_year, all_time) or `from`/`to` (YYYY-MM-DD). `basis`: delivered "
+             "(default - a sale counts the day it is delivered) or placed. Money in poisha. "
+             "`missing_costs` says how much of the sales had no cost price. ACCOUNTING_API.md "
+             "explains every figure."),
+    req("Summary, counted by the day ordered", "GET", "api/v1/admin/accounting/summary", token=ADMIN,
+        query={"preset": "all_time", "basis": "placed"}, tests=ok()),
+    req("Chart points", "GET", "api/v1/admin/accounting/timeline", token=ADMIN,
+        query={"preset": "last_30_days", "basis": "placed", "group": "day"}, tests=ok(),
+        desc="One point per day, week, month or year (`group`; left out, it follows the length "
+             "of the period), with empty buckets filled in. Each: revenue, cost of goods, gross "
+             "profit, courier charges, expenses, net profit, orders. A day grouping covers at most "
+             "366 days (422 otherwise)."),
+    req("Profit by product", "GET", "api/v1/admin/accounting/breakdown", token=ADMIN,
+        query={"preset": "all_time", "basis": "placed", "by": "product", "sort": "profit", "limit": 10},
+        tests=ok(),
+        desc="`by`: product, category, payment_method, source, district or expense_category. "
+             "`sort`: sales (default), profit, cost, quantity, orders. Past `limit` (1-100, default "
+             "10) the rest are added up in `others`, so a pie chart still adds up to the whole."),
+    req("Revenue by payment method", "GET", "api/v1/admin/accounting/breakdown", token=ADMIN,
+        query={"preset": "all_time", "basis": "placed", "by": "payment_method"}, tests=ok()),
+    req("Money in and owed", "GET", "api/v1/admin/accounting/cash", token=ADMIN,
+        query={"preset": "this_month"}, tests=ok(),
+        desc="What the period's sales billed, collected and still owe, per payment method; what is "
+             "owed on every order still in progress right now (not shipped, with the courier, "
+             "delivered but unpaid); refunds paid and online payments received in the period."),
+    req("Stock bought and on the shelf", "GET", "api/v1/admin/accounting/stock", token=ADMIN,
+        query={"preset": "this_month"}, tests=ok()),
+    req("Profit and loss", "GET", "api/v1/admin/accounting/profit-and-loss", token=ADMIN,
+        query={"preset": "this_year", "basis": "placed"}, tests=ok(),
+        desc="The statement, line by line, with the previous period alongside. Each line's `kind` "
+             "(amount, deduction, subtotal, total, memo) says how to show it."),
+    req("Profit and loss as Excel", "GET", "api/v1/admin/accounting/profit-and-loss", token=ADMIN,
+        query={"preset": "this_year", "basis": "placed", "format": "xlsx"}, tests=ok(),
+        desc="`format`: xlsx, csv or pdf. The file comes straight back - no queue - in taka."),
+    req("Expense categories", "GET", "api/v1/admin/accounting/expense-categories", token=ADMIN,
+        tests=save("expense_category_id", "['data'][0]['id']"),
+        desc="Seven to start with (Rent, Salaries, Marketing, Packaging, Utilities, Transport, "
+             "Other), each with how many expenses it holds and what they add up to."),
+    req("Add a category", "POST", "api/v1/admin/accounting/expense-categories", token=ADMIN,
+        body={"name": "Internet & phone", "description": "Broadband and mobile bills"},
+        tests=save("new_expense_category_id", "['data']['id']", 201),
+        desc="Names are unique among the live categories. Needs `accounting.create`."),
+    req("Rename it", "PUT", "api/v1/admin/accounting/expense-categories/{{new_expense_category_id}}",
+        token=ADMIN, body={"name": "Internet"}, tests=ok()),
+    req("Enter an expense", "POST", "api/v1/admin/accounting/expenses", token=ADMIN,
+        body={"expense_category_id": "{{expense_category_id}}", "amount": 2500000,
+              "spent_on": "2026-11-01",
+              "description": "Shop rent, November", "paid_via": "Bank transfer", "reference": "RENT-11"},
+        tests=save("expense_id", "['data']['id']", 201),
+        desc="`amount` in poisha (৳25,000 here), `spent_on` today or earlier. Courier charges for "
+             "parcels booked through a courier are counted from the booking - do not enter them "
+             "here too. Needs `accounting.create`."),
+    req("Expenses", "GET", "api/v1/admin/accounting/expenses", token=ADMIN,
+        query={"from": "2026-11-01", "to": "2026-11-30"}, tests=ok(),
+        desc="Newest first. Filters: `from`, `to`, `category_id`, `q`. `meta.total_amount` adds up "
+             "everything the filters match."),
+    req("One expense", "GET", "api/v1/admin/accounting/expenses/{{expense_id}}", token=ADMIN, tests=ok()),
+    req("Correct it", "PUT", "api/v1/admin/accounting/expenses/{{expense_id}}", token=ADMIN,
+        body={"amount": 2600000}, tests=ok(), desc="Any field on its own. Needs `accounting.update`."),
+    req("Delete it", "DELETE", "api/v1/admin/accounting/expenses/{{expense_id}}", token=ADMIN,
+        tests=ok(204), desc="Needs `accounting.delete`."),
+    req("Delete the category", "DELETE", "api/v1/admin/accounting/expense-categories/{{new_expense_category_id}}",
+        token=ADMIN, tests=ok(204),
+        desc="Leaves the list; expenses already under it keep it and keep counting."),
 ]))
 
 # ═══════════════════════════════════════════════════════════ coverage check
@@ -1123,7 +1245,6 @@ collection = {
         ("customer_token", ""), ("admin_token", ""), ("cart_token", ""),
         ("product_slug", "abc-dry-powder-fire-extinguisher"),
         ("brand_slug", "firex"),
-        ("order_subject", "App%5CModels%5COrder"),
         ("variant_id", ""), ("product_id", ""), ("cart_item_id", ""),
         ("address_id", ""), ("new_address_id", ""), ("district_id", ""),
         ("token_id", ""), ("order_number", ""), ("admin_order_number", ""), ("guest_order_number", ""), ("order_id", ""),
@@ -1131,7 +1252,7 @@ collection = {
         ("option_type_id", ""), ("new_option_type_id", ""),
         ("brand_id", ""), ("new_product_id", ""), ("media_id", ""), ("import_id", ""),
         ("purchase_id", ""), ("customer_id", ""), ("coupon_id", ""), ("flash_sale_id", ""),
-        ("zone_id", ""), ("new_zone_id", ""), ("review_id", ""), ("contact_rule_id", ""), ("business_application_id", ""), ("business_document_id", ""),
+        ("zone_id", ""), ("new_zone_id", ""), ("review_id", ""), ("contact_rule_id", ""), ("business_application_id", ""), ("business_document_id", ""), ("incomplete_order_id", ""), ("expense_category_id", ""), ("new_expense_category_id", ""), ("expense_id", ""),
         ("reviewable_product_id", ""),
         ("section_id", ""), ("new_section_id", ""), ("banner_id", ""),
         ("page_id", ""), ("faq_id", ""), ("message_id", ""), ("campaign_id", ""),

@@ -26,6 +26,8 @@ class OrderSummaryResource extends JsonResource
             'payment_status' => $this->payment_status,
             'payment_method' => $this->payment_method,
             'grand_total' => $this->grand_total,
+            'amount_paid' => $this->amount_paid,
+            'amount_due' => $this->amountDue(),
             'item_count' => $this->whenLoaded('items', fn (): int => (int) $this->items->sum('quantity')),
             'preview' => $this->whenLoaded('items', fn () => $this->items->take(3)->map(fn (OrderItem $item): array => [
                 'name' => $item->product_name,

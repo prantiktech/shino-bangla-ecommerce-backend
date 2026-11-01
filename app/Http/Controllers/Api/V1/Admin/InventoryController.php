@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Enums\ActivityLogName;
 use App\Enums\SettingKey;
 use App\Enums\StockMovementType;
 use App\Http\Controllers\Controller;
@@ -12,6 +13,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StockMovement;
+use App\Services\Audit\AuditLogger;
 use App\Services\Inventory\StockService;
 use App\Services\Settings\SettingsRepository;
 use Illuminate\Database\Eloquent\Builder;
@@ -129,17 +131,32 @@ class InventoryController extends Controller
      * `inventory.adjust`. Taking stock below zero answers
      * `409 INSUFFICIENT_STOCK`.
      */
-    public function adjust(StockAdjustmentRequest $request, StockService $stock): InventoryItemResource
+    public function adjust(StockAdjustmentRequest $request, StockService $stock, AuditLogger $audit): InventoryItemResource
     {
         $variantId = $request->integer('variant_id');
         $quantity = $request->integer('quantity');
         $note = $request->string('note')->toString();
         $user = $this->authenticatedUser($request);
+        $before = (int) ProductVariant::query()->whereKey($variantId)->value('stock');
 
         $request->string('mode')->toString() === 'set'
             ? $stock->setTo($variantId, $quantity, StockMovementType::Adjustment, note: $note, user: $user)
             : $stock->apply([$variantId => $quantity], StockMovementType::Adjustment, note: $note, user: $user);
 
-        return new InventoryItemResource(ProductVariant::query()->with(['product:id,name,status', 'optionValues'])->findOrFail($variantId));
+        $variant = ProductVariant::query()->with(['product:id,name,status', 'optionValues'])->findOrFail($variantId);
+
+        if ($variant->stock !== $before) {
+            $audit->record(
+                ActivityLogName::Admin,
+                'stock_adjusted',
+                "Stock of {$variant->sku} changed from {$before} to {$variant->stock}",
+                subject: $variant,
+                changes: ['old' => ['stock' => $before], 'attributes' => ['stock' => $variant->stock]],
+                properties: ['note' => $note],
+                causer: $user,
+            );
+        }
+
+        return new InventoryItemResource($variant);
     }
 }
