@@ -104,6 +104,9 @@ enum PermissionName: string
     case FraudView = 'fraud.view';
     case FraudUpdate = 'fraud.update';
 
+    case IncompleteOrdersView = 'incomplete-orders.view';
+    case IncompleteOrdersUpdate = 'incomplete-orders.update';
+
     /**
      * Every permission name, in declaration order.
      *

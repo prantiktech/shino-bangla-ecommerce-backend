@@ -6,6 +6,7 @@ use App\Enums\RoleName;
 use App\Events\ContactVerified;
 use App\Events\OrderPlaced;
 use App\Events\OrderStatusChanged;
+use App\Listeners\CloseIncompleteOrders;
 use App\Listeners\LinkGuestOrders;
 use App\Listeners\SendOrderNotifications;
 use App\Models\Banner;
@@ -101,6 +102,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Event::listen(ContactVerified::class, LinkGuestOrders::class);
         Event::listen(OrderPlaced::class, [SendOrderNotifications::class, 'placed']);
+        Event::listen(OrderPlaced::class, [CloseIncompleteOrders::class, 'placed']);
         Event::listen(OrderStatusChanged::class, [SendOrderNotifications::class, 'statusChanged']);
     }
 
@@ -291,6 +293,13 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('business-application', static fn (Request $request): Limit => Limit::perHour(
             (int) config('security.rate_limits.business_application')
         )->by('business-application:'.$request->ip()));
+
+        // Reported on every cart change and as the checkout form is filled
+        // in, so it is generous - it only has to stop one host flooding the
+        // list staff ring from.
+        RateLimiter::for('incomplete-order', static fn (Request $request): Limit => Limit::perMinute(
+            (int) config('security.rate_limits.incomplete_order')
+        )->by('incomplete-order:'.$request->ip()));
 
         RateLimiter::for('contact', static fn (Request $request): Limit => Limit::perMinute(
             (int) config('security.rate_limits.contact')

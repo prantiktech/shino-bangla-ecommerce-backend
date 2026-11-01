@@ -271,6 +271,14 @@ items.append(folder("05 · Cart", [
         headers={"X-Cart-Token": "{{cart_token}}"}, tests=ok(),
         desc="Folds the visitor's cart into the account's: quantities are added up and trimmed "
              "to what may be bought. Doing it twice changes nothing."),
+    req("Report the cart (signed in)", "POST", "api/v1/incomplete-orders", token=CUSTOMER,
+        body={"source": "cart", "items": [{"variant_id": "{{variant_id}}", "quantity": 2}]},
+        tests=["pm.test('status 200 or 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"],
+        desc="So the shop can ring a customer who never checks out. Send it whenever the cart "
+             "changes, with **everything** in it - each call replaces the products sent before. "
+             "Who the customer is comes from the token: no user id in the body. 201 starts the "
+             "record, 200 updates it; `items: []` (the cart emptied) removes it and answers 204. "
+             "Checking out closes it as converted - folder 06 does."),
 ]))
 
 items.append(folder("06 · Checkout · cash on delivery", [
@@ -326,6 +334,19 @@ items.append(folder("07 · Buy Now · without an account", [
              "frontend saw it. The shop's fake-order checks run first: CUSTOMER_BLOCKED (403), "
              "DUPLICATE_ORDER (409), DELIVERY_RISK_TOO_HIGH (403), PHONE_VERIFICATION_REQUIRED "
              "(422, send `phone_code`). The same applies to POST /checkout."),
+    req("A visitor who never orders", "POST", "api/v1/incomplete-orders",
+        body={"source": "buy_now", "phone": "01912345670", "name": "Nusrat Jahan",
+              "email": "nusrat@example.com",
+              "address": {"line1": "Flat 3B, Road 7", "area": "Uttara",
+                          "district_id": "{{district_id}}"},
+              "note": "Please call after 5pm",
+              "items": [{"variant_id": "{{variant_id}}", "quantity": 1}]},
+        tests=["pm.test('status 200 or 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"],
+        desc="Send once the visitor has typed a mobile number at checkout or on Buy Now, and "
+             "again as they fill in more. The **mobile number is required** without a sign-in; "
+             "everything else is optional and kept field by field - a field left out keeps what "
+             "was sent before. One record per number per `source` (`cart` or `buy_now`). This "
+             "visitor stops here, so the back office has somebody to ring (folder 16)."),
     req("Track it", "GET", "api/v1/orders/track",
         query={"number": "{{guest_order_number}}", "phone": "01812345678"}, tests=ok(),
         desc="A wrong pair answers 404 exactly as an unknown order does, so the endpoint "
@@ -781,6 +802,21 @@ items.append(folder("16 · Back office · customers", [
         desc="Their orders stay - those are the shop's records too - but stop naming an "
              "account. Deletes the shopper registered in folder 02, so the demo customer "
              "survives for the next run."),
+    req("Incomplete orders", "GET", "api/v1/admin/incomplete-orders", token=ADMIN,
+        query={"status": "open"}, tests=save("incomplete_order_id", "['data'][0]['id']"),
+        desc="Carts and Buy Now forms never ordered, most recently active first, to ring and make "
+             "the sale. `contact` is who to call: what they typed, else their account's details. "
+             "`customer` is the account (null for a visitor), `items` what they nearly bought. "
+             "Filters: `status` (open, contacted, converted), `source` (cart, buy_now), "
+             "`logged_in`, `from`, `to`, `q` (name, mobile, email). `meta.statuses` counts each "
+             "status. Needs `incomplete-orders.view`."),
+    req("One incomplete order", "GET", "api/v1/admin/incomplete-orders/{{incomplete_order_id}}",
+        token=ADMIN, tests=ok()),
+    req("Record the call", "PATCH", "api/v1/admin/incomplete-orders/{{incomplete_order_id}}",
+        body={"status": "contacted", "admin_note": "Will order on Friday"}, token=ADMIN, tests=ok(),
+        desc="`contacted` (or back to `open`) and/or an internal note; who called and when are "
+             "kept. `converted` is set only by the customer placing the order, and a converted "
+             "one's status no longer changes. Needs `incomplete-orders.update`."),
     req("Business applications", "GET", "api/v1/admin/business-applications", token=ADMIN,
         tests=save("business_application_id", "['data'][0]['id']"),
         desc="From the wholesale form, newest first. `status` (new, contacted, approved, rejected) "
@@ -1144,7 +1180,7 @@ collection = {
         ("option_type_id", ""), ("new_option_type_id", ""),
         ("brand_id", ""), ("new_product_id", ""), ("media_id", ""), ("import_id", ""),
         ("purchase_id", ""), ("customer_id", ""), ("coupon_id", ""), ("flash_sale_id", ""),
-        ("zone_id", ""), ("new_zone_id", ""), ("review_id", ""), ("contact_rule_id", ""), ("business_application_id", ""), ("business_document_id", ""),
+        ("zone_id", ""), ("new_zone_id", ""), ("review_id", ""), ("contact_rule_id", ""), ("business_application_id", ""), ("business_document_id", ""), ("incomplete_order_id", ""),
         ("reviewable_product_id", ""),
         ("section_id", ""), ("new_section_id", ""), ("banner_id", ""),
         ("page_id", ""), ("faq_id", ""), ("message_id", ""), ("campaign_id", ""),

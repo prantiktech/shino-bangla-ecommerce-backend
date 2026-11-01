@@ -265,6 +265,7 @@ are created in the back office (`/api/v1/staff`).
 | `POST` | `/api/v1/checkout` | token | Place the cart as an order (`Idempotency-Key`) |
 | `POST` | `/api/v1/buy-now/quote` | optional | What one item comes to |
 | `POST` | `/api/v1/buy-now` | optional | Order one item; a visitor must give a mobile number |
+| `POST` | `/api/v1/incomplete-orders` | optional | Report a cart or Buy Now form not yet ordered (`source`, `items`; a visitor's mobile number), so staff can ring |
 | `POST` | `/api/v1/orders/phone-code` | optional | Send the code that proves an order's mobile number (when the shop asks for one) |
 | `GET` | `/api/v1/orders/track?number=&phone=` | – | Track an order without signing in |
 | `POST` | `/api/v1/orders/{number}/pay` | optional | Start or retry an online payment; returns `gateway_url` |
@@ -414,6 +415,9 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/customers/{id}` | `customers.view` | One customer, with their addresses |
 | `PUT` | `/api/v1/admin/customers/{id}` | `customers.update` | Rename or deactivate |
 | `DELETE` | `/api/v1/admin/customers/{id}` | `customers.delete` | Delete a customer |
+| `GET` | `/api/v1/admin/incomplete-orders` | `incomplete-orders.view` | Carts and Buy Now forms never ordered: who to ring and what they nearly bought (`status`, `source`, `logged_in`, `from`, `to`, `q`) |
+| `GET` | `/api/v1/admin/incomplete-orders/{id}` | `incomplete-orders.view` | One of them |
+| `PATCH` | `/api/v1/admin/incomplete-orders/{id}` | `incomplete-orders.update` | Mark it contacted (or open again) and keep a note of the call |
 
 **Couriers**
 
@@ -769,6 +773,20 @@ One member of staff's own activity - everything they did, across all four
 streams - is `/api/v1/staff/{id}/activity-log`, for the staff screen. It is
 paged like every list and takes the log's filters. It needs `activity-log.view`:
 being able to see the staff list is not enough.
+
+**Incomplete orders** are carts and Buy Now forms a customer filled in but
+never ordered, kept so staff can ring them and make the sale. The frontend
+sends `POST /incomplete-orders` whenever a signed-in customer's cart changes,
+and whenever a visitor has typed a mobile number at checkout or on Buy Now -
+then again as they change things. Who the customer is comes from the bearer
+token, never from the body. Each call carries everything they have now
+(`items` replaces what was sent before; empty removes the record), while typed
+details are kept field by field. There is one record per customer - account,
+or mobile number for a visitor - per `source`, so a customer changing their
+mind five times is one call to make. Placing the order from the same source
+marks it `converted` and links the order; staff mark the rest `contacted` with
+a note. Product names and prices are copied when reported, so the record shows
+what the customer saw. Nothing is deleted automatically.
 
 **Stock only ever changes through the stock service**, which locks the row,
 refuses to go below zero (`409 INSUFFICIENT_STOCK`, with what is left per

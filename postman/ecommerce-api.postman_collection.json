@@ -2573,6 +2573,58 @@
               }
             }
           ]
+        },
+        {
+          "name": "Report the cart (signed in)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/incomplete-orders",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incomplete-orders"
+              ]
+            },
+            "description": "So the shop can ring a customer who never checks out. Send it whenever the cart changes, with **everything** in it - each call replaces the products sent before. Who the customer is comes from the token: no user id in the body. 201 starts the record, 200 updates it; `items: []` (the cart emptied) removes it and answers 204. Checking out closes it as converted - folder 06 does.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"cart\",\n  \"items\": [\n    {\n      \"variant_id\": \"{{variant_id}}\",\n      \"quantity\": 2\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200 or 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -2902,6 +2954,54 @@
                 "exec": [
                   "pm.test('status 201', () => pm.response.to.have.status(201));",
                   "pm.collectionVariables.set('guest_order_number', pm.response.json()['data']['number']);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A visitor who never orders",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/incomplete-orders",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incomplete-orders"
+              ]
+            },
+            "description": "Send once the visitor has typed a mobile number at checkout or on Buy Now, and again as they fill in more. The **mobile number is required** without a sign-in; everything else is optional and kept field by field - a field left out keeps what was sent before. One record per number per `source` (`cart` or `buy_now`). This visitor stops here, so the back office has somebody to ring (folder 16).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"buy_now\",\n  \"phone\": \"01912345670\",\n  \"name\": \"Nusrat Jahan\",\n  \"email\": \"nusrat@example.com\",\n  \"address\": {\n    \"line1\": \"Flat 3B, Road 7\",\n    \"area\": \"Uttara\",\n    \"district_id\": \"{{district_id}}\"\n  },\n  \"note\": \"Please call after 5pm\",\n  \"items\": [\n    {\n      \"variant_id\": \"{{variant_id}}\",\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200 or 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
                 ]
               }
             }
@@ -8139,6 +8239,147 @@
           ]
         },
         {
+          "name": "Incomplete orders",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/incomplete-orders?status=open",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "incomplete-orders"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "open"
+                }
+              ]
+            },
+            "description": "Carts and Buy Now forms never ordered, most recently active first, to ring and make the sale. `contact` is who to call: what they typed, else their account's details. `customer` is the account (null for a visitor), `items` what they nearly bought. Filters: `status` (open, contacted, converted), `source` (cart, buy_now), `logged_in`, `from`, `to`, `q` (name, mobile, email). `meta.statuses` counts each status. Needs `incomplete-orders.view`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('incomplete_order_id', pm.response.json()['data'][0]['id']);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "One incomplete order",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/incomplete-orders/{{incomplete_order_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "incomplete-orders",
+                "{{incomplete_order_id}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Record the call",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/incomplete-orders/{{incomplete_order_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "incomplete-orders",
+                "{{incomplete_order_id}}"
+              ]
+            },
+            "description": "`contacted` (or back to `open`) and/or an internal note; who called and when are kept. `converted` is set only by the customer placing the order, and a converted one's status no longer changes. Needs `incomplete-orders.update`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"contacted\",\n  \"admin_note\": \"Will order on Friday\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Business applications",
           "request": {
             "method": "GET",
@@ -12457,6 +12698,11 @@
     },
     {
       "key": "business_document_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "incomplete_order_id",
       "value": "",
       "type": "string"
     },

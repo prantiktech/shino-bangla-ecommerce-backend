@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\V1\Admin\FlashSaleController;
 use App\Http\Controllers\Api\V1\Admin\FraudCheckController;
 use App\Http\Controllers\Api\V1\Admin\FraudProviderController;
 use App\Http\Controllers\Api\V1\Admin\HomeSectionController;
+use App\Http\Controllers\Api\V1\Admin\IncompleteOrderController as AdminIncompleteOrderController;
 use App\Http\Controllers\Api\V1\Admin\InventoryController;
 use App\Http\Controllers\Api\V1\Admin\MediaController;
 use App\Http\Controllers\Api\V1\Admin\NewsletterController as AdminNewsletterController;
@@ -60,6 +61,7 @@ use App\Http\Controllers\Api\V1\Shop\AddressController;
 use App\Http\Controllers\Api\V1\Shop\BuyNowController;
 use App\Http\Controllers\Api\V1\Shop\CartController;
 use App\Http\Controllers\Api\V1\Shop\CheckoutController;
+use App\Http\Controllers\Api\V1\Shop\IncompleteOrderController as ShopIncompleteOrderController;
 use App\Http\Controllers\Api\V1\Shop\OrderController;
 use App\Http\Controllers\Api\V1\Shop\OrderPaymentController;
 use App\Http\Controllers\Api\V1\Shop\OrderPhoneCodeController;
@@ -227,6 +229,15 @@ Route::prefix('buy-now')->name('buy-now.')->middleware('optional.auth')->group(f
         ->middleware('throttle:guest-order')
         ->name('store');
 });
+
+/*
+ * A cart or Buy Now form the customer has not ordered yet, so the shop can
+ * ring them if they never do. Signed in or not; who they are comes from the
+ * token.
+ */
+Route::post('incomplete-orders', [ShopIncompleteOrderController::class, 'store'])
+    ->middleware(['optional.auth', 'throttle:incomplete-order'])
+    ->name('incomplete-orders.store');
 
 /*
  * The code that proves an order's mobile number, when the shop's Order
@@ -1156,6 +1167,20 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:business-applications.delete')
         ->whereNumber('application')
         ->name('business-applications.destroy');
+
+    Route::get('incomplete-orders', [AdminIncompleteOrderController::class, 'index'])
+        ->middleware('permission:incomplete-orders.view')
+        ->name('incomplete-orders.index');
+
+    Route::get('incomplete-orders/{incompleteOrder}', [AdminIncompleteOrderController::class, 'show'])
+        ->middleware('permission:incomplete-orders.view')
+        ->whereNumber('incompleteOrder')
+        ->name('incomplete-orders.show');
+
+    Route::patch('incomplete-orders/{incompleteOrder}', [AdminIncompleteOrderController::class, 'update'])
+        ->middleware('permission:incomplete-orders.update')
+        ->whereNumber('incompleteOrder')
+        ->name('incomplete-orders.update');
 
     Route::get('activity-log', [ActivityLogController::class, 'index'])
         ->middleware('permission:activity-log.view')
