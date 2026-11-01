@@ -2,6 +2,7 @@
 
 use App\Enums\CourierName;
 use App\Enums\FraudProviderName;
+use App\Http\Controllers\Api\V1\Admin\AccountingController;
 use App\Http\Controllers\Api\V1\Admin\ActivityLogController;
 use App\Http\Controllers\Api\V1\Admin\BannerController;
 use App\Http\Controllers\Api\V1\Admin\BrandController;
@@ -13,6 +14,8 @@ use App\Http\Controllers\Api\V1\Admin\CouponController;
 use App\Http\Controllers\Api\V1\Admin\CourierController;
 use App\Http\Controllers\Api\V1\Admin\CustomerController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController;
+use App\Http\Controllers\Api\V1\Admin\ExpenseCategoryController;
+use App\Http\Controllers\Api\V1\Admin\ExpenseController;
 use App\Http\Controllers\Api\V1\Admin\FaqController as AdminFaqController;
 use App\Http\Controllers\Api\V1\Admin\FlashSaleController;
 use App\Http\Controllers\Api\V1\Admin\FraudCheckController;
@@ -1167,6 +1170,77 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:business-applications.delete')
         ->whereNumber('application')
         ->name('business-applications.destroy');
+
+    /*
+     * The accounting page: one endpoint per part of the page, and the
+     * expenses that net profit is worked out from.
+     */
+    Route::prefix('accounting')->name('accounting.')->group(function (): void {
+        Route::get('summary', [AccountingController::class, 'summary'])
+            ->middleware('permission:accounting.view')
+            ->name('summary');
+
+        Route::get('timeline', [AccountingController::class, 'timeline'])
+            ->middleware('permission:accounting.view')
+            ->name('timeline');
+
+        Route::get('breakdown', [AccountingController::class, 'breakdown'])
+            ->middleware('permission:accounting.view')
+            ->name('breakdown');
+
+        Route::get('cash', [AccountingController::class, 'cash'])
+            ->middleware('permission:accounting.view')
+            ->name('cash');
+
+        Route::get('stock', [AccountingController::class, 'stock'])
+            ->middleware('permission:accounting.view')
+            ->name('stock');
+
+        Route::get('profit-and-loss', [AccountingController::class, 'profitAndLoss'])
+            ->middleware('permission:accounting.view')
+            ->name('profit-and-loss');
+
+        Route::get('expenses', [ExpenseController::class, 'index'])
+            ->middleware('permission:accounting.view')
+            ->name('expenses.index');
+
+        Route::get('expenses/{expense}', [ExpenseController::class, 'show'])
+            ->middleware('permission:accounting.view')
+            ->whereNumber('expense')
+            ->name('expenses.show');
+
+        Route::post('expenses', [ExpenseController::class, 'store'])
+            ->middleware('permission:accounting.create')
+            ->name('expenses.store');
+
+        Route::put('expenses/{expense}', [ExpenseController::class, 'update'])
+            ->middleware('permission:accounting.update')
+            ->whereNumber('expense')
+            ->name('expenses.update');
+
+        Route::delete('expenses/{expense}', [ExpenseController::class, 'destroy'])
+            ->middleware('permission:accounting.delete')
+            ->whereNumber('expense')
+            ->name('expenses.destroy');
+
+        Route::get('expense-categories', [ExpenseCategoryController::class, 'index'])
+            ->middleware('permission:accounting.view')
+            ->name('expense-categories.index');
+
+        Route::post('expense-categories', [ExpenseCategoryController::class, 'store'])
+            ->middleware('permission:accounting.create')
+            ->name('expense-categories.store');
+
+        Route::put('expense-categories/{expenseCategory}', [ExpenseCategoryController::class, 'update'])
+            ->middleware('permission:accounting.update')
+            ->whereNumber('expenseCategory')
+            ->name('expense-categories.update');
+
+        Route::delete('expense-categories/{expenseCategory}', [ExpenseCategoryController::class, 'destroy'])
+            ->middleware('permission:accounting.delete')
+            ->whereNumber('expenseCategory')
+            ->name('expense-categories.destroy');
+    });
 
     Route::get('incomplete-orders', [AdminIncompleteOrderController::class, 'index'])
         ->middleware('permission:incomplete-orders.view')

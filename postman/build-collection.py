@@ -1103,6 +1103,78 @@ items.append(folder("24 · Back office · roles & staff", [
         desc="Refused while anybody still holds it."),
 ]))
 
+items.append(folder("25 · Back office · accounting", [
+    req("Summary cards", "GET", "api/v1/admin/accounting/summary", token=ADMIN,
+        query={"preset": "this_month"}, tests=ok(),
+        desc="The cards: sales, costs, profit, margins and averages, each `{value, previous, change, "
+             "change_percent}` against the same-length period before. Period: `preset` (today, "
+             "yesterday, this_week, last_week, last_7_days, this_month, last_month, last_30_days, "
+             "this_year, last_year, all_time) or `from`/`to` (YYYY-MM-DD). `basis`: delivered "
+             "(default - a sale counts the day it is delivered) or placed. Money in poisha. "
+             "`missing_costs` says how much of the sales had no cost price. ACCOUNTING_API.md "
+             "explains every figure."),
+    req("Summary, counted by the day ordered", "GET", "api/v1/admin/accounting/summary", token=ADMIN,
+        query={"preset": "all_time", "basis": "placed"}, tests=ok()),
+    req("Chart points", "GET", "api/v1/admin/accounting/timeline", token=ADMIN,
+        query={"preset": "last_30_days", "basis": "placed", "group": "day"}, tests=ok(),
+        desc="One point per day, week, month or year (`group`; left out, it follows the length "
+             "of the period), with empty buckets filled in. Each: revenue, cost of goods, gross "
+             "profit, courier charges, expenses, net profit, orders. A day grouping covers at most "
+             "366 days (422 otherwise)."),
+    req("Profit by product", "GET", "api/v1/admin/accounting/breakdown", token=ADMIN,
+        query={"preset": "all_time", "basis": "placed", "by": "product", "sort": "profit", "limit": 10},
+        tests=ok(),
+        desc="`by`: product, category, payment_method, source, district or expense_category. "
+             "`sort`: sales (default), profit, cost, quantity, orders. Past `limit` (1-100, default "
+             "10) the rest are added up in `others`, so a pie chart still adds up to the whole."),
+    req("Revenue by payment method", "GET", "api/v1/admin/accounting/breakdown", token=ADMIN,
+        query={"preset": "all_time", "basis": "placed", "by": "payment_method"}, tests=ok()),
+    req("Money in and owed", "GET", "api/v1/admin/accounting/cash", token=ADMIN,
+        query={"preset": "this_month"}, tests=ok(),
+        desc="What the period's sales billed, collected and still owe, per payment method; what is "
+             "owed on every order still in progress right now (not shipped, with the courier, "
+             "delivered but unpaid); refunds paid and online payments received in the period."),
+    req("Stock bought and on the shelf", "GET", "api/v1/admin/accounting/stock", token=ADMIN,
+        query={"preset": "this_month"}, tests=ok()),
+    req("Profit and loss", "GET", "api/v1/admin/accounting/profit-and-loss", token=ADMIN,
+        query={"preset": "this_year", "basis": "placed"}, tests=ok(),
+        desc="The statement, line by line, with the previous period alongside. Each line's `kind` "
+             "(amount, deduction, subtotal, total, memo) says how to show it."),
+    req("Profit and loss as Excel", "GET", "api/v1/admin/accounting/profit-and-loss", token=ADMIN,
+        query={"preset": "this_year", "basis": "placed", "format": "xlsx"}, tests=ok(),
+        desc="`format`: xlsx, csv or pdf. The file comes straight back - no queue - in taka."),
+    req("Expense categories", "GET", "api/v1/admin/accounting/expense-categories", token=ADMIN,
+        tests=save("expense_category_id", "['data'][0]['id']"),
+        desc="Seven to start with (Rent, Salaries, Marketing, Packaging, Utilities, Transport, "
+             "Other), each with how many expenses it holds and what they add up to."),
+    req("Add a category", "POST", "api/v1/admin/accounting/expense-categories", token=ADMIN,
+        body={"name": "Internet & phone", "description": "Broadband and mobile bills"},
+        tests=save("new_expense_category_id", "['data']['id']", 201),
+        desc="Names are unique among the live categories. Needs `accounting.create`."),
+    req("Rename it", "PUT", "api/v1/admin/accounting/expense-categories/{{new_expense_category_id}}",
+        token=ADMIN, body={"name": "Internet"}, tests=ok()),
+    req("Enter an expense", "POST", "api/v1/admin/accounting/expenses", token=ADMIN,
+        body={"expense_category_id": "{{expense_category_id}}", "amount": 2500000,
+              "spent_on": "2026-11-01",
+              "description": "Shop rent, November", "paid_via": "Bank transfer", "reference": "RENT-11"},
+        tests=save("expense_id", "['data']['id']", 201),
+        desc="`amount` in poisha (৳25,000 here), `spent_on` today or earlier. Courier charges for "
+             "parcels booked through a courier are counted from the booking - do not enter them "
+             "here too. Needs `accounting.create`."),
+    req("Expenses", "GET", "api/v1/admin/accounting/expenses", token=ADMIN,
+        query={"from": "2026-11-01", "to": "2026-11-30"}, tests=ok(),
+        desc="Newest first. Filters: `from`, `to`, `category_id`, `q`. `meta.total_amount` adds up "
+             "everything the filters match."),
+    req("One expense", "GET", "api/v1/admin/accounting/expenses/{{expense_id}}", token=ADMIN, tests=ok()),
+    req("Correct it", "PUT", "api/v1/admin/accounting/expenses/{{expense_id}}", token=ADMIN,
+        body={"amount": 2600000}, tests=ok(), desc="Any field on its own. Needs `accounting.update`."),
+    req("Delete it", "DELETE", "api/v1/admin/accounting/expenses/{{expense_id}}", token=ADMIN,
+        tests=ok(204), desc="Needs `accounting.delete`."),
+    req("Delete the category", "DELETE", "api/v1/admin/accounting/expense-categories/{{new_expense_category_id}}",
+        token=ADMIN, tests=ok(204),
+        desc="Leaves the list; expenses already under it keep it and keep counting."),
+]))
+
 # ═══════════════════════════════════════════════════════════ coverage check
 covered = set()
 def walk(nodes):
@@ -1180,7 +1252,7 @@ collection = {
         ("option_type_id", ""), ("new_option_type_id", ""),
         ("brand_id", ""), ("new_product_id", ""), ("media_id", ""), ("import_id", ""),
         ("purchase_id", ""), ("customer_id", ""), ("coupon_id", ""), ("flash_sale_id", ""),
-        ("zone_id", ""), ("new_zone_id", ""), ("review_id", ""), ("contact_rule_id", ""), ("business_application_id", ""), ("business_document_id", ""), ("incomplete_order_id", ""),
+        ("zone_id", ""), ("new_zone_id", ""), ("review_id", ""), ("contact_rule_id", ""), ("business_application_id", ""), ("business_document_id", ""), ("incomplete_order_id", ""), ("expense_category_id", ""), ("new_expense_category_id", ""), ("expense_id", ""),
         ("reviewable_product_id", ""),
         ("section_id", ""), ("new_section_id", ""), ("banner_id", ""),
         ("page_id", ""), ("faq_id", ""), ("message_id", ""), ("campaign_id", ""),

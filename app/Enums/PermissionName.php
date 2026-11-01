@@ -107,6 +107,11 @@ enum PermissionName: string
     case IncompleteOrdersView = 'incomplete-orders.view';
     case IncompleteOrdersUpdate = 'incomplete-orders.update';
 
+    case AccountingView = 'accounting.view';
+    case AccountingCreate = 'accounting.create';
+    case AccountingUpdate = 'accounting.update';
+    case AccountingDelete = 'accounting.delete';
+
     /**
      * Every permission name, in declaration order.
      *

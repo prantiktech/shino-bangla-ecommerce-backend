@@ -535,7 +535,9 @@ def render(recorded, extracted_rules, openapi, route_list, *, local_base, captur
 
         table = field_table(method, uri)
         if table:
-            doc += ['**Body fields**', ''] + table + ['']
+            # A GET has no body: what its form request checks arrives in
+            # the query string.
+            doc += ['**Query parameters**' if method == 'GET' else '**Body fields**', ''] + table + ['']
 
         if good:
             doc += example_block(good, 'Example')

@@ -339,6 +339,26 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/activity-log` | `activity-log.view` | Who did what, with before and after |
 | `GET` | `/api/v1/admin/activity-log/{type}/{id}` | `activity-log.view` | Everything that happened to one record, by short type: `order`, `user`, `product`... |
 
+**Accounting** (the full guide for the frontend is [`ACCOUNTING_API.md`](ACCOUNTING_API.md))
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/accounting/summary` | `accounting.view` | The cards: sales, costs, profit, margins, averages, each against the period before |
+| `GET` | `/api/v1/admin/accounting/timeline` | `accounting.view` | Chart points by `group` (day, week, month, year) |
+| `GET` | `/api/v1/admin/accounting/breakdown` | `accounting.view` | Split `by` product, category, payment method, source, district or expense category |
+| `GET` | `/api/v1/admin/accounting/cash` | `accounting.view` | Collected, still owed and refunded |
+| `GET` | `/api/v1/admin/accounting/stock` | `accounting.view` | Stock bought in the period; value on the shelf now |
+| `GET` | `/api/v1/admin/accounting/profit-and-loss` | `accounting.view` | The P&L statement; with `format` (xlsx, csv, pdf) a file |
+| `GET` | `/api/v1/admin/accounting/expenses` | `accounting.view` | Expenses (`from`, `to`, `category_id`, `q`), with `meta.total_amount` |
+| `GET` | `/api/v1/admin/accounting/expenses/{id}` | `accounting.view` | One expense |
+| `POST` | `/api/v1/admin/accounting/expenses` | `accounting.create` | Enter one |
+| `PUT` | `/api/v1/admin/accounting/expenses/{id}` | `accounting.update` | Correct one |
+| `DELETE` | `/api/v1/admin/accounting/expenses/{id}` | `accounting.delete` | Delete one |
+| `GET` | `/api/v1/admin/accounting/expense-categories` | `accounting.view` | What money is spent on |
+| `POST` | `/api/v1/admin/accounting/expense-categories` | `accounting.create` | Add a category |
+| `PUT` | `/api/v1/admin/accounting/expense-categories/{id}` | `accounting.update` | Rename one |
+| `DELETE` | `/api/v1/admin/accounting/expense-categories/{id}` | `accounting.delete` | Delete one; its expenses keep it |
+
 **Store settings and media**
 
 | Method | Path | Permission | Purpose |
