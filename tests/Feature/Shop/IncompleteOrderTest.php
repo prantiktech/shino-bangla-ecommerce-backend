@@ -126,6 +126,43 @@ class IncompleteOrderTest extends ApiTestCase
         $this->assertSame(0, IncompleteOrder::query()->count());
     }
 
+    public function test_buy_now_with_only_a_mobile_number_is_enough(): void
+    {
+        $variant = $this->variant();
+
+        $this->postJson(route('api.v1.incomplete-orders.store'), [
+            'source' => 'buy_now',
+            'phone' => '01712345678',
+            'items' => [['variant_id' => $variant->id, 'quantity' => 1]],
+        ])->assertCreated();
+
+        // An empty form, as a frontend sends it: blanks, nulls, an empty address.
+        $this->postJson(route('api.v1.incomplete-orders.store'), [
+            'source' => 'buy_now',
+            'phone' => '01712345678',
+            'name' => '',
+            'email' => null,
+            'note' => '',
+            'address' => ['line1' => '', 'line2' => null, 'area' => '', 'district_id' => null, 'postcode' => ''],
+            'items' => [['variant_id' => $variant->id, 'quantity' => 1]],
+        ])->assertOk();
+
+        $this->postJson(route('api.v1.incomplete-orders.store'), [
+            'source' => 'buy_now',
+            'phone' => '01712345678',
+            'address' => null,
+            'items' => [['variant_id' => $variant->id, 'quantity' => 1]],
+        ])->assertOk();
+
+        $record = IncompleteOrder::query()->sole();
+
+        $this->assertSame('+8801712345678', $record->phone);
+        $this->assertNull($record->name);
+        $this->assertNull($record->email);
+        $this->assertNull($record->address_line1);
+        $this->assertNull($record->district_id);
+    }
+
     public function test_a_visitors_form_is_kept_as_far_as_they_filled_it_in(): void
     {
         $variant = $this->variant();
