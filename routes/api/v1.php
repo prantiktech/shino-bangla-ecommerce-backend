@@ -861,7 +861,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->whereNumber('order')
         ->name('orders.fraud-check.provider');
 
-    Route::get('orders/invoices', [AdminOrderController::class, 'invoices'])
+    Route::post('orders/invoices', [AdminOrderController::class, 'invoices'])
         ->middleware('permission:orders.view')
         ->name('orders.invoices');
 

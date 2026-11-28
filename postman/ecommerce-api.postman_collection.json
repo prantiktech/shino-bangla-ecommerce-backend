@@ -7910,10 +7910,14 @@
         {
           "name": "Invoices for several orders (PDF)",
           "request": {
-            "method": "GET",
+            "method": "POST",
             "header": [
               {
                 "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
                 "value": "application/json"
               },
               {
@@ -7922,7 +7926,7 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/v1/admin/orders/invoices?ids={{order_id}}",
+              "raw": "{{base_url}}/api/v1/admin/orders/invoices",
               "host": [
                 "{{base_url}}"
               ],
@@ -7932,15 +7936,18 @@
                 "admin",
                 "orders",
                 "invoices"
-              ],
-              "query": [
-                {
-                  "key": "ids",
-                  "value": "{{order_id}}"
-                }
               ]
             },
-            "description": "Up to 100 comma-separated order ids (`ids=12,15,18`), one PDF with as many compact invoices to an A4 page as fit; an invoice is never split across pages. See API_CHANGES_2026-11-29.md."
+            "description": "Up to 100 order ids in the body (`{\"ids\": [12, 15, 18]}`), one PDF with as many compact invoices to an A4 page as fit; an invoice is never split across pages. See API_CHANGES_2026-11-29.md.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    \"{{order_id}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {

@@ -774,9 +774,9 @@ items.append(folder("15 · Back office · orders", [
         body={"status": "pending"}, token=ADMIN, tests=ok(409),
         desc="409 INVALID_ORDER_TRANSITION. An order cannot go backwards."),
     req("Invoice (PDF)", "GET", "api/v1/admin/orders/{{order_id}}/invoice", token=ADMIN, tests=ok()),
-    req("Invoices for several orders (PDF)", "GET", "api/v1/admin/orders/invoices", token=ADMIN,
-        query={"ids": "{{order_id}}"}, tests=ok(),
-        desc="Up to 100 comma-separated order ids (`ids=12,15,18`), one PDF with as many compact "
+    req("Invoices for several orders (PDF)", "POST", "api/v1/admin/orders/invoices", token=ADMIN,
+        body={"ids": ["{{order_id}}"]}, tests=ok(),
+        desc="Up to 100 order ids in the body (`{\"ids\": [12, 15, 18]}`), one PDF with as many compact "
              "invoices to an A4 page as fit; an invoice is never split across pages. "
              "See API_CHANGES_2026-11-29.md."),
     req("Refunds on this order", "GET", "api/v1/admin/orders/{{order_id}}/refunds",

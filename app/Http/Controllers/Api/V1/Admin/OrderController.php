@@ -216,8 +216,8 @@ class OrderController extends Controller
      * dashed cutting lines, for printing a batch at once. Requires
      * `orders.view`.
      *
-     * `ids` is a comma-separated list of up to 100 order ids; the invoices
-     * follow the order of that list. An invoice is never split across pages:
+     * The body's `ids` is an array of up to 100 order ids; the invoices
+     * follow the order of that array. An invoice is never split across pages:
      * one that does not fit in the space left starts the next page.
      */
     public function invoices(BulkInvoiceRequest $request): Response

@@ -16,13 +16,13 @@ Same as `API.md`:
 
 ## Contents
 
-- [`GET /api/v1/admin/orders/invoices`](#get-admin-orders-invoices): **NEW** 2026-11-29
+- [`POST /api/v1/admin/orders/invoices`](#post-admin-orders-invoices): **NEW** 2026-11-29
 
 ---
 
-<a id="get-admin-orders-invoices"></a>
+<a id="post-admin-orders-invoices"></a>
 
-### `GET /api/v1/admin/orders/invoices`
+### `POST /api/v1/admin/orders/invoices`
 
 **NEW** · 2026-11-29
 
@@ -33,34 +33,38 @@ page (only an order of more than about 50 items, too tall for any page, runs ove
 
 Auth: token with permission `orders.view`
 
-**Query parameters**
+**Body fields**
 
-| Query | Type | Required | Notes |
-| --- | --- | --- | --- |
-| `ids` | string | Yes | Order ids, comma-separated. 1 to 100 ids; each an existing order `id` (not the order number); no repeats. The invoices follow this order |
-
-There is no request body.
+| Field | Required | Rules |
+| --- | --- | --- |
+| `ids` | Yes | List (array), at least 1 item, up to 100 items. The invoices follow this order |
+| `ids[]` | Yes | Integer, no repeats, an existing order `id` (not the order number) |
 
 **Example**
 
 ```http
-GET /api/v1/admin/orders/invoices?ids=12,15,18
+POST /api/v1/admin/orders/invoices
 Authorization: Bearer <token>
+Content-Type: application/json
+```
+```json
+{
+  "ids": [12, 15, 18]
+}
 ```
 
-Response `200`: a PDF file (`application/pdf`), not JSON. It downloads with the name from this header:
+Response `200`: a PDF file (`application/pdf`), not JSON. The file name is in this header:
 ```http
 Content-Type: application/pdf
 Content-Disposition: attachment; filename="invoices-2026-11-29-3-orders.pdf"
 ```
 
-Response `422`: a bad `ids` (missing, more than 100, not a number, unknown, or repeated). Each
-error is keyed `ids` or `ids.<position>`, counting from 0.
+Response `422`: a bad `ids`. Each error is keyed `ids` or `ids.<position>`, counting from 0.
 ```json
 {
   "message": "An order is listed more than once. (and 2 more errors)",
   "code": "VALIDATION_FAILED",
-  "request_id": "87a95a45-c807-443d-92d7-81b149a526db",
+  "request_id": "a22bc800-5946-478d-9ab8-c4b5421e775f",
   "errors": {
     "ids.0": ["An order is listed more than once."],
     "ids.1": ["Order 999999 does not exist."],
@@ -69,7 +73,8 @@ error is keyed `ids` or `ids.<position>`, counting from 0.
 }
 ```
 
-The other messages: `ids` → "Select at least one order." or "Print at most 100 orders at a time.";
+The other messages: `ids` → "Select at least one order.", "Send the order ids as a list."
+(ids sent as a string instead of an array) or "Print at most 100 orders at a time.";
 `ids.<n>` → "Each order id must be a number."
 
 Response `403`: the role lacks `orders.view`.
@@ -86,17 +91,19 @@ Response `401`: no token, or it expired.
 {
   "message": "Authentication is required to access this resource.",
   "code": "UNAUTHENTICATED",
-  "request_id": "9a7f6f55-cb8a-4045-8683-5f6bce48cbfc"
+  "request_id": "dbccb195-ff61-448c-94ff-fe80aeb48d02"
 }
 ```
 
 **Frontend notes**
 
-- Files go through the download proxy, which only forwards listed paths: add
-  `{ pattern: /^\/admin\/orders\/invoices$/, query: ["ids"], fallbackName: "invoices.pdf" }` to `ALLOWED` in
-  `src/app/api/admin/download/route.ts` (add `inline: true` to open the PDF in a tab for printing), then link to
-  `downloadUrl("/admin/orders/invoices", { ids: selected.join(",") })`.
+- Being a POST, it cannot be a plain link or go through `src/app/api/admin/download/route.ts` (GET only). Add a
+  route handler, e.g. `src/app/api/admin/orders/invoices/route.ts`, that reads the `admin_token` cookie, forwards
+  the JSON body to this endpoint with `Authorization: Bearer <token>`, and streams the PDF back with its
+  `Content-Type` and `Content-Disposition` (pass JSON errors through with their status). The page calls it with
+  `fetch(..., { method: "POST", body: JSON.stringify({ ids }) })`, then `URL.createObjectURL(await res.blob())`
+  and opens it in a new tab to print, or saves it with the file name from `Content-Disposition`.
 - In `OrdersManagement.tsx` a row click opens the order popup, so the row checkbox needs
   `onClick={(e) => e.stopPropagation()}`. Keep the selection as order ids, since the list refreshes every minute.
 
-<sub>End of `GET /api/v1/admin/orders/invoices` · [back to contents](#contents)</sub>
+<sub>End of `POST /api/v1/admin/orders/invoices` · [back to contents](#contents)</sub>

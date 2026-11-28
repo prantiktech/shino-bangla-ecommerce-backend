@@ -110,10 +110,10 @@ class BulkInvoiceTest extends ApiTestCase
     public function test_staff_download_several_orders_invoices_as_one_pdf(): void
     {
         $orders = [$this->order(), $this->order(), $this->order()];
-        $ids = implode(',', array_map(static fn (Order $order): int => $order->id, $orders));
+        $ids = array_map(static fn (Order $order): int => $order->id, $orders);
 
         $response = $this->withToken($this->staff(PermissionName::OrdersView))
-            ->get(route('api.v1.admin.orders.invoices', ['ids' => $ids]))
+            ->post(route('api.v1.admin.orders.invoices'), ['ids' => $ids])
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf')
             ->assertHeader('Content-Disposition', 'attachment; filename="invoices-'.now()->format('Y-m-d').'-3-orders.pdf"');
@@ -123,25 +123,30 @@ class BulkInvoiceTest extends ApiTestCase
         $this->assertSame(1, $this->pageCount($pdf), 'Three one-item invoices share a page.');
     }
 
-    public function test_the_ids_may_also_be_sent_as_a_list(): void
+    public function test_the_ids_must_be_sent_as_an_array_in_the_body(): void
     {
         $first = $this->order();
         $second = $this->order();
+        $token = $this->staff(PermissionName::OrdersView);
 
-        $this->withToken($this->staff(PermissionName::OrdersView))
-            ->get(route('api.v1.admin.orders.invoices', ['ids' => [$first->id, $second->id]]))
-            ->assertOk()
-            ->assertHeader('Content-Disposition', 'attachment; filename="invoices-'.now()->format('Y-m-d').'-2-orders.pdf"');
+        $this->withToken($token)
+            ->postJson(route('api.v1.admin.orders.invoices'), ['ids' => "{$first->id},{$second->id}"])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['ids' => 'Send the order ids as a list.']);
+
+        $this->withToken($token)
+            ->getJson(route('api.v1.admin.orders.invoices', ['ids' => [$first->id, $second->id]]))
+            ->assertStatus(405);
     }
 
     public function test_printing_invoices_needs_permission_to_see_orders(): void
     {
         $order = $this->order();
 
-        $this->getJson(route('api.v1.admin.orders.invoices', ['ids' => $order->id]))->assertUnauthorized();
+        $this->postJson(route('api.v1.admin.orders.invoices'), ['ids' => [$order->id]])->assertUnauthorized();
 
         $this->withToken($this->staff(PermissionName::ProductsView))
-            ->getJson(route('api.v1.admin.orders.invoices', ['ids' => $order->id]))
+            ->postJson(route('api.v1.admin.orders.invoices'), ['ids' => [$order->id]])
             ->assertForbidden();
     }
 
@@ -149,20 +154,18 @@ class BulkInvoiceTest extends ApiTestCase
     {
         $order = $this->order();
         $token = $this->staff(PermissionName::OrdersView);
-        $url = static fn (mixed $ids): string => route('api.v1.admin.orders.invoices', ['ids' => $ids]);
+        $print = fn (array $body) => $this->withToken($token)->postJson(route('api.v1.admin.orders.invoices'), $body);
 
-        $this->withToken($token)->getJson(route('api.v1.admin.orders.invoices'))
-            ->assertUnprocessable()->assertJsonValidationErrors('ids');
-        $this->withToken($token)->getJson($url(''))
-            ->assertUnprocessable()->assertJsonValidationErrors('ids');
-        $this->withToken($token)->getJson($url("{$order->id},999999"))
-            ->assertUnprocessable()->assertJsonValidationErrors('ids.1');
-        $this->withToken($token)->getJson($url("{$order->id},abc"))
-            ->assertUnprocessable()->assertJsonValidationErrors('ids.1');
-        $this->withToken($token)->getJson($url("{$order->id},{$order->id}"))
-            ->assertUnprocessable()->assertJsonValidationErrors('ids.1');
-        $this->withToken($token)->getJson($url(implode(',', range(1, 101))))
-            ->assertUnprocessable()->assertJsonValidationErrors('ids');
+        $print([])->assertUnprocessable()->assertJsonValidationErrors(['ids' => 'Select at least one order.']);
+        $print(['ids' => []])->assertUnprocessable()->assertJsonValidationErrors('ids');
+        $print(['ids' => [$order->id, 999999]])
+            ->assertUnprocessable()->assertJsonValidationErrors(['ids.1' => 'Order 999999 does not exist.']);
+        $print(['ids' => [$order->id, 'abc']])
+            ->assertUnprocessable()->assertJsonValidationErrors(['ids.1' => 'Each order id must be a number.']);
+        $print(['ids' => [$order->id, $order->id]])
+            ->assertUnprocessable()->assertJsonValidationErrors(['ids.1' => 'An order is listed more than once.']);
+        $print(['ids' => range(1, 101)])
+            ->assertUnprocessable()->assertJsonValidationErrors(['ids' => 'Print at most 100 orders at a time.']);
     }
 
     public function test_invoices_follow_the_order_the_ids_were_sent_in(): void
@@ -171,7 +174,7 @@ class BulkInvoiceTest extends ApiTestCase
         $renderer = app(BulkInvoiceRenderer::class);
 
         $this->withToken($this->staff(PermissionName::OrdersView))
-            ->get(route('api.v1.admin.orders.invoices', ['ids' => $orders->pluck('id')->implode(',')]))
+            ->post(route('api.v1.admin.orders.invoices'), ['ids' => $orders->pluck('id')->all()])
             ->assertOk();
 
         $renderer->renderMany($orders->all());

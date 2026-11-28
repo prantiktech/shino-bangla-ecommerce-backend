@@ -19,25 +19,8 @@ class BulkInvoiceRequest extends FormRequest
     }
 
     /**
-     * `ids` arrives as one comma-separated query value (`?ids=12,15,18`), the
-     * form a link or the frontend's download proxy can send; `ids[]=12&ids[]=15`
-     * is accepted too. Either way it is validated as a list.
-     */
-    protected function prepareForValidation(): void
-    {
-        $ids = $this->query('ids', $this->input('ids'));
-
-        if (is_string($ids)) {
-            $this->merge([
-                'ids' => array_values(array_filter(
-                    array_map('trim', explode(',', $ids)),
-                    static fn (string $id): bool => $id !== '',
-                )),
-            ]);
-        }
-    }
-
-    /**
+     * `ids` is a JSON array of order ids in the body: `{"ids": [12, 15, 18]}`.
+     *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
@@ -55,6 +38,7 @@ class BulkInvoiceRequest extends FormRequest
     {
         return [
             'ids.required' => 'Select at least one order.',
+            'ids.array' => 'Send the order ids as a list.',
             'ids.max' => 'Print at most '.self::MAX_ORDERS.' orders at a time.',
             'ids.*.integer' => 'Each order id must be a number.',
             'ids.*.distinct' => 'An order is listed more than once.',
