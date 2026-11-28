@@ -33,11 +33,13 @@ page (only an order of more than about 50 items, too tall for any page, runs ove
 
 Auth: token with permission `orders.view`
 
-**Query fields**
+**Query parameters**
 
-| Field | Required | Rules |
-| --- | --- | --- |
-| `ids` | Yes | Order ids, comma-separated (`12,15,18`). 1 to 100 ids; each an existing order `id` (not the order number); no repeats. The invoices follow this order |
+| Query | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `ids` | string | Yes | Order ids, comma-separated. 1 to 100 ids; each an existing order `id` (not the order number); no repeats. The invoices follow this order |
+
+There is no request body.
 
 **Example**
 
@@ -46,16 +48,47 @@ GET /api/v1/admin/orders/invoices?ids=12,15,18
 Authorization: Bearer <token>
 ```
 
-Response `200`: a PDF file (`application/pdf`), downloaded as
-`Content-Disposition: attachment; filename="invoices-2026-11-29-3-orders.pdf"`.
+Response `200`: a PDF file (`application/pdf`), not JSON. It downloads with the name from this header:
+```http
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="invoices-2026-11-29-3-orders.pdf"
+```
 
-**Errors**
+Response `422`: a bad `ids` (missing, more than 100, not a number, unknown, or repeated). Each
+error is keyed `ids` or `ids.<position>`, counting from 0.
+```json
+{
+  "message": "An order is listed more than once. (and 2 more errors)",
+  "code": "VALIDATION_FAILED",
+  "request_id": "87a95a45-c807-443d-92d7-81b149a526db",
+  "errors": {
+    "ids.0": ["An order is listed more than once."],
+    "ids.1": ["Order 999999 does not exist."],
+    "ids.2": ["An order is listed more than once."]
+  }
+}
+```
 
-| Status | `code` | When |
-| --- | --- | --- |
-| 401 | `UNAUTHENTICATED` | No token, or it expired |
-| 403 | `FORBIDDEN` | The role lacks `orders.view` |
-| 422 | `VALIDATION_FAILED` | `ids` missing, more than 100, not a number, unknown, or repeated. `errors` is keyed `ids`, or `ids.<position>` from 0, e.g. `{"ids.1": ["Order 999999 does not exist."]}` |
+The other messages: `ids` → "Select at least one order." or "Print at most 100 orders at a time.";
+`ids.<n>` → "Each order id must be a number."
+
+Response `403`: the role lacks `orders.view`.
+```json
+{
+  "message": "You are not authorised to perform this action.",
+  "code": "FORBIDDEN",
+  "request_id": "9a7f6f55-cb8a-4045-8683-5f6bce48cbfc"
+}
+```
+
+Response `401`: no token, or it expired.
+```json
+{
+  "message": "Authentication is required to access this resource.",
+  "code": "UNAUTHENTICATED",
+  "request_id": "9a7f6f55-cb8a-4045-8683-5f6bce48cbfc"
+}
+```
 
 **Frontend notes**
 
