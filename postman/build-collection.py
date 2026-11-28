@@ -778,7 +778,7 @@ items.append(folder("15 · Back office · orders", [
         query={"ids": "{{order_id}}"}, tests=ok(),
         desc="Up to 100 comma-separated order ids (`ids=12,15,18`), one PDF with as many compact "
              "invoices to an A4 page as fit; an invoice is never split across pages. "
-             "See FRONTEND_API_CHANGES.md."),
+             "See API_CHANGES_2026-11-29.md."),
     req("Refunds on this order", "GET", "api/v1/admin/orders/{{order_id}}/refunds",
         token=ADMIN, tests=ok(), desc="And what is left that could be refunded."),
     req("Refund some of it", "POST", "api/v1/admin/orders/{{order_id}}/refunds", token=ADMIN,

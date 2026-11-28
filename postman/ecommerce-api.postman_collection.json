@@ -7940,7 +7940,7 @@
                 }
               ]
             },
-            "description": "Up to 100 comma-separated order ids (`ids=12,15,18`), one PDF with as many compact invoices to an A4 page as fit; an invoice is never split across pages. See FRONTEND_API_CHANGES.md."
+            "description": "Up to 100 comma-separated order ids (`ids=12,15,18`), one PDF with as many compact invoices to an A4 page as fit; an invoice is never split across pages. See API_CHANGES_2026-11-29.md."
           },
           "event": [
             {
