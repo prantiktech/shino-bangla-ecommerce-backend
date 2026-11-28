@@ -31,7 +31,24 @@ class InvoiceRenderer
     {
         $order->loadMissing('items');
 
-        $pdf = new Mpdf([
+        $pdf = new Mpdf($this->documentConfig());
+
+        $pdf->SetTitle("Invoice {$order->number}");
+        $pdf->SetAuthor((string) $this->settings->string(SettingKey::StoreName));
+        $pdf->WriteHTML($this->html($order));
+
+        return (string) $pdf->Output('', 'S');
+    }
+
+    /**
+     * The page set-up every invoice PDF shares. The two script settings are
+     * what make Bangla product names come out joined rather than as boxes.
+     *
+     * @return array<string, mixed>
+     */
+    protected function documentConfig(): array
+    {
+        return [
             'mode' => 'UTF-8',
             'format' => 'A4',
             'autoScriptToLang' => true,
@@ -39,13 +56,7 @@ class InvoiceRenderer
             'tempDir' => storage_path('app/mpdf'),
             'margin_top' => 12,
             'margin_bottom' => 14,
-        ]);
-
-        $pdf->SetTitle("Invoice {$order->number}");
-        $pdf->SetAuthor((string) $this->settings->string(SettingKey::StoreName));
-        $pdf->WriteHTML($this->html($order));
-
-        return (string) $pdf->Output('', 'S');
+        ];
     }
 
     public function filename(Order $order): string
@@ -58,12 +69,12 @@ class InvoiceRenderer
      * scanner: a scanner types what it reads, so this is the number exactly
      * as the scan endpoints look it up. mPDF draws it itself.
      */
-    protected function barcode(Order $order): string
+    protected function barcode(Order $order, float $size = 1.2, float $height = 1.4): string
     {
         $number = e($order->number);
 
         return <<<HTML
-            <barcode code="{$number}" type="C128B" size="1.2" height="1.4" class="barcode" />
+            <barcode code="{$number}" type="C128B" size="{$size}" height="{$height}" class="barcode" />
             HTML;
     }
 
@@ -229,6 +240,17 @@ class InvoiceRenderer
      */
     protected function addressBlock(array $address): string
     {
+        return implode('<br>', $this->addressLines($address));
+    }
+
+    /**
+     * An address as escaped lines, blanks dropped.
+     *
+     * @param  array<string, mixed>  $address
+     * @return list<string>
+     */
+    protected function addressLines(array $address): array
+    {
         $lines = array_filter([
             $address['name'] ?? null,
             $address['phone'] ?? null,
@@ -238,7 +260,7 @@ class InvoiceRenderer
             trim(implode(' ', array_filter([$address['division'] ?? null, $address['postcode'] ?? null]))),
         ], static fn (mixed $line): bool => is_string($line) && trim($line) !== '');
 
-        return implode('<br>', array_map(static fn (string $line): string => e($line), $lines));
+        return array_values(array_map(static fn (string $line): string => e($line), $lines));
     }
 
     protected function logoTag(?string $logo): string

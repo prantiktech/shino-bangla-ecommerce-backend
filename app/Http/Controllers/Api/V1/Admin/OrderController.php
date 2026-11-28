@@ -8,6 +8,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Admin\BulkInvoiceRequest;
 use App\Http\Requests\Api\V1\Admin\MarkOrderPaidRequest;
 use App\Http\Requests\Api\V1\Admin\OrderSummaryRequest;
 use App\Http\Requests\Api\V1\Admin\UpdateOrderStatusRequest;
@@ -16,6 +17,7 @@ use App\Http\Resources\Api\V1\Admin\OrderResource;
 use App\Http\Resources\Api\V1\Admin\OrderSummaryResource;
 use App\Models\Order;
 use App\Services\Analytics\OrderSummary;
+use App\Services\Orders\BulkInvoiceRenderer;
 use App\Services\Orders\InvoiceRenderer;
 use App\Services\Orders\OrderStatusService;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -39,6 +41,7 @@ class OrderController extends Controller
         protected OrderStatusService $statuses,
         protected InvoiceRenderer $invoices,
         protected OrderSummary $summary,
+        protected BulkInvoiceRenderer $bulkInvoices,
     ) {}
 
     /**
@@ -205,6 +208,29 @@ class OrderController extends Controller
         return new Response($this->invoices->render($order), Response::HTTP_OK, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.$this->invoices->filename($order).'"',
+        ]);
+    }
+
+    /**
+     * Several orders' invoices in one PDF, packed onto A4 pages and split by
+     * dashed cutting lines, for printing a batch at once. Requires
+     * `orders.view`.
+     *
+     * `ids` is a comma-separated list of up to 100 order ids; the invoices
+     * follow the order of that list. An invoice is never split across pages:
+     * one that does not fit in the space left starts the next page.
+     */
+    public function invoices(BulkInvoiceRequest $request): Response
+    {
+        $ids = $request->orderIds();
+        $orders = Order::query()->with('items')->findMany($ids)
+            ->sortBy(static fn (Order $order): int|false => array_search($order->id, $ids, true))
+            ->values()
+            ->all();
+
+        return new Response($this->bulkInvoices->renderMany($orders), Response::HTTP_OK, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$this->bulkInvoices->filenameFor(count($orders)).'"',
         ]);
     }
 }

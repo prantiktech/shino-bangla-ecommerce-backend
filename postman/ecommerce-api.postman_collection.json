@@ -7908,6 +7908,53 @@
           ]
         },
         {
+          "name": "Invoices for several orders (PDF)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/orders/invoices?ids={{order_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders",
+                "invoices"
+              ],
+              "query": [
+                {
+                  "key": "ids",
+                  "value": "{{order_id}}"
+                }
+              ]
+            },
+            "description": "Up to 100 comma-separated order ids (`ids=12,15,18`), one PDF with as many compact invoices to an A4 page as fit; an invoice is never split across pages. See FRONTEND_API_CHANGES.md."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Refunds on this order",
           "request": {
             "method": "GET",
