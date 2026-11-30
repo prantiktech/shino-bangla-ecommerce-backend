@@ -401,27 +401,21 @@ items.append(folder("10 · Contact & newsletter", [
         tests=ok(201),
         desc="Needs an email address or a mobile number - a message nobody can answer helps "
              "nobody. `website` is a honeypot and must stay empty."),
-    req("Apply for a business account", "POST", "api/v1/business-applications",
-        formdata=[{"key": "business_name", "value": "Rahman Safety Traders", "type": "text"},
-                  {"key": "business_type", "value": "proprietorship", "type": "text"},
-                  {"key": "trade_license_number", "value": "TRAD/DNCC/012345/2026", "type": "text"},
-                  {"key": "bin_tin", "value": "000123456-0101", "type": "text"},
-                  {"key": "business_address", "value": "Shop 14, Nawabpur Road", "type": "text"},
-                  {"key": "district_id", "value": "{{district_id}}", "type": "text"},
-                  {"key": "interested_in", "value": "Fire extinguishers, about 50 a month", "type": "text"},
-                  {"key": "contact_name", "value": "Abdur Rahman", "type": "text"},
-                  {"key": "designation", "value": "Proprietor", "type": "text"},
-                  {"key": "phone", "value": "01712345678", "type": "text"},
+    req("Send a B2B request (quotation)", "POST", "api/v1/business-applications",
+        formdata=[{"key": "contact_name", "value": "Abdur Rahman", "type": "text"},
+                  {"key": "business_name", "value": "Rahman Safety Traders", "type": "text"},
                   {"key": "email", "value": "rahman@example.com", "type": "text"},
-                  {"key": "message", "value": "We supply offices in Old Dhaka.", "type": "text"}]
-                 + file_field("trade_license[]") + file_field("nid_front") + file_field("nid_back"),
+                  {"key": "phone", "value": "01712345678", "type": "text"},
+                  {"key": "interested_in", "value": "50 x 5 kg ABC fire extinguishers, delivered to Gazipur", "type": "text"},
+                  {"key": "message", "value": "Needed before the end of December.", "type": "text"}]
+                 + file_field("attachments[]"),
         tests=ok(201),
-        desc="Anybody, signed in or not (a signed-in customer's application is linked to their "
-             "account). One multipart form: business and contact details plus the trade licence "
-             "(1-3 files as `trade_license[]`, or one as `trade_license`) and both sides of the "
-             "NID. JPG, PNG, WebP or PDF, 4 MB each. `business_type`: proprietorship, partnership, "
-             "limited_company or other. A second application from a mobile number whose first is "
-             "still open is 409 BUSINESS_APPLICATION_EXISTS. `website` is a honeypot. Five an "
+        desc="Anybody, signed in or not (a signed-in customer's request is linked to their "
+             "account). One multipart form. Required: `contact_name`, `phone`, `interested_in`. "
+             "Optional: `business_name` (company), `email`, `brand_id` (an active brand; leave out "
+             "for any suitable brand), `message`, and up to 5 files as `attachments[]` - PDF, DOC, "
+             "DOCX, JPG, PNG or WebP, 10 MB each. A second request from a mobile number whose first "
+             "is still open is 409 BUSINESS_APPLICATION_EXISTS. `website` is a honeypot. Five an "
              "hour per address."),
     req("Join the mailing list", "POST", "api/v1/newsletter/subscribe",
         body={"email": "reader@example.com"},

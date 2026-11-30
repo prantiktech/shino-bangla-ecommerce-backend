@@ -3625,7 +3625,7 @@
           ]
         },
         {
-          "name": "Apply for a business account",
+          "name": "Send a B2B request (quotation)",
           "request": {
             "method": "POST",
             "header": [
@@ -3645,58 +3645,18 @@
                 "business-applications"
               ]
             },
-            "description": "Anybody, signed in or not (a signed-in customer's application is linked to their account). One multipart form: business and contact details plus the trade licence (1-3 files as `trade_license[]`, or one as `trade_license`) and both sides of the NID. JPG, PNG, WebP or PDF, 4 MB each. `business_type`: proprietorship, partnership, limited_company or other. A second application from a mobile number whose first is still open is 409 BUSINESS_APPLICATION_EXISTS. `website` is a honeypot. Five an hour per address.",
+            "description": "Anybody, signed in or not (a signed-in customer's request is linked to their account). One multipart form. Required: `contact_name`, `phone`, `interested_in`. Optional: `business_name` (company), `email`, `brand_id` (an active brand; leave out for any suitable brand), `message`, and up to 5 files as `attachments[]` - PDF, DOC, DOCX, JPG, PNG or WebP, 10 MB each. A second request from a mobile number whose first is still open is 409 BUSINESS_APPLICATION_EXISTS. `website` is a honeypot. Five an hour per address.",
             "body": {
               "mode": "formdata",
               "formdata": [
-                {
-                  "key": "business_name",
-                  "value": "Rahman Safety Traders",
-                  "type": "text"
-                },
-                {
-                  "key": "business_type",
-                  "value": "proprietorship",
-                  "type": "text"
-                },
-                {
-                  "key": "trade_license_number",
-                  "value": "TRAD/DNCC/012345/2026",
-                  "type": "text"
-                },
-                {
-                  "key": "bin_tin",
-                  "value": "000123456-0101",
-                  "type": "text"
-                },
-                {
-                  "key": "business_address",
-                  "value": "Shop 14, Nawabpur Road",
-                  "type": "text"
-                },
-                {
-                  "key": "district_id",
-                  "value": "{{district_id}}",
-                  "type": "text"
-                },
-                {
-                  "key": "interested_in",
-                  "value": "Fire extinguishers, about 50 a month",
-                  "type": "text"
-                },
                 {
                   "key": "contact_name",
                   "value": "Abdur Rahman",
                   "type": "text"
                 },
                 {
-                  "key": "designation",
-                  "value": "Proprietor",
-                  "type": "text"
-                },
-                {
-                  "key": "phone",
-                  "value": "01712345678",
+                  "key": "business_name",
+                  "value": "Rahman Safety Traders",
                   "type": "text"
                 },
                 {
@@ -3705,24 +3665,22 @@
                   "type": "text"
                 },
                 {
-                  "key": "message",
-                  "value": "We supply offices in Old Dhaka.",
+                  "key": "phone",
+                  "value": "01712345678",
                   "type": "text"
                 },
                 {
-                  "key": "trade_license[]",
-                  "type": "file",
-                  "src": [],
-                  "description": "Choose a file in Postman."
+                  "key": "interested_in",
+                  "value": "50 x 5 kg ABC fire extinguishers, delivered to Gazipur",
+                  "type": "text"
                 },
                 {
-                  "key": "nid_front",
-                  "type": "file",
-                  "src": [],
-                  "description": "Choose a file in Postman."
+                  "key": "message",
+                  "value": "Needed before the end of December.",
+                  "type": "text"
                 },
                 {
-                  "key": "nid_back",
+                  "key": "attachments[]",
                   "type": "file",
                   "src": [],
                   "description": "Choose a file in Postman."

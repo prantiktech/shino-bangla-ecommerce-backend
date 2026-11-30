@@ -16,8 +16,176 @@ Same as `API.md`:
 
 ## Contents
 
+- [`POST /api/v1/business-applications`](#post-business-applications): **CHANGED** 2026-11-30 (B2B Request form)
+- [`GET /api/v1/admin/business-applications`, `/{id}`](#get-admin-business-applications): **CHANGED** 2026-11-30 (B2B Request fields)
 - [`PUT /api/v1/admin/customers/{customer}`](#put-admin-customers): **CHANGED** 2026-11-30 (block / unblock)
 - [`POST /api/v1/admin/orders/invoices`](#post-admin-orders-invoices): **NEW** 2026-11-29
+
+---
+
+<a id="post-business-applications"></a>
+
+### `POST /api/v1/business-applications`
+
+**CHANGED** · 2026-11-30
+
+What changed: the wholesale application became the **B2B Request (quotation)** form. The business type, trade
+licence number, BIN/TIN, address, district, designation, alternate phone and the trade licence / NID files are gone.
+`interested_in` is now required. New: `brand_id` and up to 5 `attachments[]` (PDF, Word or images, 10 MB each).
+
+A buyer asks for a quotation. Anybody may send one; a signed-in customer's request is linked to their account. Staff
+with `business-applications.view` get an email. Files stay private and open only from the admin screen.
+
+Auth: none (send the customer's token if signed in) · `multipart/form-data` · 5 requests an hour per address
+
+**Body fields**
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `contact_name` | Yes | Full name, up to 255 characters |
+| `phone` | Yes | Bangladeshi mobile number (`01XXXXXXXXX`, `+8801…` also accepted) |
+| `interested_in` | Yes | Interested products: items, quantities, specifications. Up to 2000 characters |
+| `business_name` | No | Company / organization, up to 255 characters |
+| `email` | No | Valid email, up to 255 characters |
+| `brand_id` | No | `id` of an active brand from `GET /brands`. Leave out for "Any suitable brand" |
+| `message` | No | Up to 2000 characters |
+| `attachments[]` | No | Up to 5 files. PDF, DOC, DOCX, JPG, PNG or WebP, 10 MB each. One file may also be sent as `attachments` |
+| `website` | No | Honeypot: never show it, never fill it |
+
+**Example**
+
+```http
+POST /api/v1/business-applications
+Content-Type: multipart/form-data
+```
+```text
+contact_name   = Abdur Rahman
+business_name  = Rahman Safety Traders
+email          = rahman@example.com
+phone          = 01712345678
+interested_in  = 50 x 5 kg ABC fire extinguishers, delivered to Gazipur
+message        = Needed before the end of December.
+attachments[]  = spec.docx
+attachments[]  = boq.pdf
+```
+
+Response `201`:
+```json
+{
+  "data": {
+    "id": 1,
+    "message": "Thank you. We have received your request and will be in touch."
+  }
+}
+```
+
+Response `422`: a missing or bad field. Each file's error is keyed `attachments.<position>`, counting from 0.
+```json
+{
+  "message": "Enter your name. (and 3 more errors)",
+  "code": "VALIDATION_FAILED",
+  "request_id": "f7b84240-5897-482c-903e-ebb5fa21361b",
+  "errors": {
+    "contact_name": ["Enter your name."],
+    "phone": ["Enter a valid Bangladeshi mobile number."],
+    "interested_in": ["List the products you need."],
+    "attachments.0": ["Use a PDF, Word (DOC, DOCX) or image (JPG, PNG, WebP) file."]
+  }
+}
+```
+
+The other messages: `attachments` → "Attach at most 5 files."; `attachments.<n>` → "Each file must be 10 MB or
+smaller."; `brand_id` → "Choose a brand from the list."; `phone` → "Enter your mobile number." when empty.
+
+Response `409`: the same mobile number already has a request that is New or Contacted.
+```json
+{
+  "message": "A request from this mobile number is already being reviewed. We will be in touch.",
+  "code": "BUSINESS_APPLICATION_EXISTS",
+  "request_id": "f1e15415-9575-429f-ab63-cfc975d7fa9a"
+}
+```
+
+Response `429`: more than 5 requests in an hour from one address.
+
+**Frontend notes**
+
+- Send it through `src/app/api/business-applications/route.ts` (files exceed the Server Action body limit); its
+  body limit must allow 5 × 10 MB.
+
+<sub>End of `POST /api/v1/business-applications` · [back to contents](#contents)</sub>
+
+---
+
+<a id="get-admin-business-applications"></a>
+
+### `GET /api/v1/admin/business-applications`, `GET /api/v1/admin/business-applications/{id}`
+
+**CHANGED** · 2026-11-30
+
+What changed: `business.brand_id` and `business.brand_preference` (brand name; `null` = any suitable brand) are new.
+`business.name`, `type`, `type_label`, `trade_license_number`, `address` can now be `null` (requests from the new
+form leave them empty; older applications still have them). New files have `type` `attachment`, label
+"Attachment". `q` also searches the email address.
+
+Auth: token with permission `business-applications.view` · Query (list): `status`, `q`, `page`, `per_page`
+
+Response `200` (one request, `GET …/1`):
+```json
+{
+  "data": {
+    "id": 1,
+    "status": "new",
+    "business": {
+      "name": "Rahman Safety Traders",
+      "type": null,
+      "type_label": null,
+      "trade_license_number": null,
+      "bin_tin": null,
+      "address": null,
+      "district_id": null,
+      "district": null,
+      "interested_in": "50 x 5 kg ABC fire extinguishers, delivered to Gazipur",
+      "brand_id": null,
+      "brand_preference": null
+    },
+    "contact": {
+      "name": "Abdur Rahman",
+      "designation": null,
+      "phone": "+8801712345678",
+      "email": "rahman@example.com",
+      "alternate_phone": null
+    },
+    "message": "Needed before the end of December.",
+    "documents": [
+      {
+        "id": 1,
+        "type": "attachment",
+        "label": "Attachment",
+        "original_name": "spec.docx",
+        "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "size_bytes": 3507,
+        "url": "http://127.0.0.1:8000/api/v1/admin/business-applications/1/documents/1"
+      }
+    ],
+    "admin_note": null,
+    "reviewed_by": null,
+    "reviewed_at": null,
+    "customer_id": null,
+    "created_at": "2026-11-30T13:34:47.000000Z"
+  }
+}
+```
+
+The list returns the same shape without `documents` but with `documents_count`, plus `meta.new` (count of New).
+
+Response `403` / `401`: as for every admin endpoint (`FORBIDDEN` without the permission, `UNAUTHENTICATED` without a token).
+
+**Frontend notes**
+
+- Opening a file (`documents[].url`) is unchanged; Word files download instead of opening in the browser.
+
+<sub>End of `GET /api/v1/admin/business-applications` · [back to contents](#contents)</sub>
 
 ---
 

@@ -240,7 +240,7 @@ Edit `/etc/php/8.4/fpm/php.ini`:
 
 ```ini
 upload_max_filesize = 25M
-post_max_size = 25M
+post_max_size = 55M
 memory_limit = 512M
 max_execution_time = 120
 
@@ -626,8 +626,9 @@ server {
 
     charset utf-8;
 
-    # Product imports are up to 20 MB; leave headroom.
-    client_max_body_size 25M;
+    # Product imports are up to 20 MB; a B2B request carries up to five
+    # 10 MB attachments. Leave headroom.
+    client_max_body_size 55M;
 
     # The API answers in JSON; let nginx compress it.
     gzip on;

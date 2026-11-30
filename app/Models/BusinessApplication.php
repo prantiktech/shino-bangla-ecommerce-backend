@@ -10,19 +10,22 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * A business asking to buy wholesale, from the public form.
+ * A B2B quotation request from the public form (until 2026-11-30, a wholesale
+ * application: those rows keep their business type, licence, address and
+ * identity documents; new requests leave them empty).
  *
- * Its trade licence and national ID files are {@see BusinessApplicationDocument}s
- * on the private disk, reachable only through the back office.
+ * Its files are {@see BusinessApplicationDocument}s on the private disk,
+ * reachable only through the back office.
  *
  * @property int $id
- * @property string $business_name
- * @property BusinessType $business_type
- * @property string $trade_license_number
+ * @property string|null $business_name
+ * @property BusinessType|null $business_type
+ * @property string|null $trade_license_number
  * @property string|null $bin_tin
- * @property string $business_address
+ * @property string|null $business_address
  * @property int|null $district_id
  * @property string|null $interested_in
+ * @property int|null $brand_id
  * @property string $contact_name
  * @property string|null $designation
  * @property string $phone
@@ -74,6 +77,16 @@ class BusinessApplication extends Model
     public function district(): BelongsTo
     {
         return $this->belongsTo(Location::class, 'district_id');
+    }
+
+    /**
+     * The brand the buyer prefers; none means any suitable brand.
+     *
+     * @return BelongsTo<Brand, $this>
+     */
+    public function brand(): BelongsTo
+    {
+        return $this->belongsTo(Brand::class)->withTrashed();
     }
 
     /**

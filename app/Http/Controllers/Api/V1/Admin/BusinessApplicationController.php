@@ -18,7 +18,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * Businesses that have applied to buy wholesale, for staff to follow up.
+ * B2B quotation requests (and applications from the old wholesale form), for
+ * staff to follow up.
  *
  * Reading needs `business-applications.view`, changing the status or note
  * `business-applications.update`, deleting `business-applications.delete`.
@@ -28,15 +29,15 @@ class BusinessApplicationController extends Controller
     public function __construct(protected BusinessApplicationService $applications) {}
 
     /**
-     * Applications, newest first. `status` filters; `q` searches the business
-     * name, the contact's name, the mobile number and the trade licence
-     * number.
+     * Requests, newest first. `status` filters; `q` searches the company, the
+     * contact's name, the mobile number, the email address and the trade
+     * licence number of older applications.
      */
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = BusinessApplication::query()
             ->withCount('documents')
-            ->with(['district:id,name', 'reviewer:id,name']);
+            ->with(['district:id,name', 'brand:id,name', 'reviewer:id,name']);
 
         $status = BusinessApplicationStatus::tryFrom($request->string('status')->toString());
 
@@ -51,6 +52,7 @@ class BusinessApplicationController extends Controller
                 ->where('business_name', 'like', $term)
                 ->orWhere('contact_name', 'like', $term)
                 ->orWhere('phone', 'like', $term)
+                ->orWhere('email', 'like', $term)
                 ->orWhere('trade_license_number', 'like', $term));
         }
 
@@ -117,6 +119,6 @@ class BusinessApplicationController extends Controller
 
     protected function loaded(BusinessApplication $application): BusinessApplication
     {
-        return $application->refresh()->load(['documents', 'district:id,name', 'reviewer:id,name']);
+        return $application->refresh()->load(['documents', 'district:id,name', 'brand:id,name', 'reviewer:id,name']);
     }
 }

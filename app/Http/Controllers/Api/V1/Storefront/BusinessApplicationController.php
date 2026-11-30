@@ -12,15 +12,15 @@ use Illuminate\Http\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The public business application form. Anyone may send one; a signed-in
- * customer's application is linked to their account.
+ * The public B2B request (quotation) form. Anyone may send one; a signed-in
+ * customer's request is linked to their account.
  */
 class BusinessApplicationController extends Controller
 {
     /**
-     * Apply to buy wholesale, with the trade licence and national ID.
+     * Ask for a quotation: who is asking, what they need, and any files.
      *
-     * Refused with `BUSINESS_APPLICATION_EXISTS` while an earlier application
+     * Refused with `BUSINESS_APPLICATION_EXISTS` while an earlier request
      * from the same mobile number is still being dealt with.
      */
     public function store(
@@ -32,31 +32,23 @@ class BusinessApplicationController extends Controller
 
         $application = $applications->submit(
             [
-                'business_name' => $request->string('business_name')->trim()->toString(),
-                'business_type' => $request->string('business_type')->toString(),
-                'trade_license_number' => $request->string('trade_license_number')->trim()->toString(),
-                'bin_tin' => $this->optional($request, 'bin_tin'),
-                'business_address' => $request->string('business_address')->trim()->toString(),
-                'district_id' => $request->integer('district_id'),
-                'interested_in' => $this->optional($request, 'interested_in'),
                 'contact_name' => $request->string('contact_name')->trim()->toString(),
-                'designation' => $this->optional($request, 'designation'),
-                'phone' => $this->phone($numbers, $request->string('phone')->toString()),
+                'business_name' => $this->optional($request, 'business_name'),
                 'email' => $this->optional($request, 'email'),
-                'alternate_phone' => $request->filled('alternate_phone') ? $this->phone($numbers, $request->string('alternate_phone')->toString()) : null,
+                'phone' => $this->phone($numbers, $request->string('phone')->toString()),
+                'interested_in' => $request->string('interested_in')->trim()->toString(),
+                'brand_id' => $request->filled('brand_id') ? $request->integer('brand_id') : null,
                 'message' => $this->optional($request, 'message'),
             ],
             [
-                'trade_license' => $this->uploads($request, 'trade_license'),
-                'nid_front' => $this->uploads($request, 'nid_front'),
-                'nid_back' => $this->uploads($request, 'nid_back'),
+                'attachment' => $this->uploads($request, 'attachments'),
             ],
             $user instanceof User ? $user : null,
             $this->ipHash($request->ip()),
         );
 
         return response()->json([
-            'data' => ['id' => $application->id, 'message' => 'Thank you. We have received your application and will be in touch.'],
+            'data' => ['id' => $application->id, 'message' => 'Thank you. We have received your request and will be in touch.'],
         ], Response::HTTP_CREATED);
     }
 

@@ -28,13 +28,16 @@ class BusinessApplicationResource extends JsonResource
             'business' => [
                 'name' => $this->business_name,
                 'type' => $this->business_type,
-                'type_label' => $this->business_type->label(),
+                'type_label' => $this->business_type?->label(),
                 'trade_license_number' => $this->trade_license_number,
                 'bin_tin' => $this->bin_tin,
                 'address' => $this->business_address,
                 'district_id' => $this->district_id,
                 'district' => $this->whenLoaded('district', fn () => $this->district?->name),
                 'interested_in' => $this->interested_in,
+                'brand_id' => $this->brand_id,
+                // Null: any suitable brand.
+                'brand_preference' => $this->whenLoaded('brand', fn () => $this->brand?->name),
             ],
             'contact' => [
                 'name' => $this->contact_name,
