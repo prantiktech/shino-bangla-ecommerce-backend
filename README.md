@@ -243,7 +243,7 @@ are created in the back office (`/api/v1/staff`).
 | `GET` | `/api/v1/faqs` | – | Published questions and answers |
 | `GET` | `/api/v1/sitemap?type=` | – | Slugs for sitemap.xml (`products`, `categories`, `brands`, `pages`) |
 | `POST` | `/api/v1/contact` | optional | Send a message to the shop |
-| `POST` | `/api/v1/business-applications` | optional | Apply to buy wholesale: business and contact details, trade licence, NID (multipart) |
+| `POST` | `/api/v1/business-applications` | optional | B2B Request (quotation): name, phone, products picked from the shop and/or written, optional company, email, message and up to 5 attachments (multipart) |
 | `POST` | `/api/v1/newsletter/subscribe` | – | Join the mailing list |
 | `POST` | `/api/v1/newsletter/unsubscribe` | – | Leave it, by the token in the email |
 | `POST` | `/api/v1/track/view` | – | Note a page or product view (counted after the response) |
@@ -261,8 +261,8 @@ are created in the back office (`/api/v1/staff`).
 | `PUT` | `/api/v1/cart/coupon` | optional | Apply a coupon code |
 | `DELETE` | `/api/v1/cart/coupon` | optional | Remove the coupon |
 | `POST` | `/api/v1/cart/claim` | token | Fold a visitor's cart into the account |
-| `POST` | `/api/v1/checkout/quote` | token | What the cart comes to, with the ways of paying on offer |
-| `POST` | `/api/v1/checkout` | token | Place the cart as an order (`Idempotency-Key`) |
+| `POST` | `/api/v1/checkout/quote` | optional | What the cart comes to, with the ways of paying on offer (a visitor sends `X-Cart-Token` + `district_id`) |
+| `POST` | `/api/v1/checkout` | optional | Place the cart as an order (`Idempotency-Key`); a visitor sends `X-Cart-Token`, name, mobile number and a typed address |
 | `POST` | `/api/v1/buy-now/quote` | optional | What one item comes to |
 | `POST` | `/api/v1/buy-now` | optional | Order one item; a visitor must give a mobile number |
 | `POST` | `/api/v1/incomplete-orders` | optional | Report a cart or Buy Now form not yet ordered (`source`, `items`; a visitor's mobile number), so staff can ring |
@@ -429,11 +429,12 @@ that prefix and keep their paths.
 | `POST` | `/api/v1/admin/orders/{id}/shipment` | `orders.fulfil` | Book a packed order with a courier; it becomes Shipped |
 | `POST` | `/api/v1/admin/orders/{id}/shipment/sync` | `orders.fulfil` | Ask the courier where the parcel is now |
 | `GET` | `/api/v1/admin/orders/{id}/invoice` | `orders.view` | The invoice, as a PDF |
+| `POST` | `/api/v1/admin/orders/invoices` | `orders.view` | Several orders' invoices in one PDF (`{"ids": [..]}`, up to 100), packed on A4, never split |
 | `GET` | `/api/v1/admin/orders/{id}/refunds` | `orders.view` | Refunds made, and what is left to refund |
 | `POST` | `/api/v1/admin/orders/{id}/refunds` | `orders.refund` | Send money back (partial by default) |
 | `GET` | `/api/v1/admin/customers` | `customers.view` | Customers, with what each has spent |
 | `GET` | `/api/v1/admin/customers/{id}` | `customers.view` | One customer, with their addresses |
-| `PUT` | `/api/v1/admin/customers/{id}` | `customers.update` | Rename or deactivate |
+| `PUT` | `/api/v1/admin/customers/{id}` | `customers.update` | Rename, or block/unblock (`is_active`); a blocked customer is signed out and their numbers can't order |
 | `DELETE` | `/api/v1/admin/customers/{id}` | `customers.delete` | Delete a customer |
 | `GET` | `/api/v1/admin/incomplete-orders` | `incomplete-orders.view` | Carts and Buy Now forms never ordered: who to ring and what they nearly bought (`status`, `source`, `logged_in`, `from`, `to`, `q`) |
 | `GET` | `/api/v1/admin/incomplete-orders/{id}` | `incomplete-orders.view` | One of them |
@@ -517,11 +518,11 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/contact-rules` | `fraud.view` | Blocked and trusted numbers and addresses |
 | `POST` | `/api/v1/admin/contact-rules` | `fraud.update` | Block a phone or IP, or trust a phone |
 | `DELETE` | `/api/v1/admin/contact-rules/{id}` | `fraud.update` | Remove a rule |
-| `GET` | `/api/v1/admin/business-applications` | `business-applications.view` | Wholesale applications (`status`, `q`) |
-| `GET` | `/api/v1/admin/business-applications/{id}` | `business-applications.view` | One application with its documents |
-| `GET` | `/api/v1/admin/business-applications/{id}/documents/{doc}` | `business-applications.view` | Open a trade licence or NID file |
+| `GET` | `/api/v1/admin/business-applications` | `business-applications.view` | B2B requests (and older wholesale applications) (`status`, `q`) |
+| `GET` | `/api/v1/admin/business-applications/{id}` | `business-applications.view` | One request with its picked products and files |
+| `GET` | `/api/v1/admin/business-applications/{id}/documents/{doc}` | `business-applications.view` | Open an attached file |
 | `PUT` | `/api/v1/admin/business-applications/{id}` | `business-applications.update` | Status (new, contacted, approved, rejected) and internal note |
-| `DELETE` | `/api/v1/admin/business-applications/{id}` | `business-applications.delete` | Delete it; its documents are erased |
+| `DELETE` | `/api/v1/admin/business-applications/{id}` | `business-applications.delete` | Delete it; its files are erased |
 | `GET` | `/api/v1/admin/contact-messages/{id}` | `content.view` | One message |
 | `POST` | `/api/v1/admin/contact-messages/{id}/replied` | `content.update` | Mark one answered |
 | `DELETE` | `/api/v1/admin/contact-messages/{id}` | `content.delete` | Delete one |
@@ -613,7 +614,8 @@ status screen can offer only what this member of staff may actually do. A
 customer may cancel their own order only while it is Pending or Confirmed
 (`409 ORDER_NOT_CANCELLABLE` after that).
 
-**Buy Now takes an order without an account.** One item, a name, a **mobile
+**Buy Now and the cart both take orders without an account** (the cart since
+2026-11-30; a visitor's cart is the one in `X-Cart-Token`). A name, a **mobile
 number** (required) and where it goes. The number is what the shop rings to
 confirm, what tracks the order at `GET /orders/track`, and what later joins the
 order to an account - but only once that account has proved the number is
@@ -717,7 +719,9 @@ an order is placed, from the cart or Buy Now:
 | The code sent to the number (`POST /orders/phone-code`, sent back as `phone_code`) | `order_phone_verification` | `422 PHONE_VERIFICATION_REQUIRED` |
 
 A **trusted** number skips the duplicate and delivery checks; that is how staff let
-in a customer those checks turned away. A signed-in customer ordering to their
+in a customer those checks turned away. A customer **blocked** on the Customers
+page (`is_active` false) is refused too - their own mobile number and any number
+on their past orders - and a trusted mark does not outweigh that. A signed-in customer ordering to their
 own verified number needs no code. Every refusal is in the security log.
 `order_phone_verification` and `order_confirmation_sms` (the "order received"
 SMS) **cannot be switched on until an SMS provider is connected**. Orders keep
@@ -730,15 +734,18 @@ its API URL and key entered in the back office, the key stored encrypted like
 the courier keys - is asked only when staff press the button, since it charges per lookup.
 Checkout never asks the provider.
 
-**Business applications are a form, not B2B.** Anybody may apply to buy
-wholesale (owner's request, 2026-10-12): business and contact details, the
-trade licence (1-3 files) and both sides of the NID, JPG/PNG/WebP/PDF up to
-4 MB each, in one multipart request. Staff are emailed and work through the
-list. **The documents never get a public link**: they are kept on the private
+**Business applications are a form, not B2B.** Since 2026-11-30 it is the
+storefront's **B2B Request** (quotation) form: a name, a mobile number, and
+the products wanted - picked from the shop (up to 20, names kept as they were)
+and/or written out - plus an optional company, email, message and up to five
+attachments (PDF, Word or images, 10 MB each), in one multipart request.
+Applications from the older wholesale form (2026-10-12) keep their business
+details, trade licence and NID files. Staff are emailed and work through the
+list. **The files never get a public link**: they are kept on the private
 disk under random names, served only through the back office to
-`business-applications.view`, every opening is logged, and deleting an
-application erases them. Business accounts and prices are still not built;
-"approved" is only a label until they are.
+`business-applications.view`, every opening is logged, and deleting a request
+erases them. Business accounts and prices are still not built; "approved" is
+only a label until they are.
 
 **The contact form and the newsletter box** are the only things anyone at all
 can write to, so both carry a honeypot field (`website`, which must be empty)
