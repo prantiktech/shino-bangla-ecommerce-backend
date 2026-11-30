@@ -41,8 +41,14 @@ class NewBusinessApplicationAlert extends Notification implements ShouldQueue
             ->line("{$who} has asked for a quotation.")
             ->line("Contact: {$application->phone}".($application->email !== null ? ", {$application->email}" : '').'.');
 
+        $picked = $application->products()->pluck('product_name')->all();
+
+        if ($picked !== []) {
+            $mail->line('Products: '.mb_strimwidth(implode(', ', $picked), 0, 300, '...'));
+        }
+
         if ($application->interested_in !== null) {
-            $mail->line('Products: '.mb_strimwidth($application->interested_in, 0, 300, '...'));
+            $mail->line('Details: '.mb_strimwidth($application->interested_in, 0, 300, '...'));
         }
 
         return $mail->line('Review it and its files under Business applications in the back office.');

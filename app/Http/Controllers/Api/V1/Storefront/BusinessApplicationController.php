@@ -36,7 +36,7 @@ class BusinessApplicationController extends Controller
                 'business_name' => $this->optional($request, 'business_name'),
                 'email' => $this->optional($request, 'email'),
                 'phone' => $this->phone($numbers, $request->string('phone')->toString()),
-                'interested_in' => $request->string('interested_in')->trim()->toString(),
+                'interested_in' => $this->optional($request, 'interested_in'),
                 'brand_id' => $request->filled('brand_id') ? $request->integer('brand_id') : null,
                 'message' => $this->optional($request, 'message'),
             ],
@@ -45,6 +45,7 @@ class BusinessApplicationController extends Controller
             ],
             $user instanceof User ? $user : null,
             $this->ipHash($request->ip()),
+            $request->productIds(),
         );
 
         return response()->json([

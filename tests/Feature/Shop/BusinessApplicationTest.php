@@ -10,6 +10,7 @@ use App\Models\Brand;
 use App\Models\BusinessApplication;
 use App\Models\BusinessApplicationDocument;
 use App\Models\Location;
+use App\Models\Product;
 use App\Models\User;
 use App\Notifications\NewBusinessApplicationAlert;
 use Database\Seeders\BangladeshLocationSeeder;
@@ -162,7 +163,7 @@ class BusinessApplicationTest extends ApiTestCase
             ->assertJsonValidationErrors([
                 'contact_name' => 'Enter your name.',
                 'phone' => 'Enter your mobile number.',
-                'interested_in' => 'List the products you need.',
+                'interested_in' => 'Pick at least one product or describe what you need.',
             ]);
 
         $this->post($store, $this->form(['attachments' => [UploadedFile::fake()->create('setup.exe', 10, 'application/x-msdownload')]]), self::JSON)
@@ -191,6 +192,72 @@ class BusinessApplicationTest extends ApiTestCase
 
         $this->assertSame(0, BusinessApplication::query()->count());
         $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_products_picked_from_the_shop_are_enough_and_keep_their_names(): void
+    {
+        $reviewer = User::factory()->withPermissions(PermissionName::BusinessApplicationsView)->create();
+        $blanket = Product::factory()->create(['name' => 'Fire Blanket 1.2 m']);
+        $extinguisher = Product::factory()->create(['name' => 'ABC Fire Extinguisher 5 kg']);
+
+        // Picked products only: no written description needed.
+        $this->post(route('api.v1.business-applications.store'), [
+            'contact_name' => 'Nusrat Jahan',
+            'phone' => '01812345678',
+            'product_ids' => [$extinguisher->id, $blanket->id],
+        ], self::JSON)->assertCreated();
+
+        $application = BusinessApplication::query()->sole();
+        $this->assertNull($application->interested_in);
+        $this->assertSame(['ABC Fire Extinguisher 5 kg', 'Fire Blanket 1.2 m'], $application->products()->pluck('product_name')->all());
+
+        Notification::assertSentTo($reviewer, NewBusinessApplicationAlert::class, static fn (NewBusinessApplicationAlert $alert): bool => in_array(
+            'Products: ABC Fire Extinguisher 5 kg, Fire Blanket 1.2 m',
+            $alert->toMail($reviewer)->introLines,
+            true,
+        ));
+
+        // Renamed and deleted later: the request still says what was asked for.
+        $extinguisher->forceFill(['name' => 'ABC Extinguisher (new name)'])->save();
+        $blanket->delete();
+
+        $token = $this->staff(PermissionName::BusinessApplicationsView);
+
+        $this->withToken($token)
+            ->getJson(route('api.v1.admin.business-applications.show', $application))
+            ->assertOk()
+            ->assertJsonPath('data.products.0.id', $extinguisher->id)
+            ->assertJsonPath('data.products.0.name', 'ABC Fire Extinguisher 5 kg')
+            ->assertJsonPath('data.products.0.slug', $extinguisher->slug)
+            ->assertJsonPath('data.products.1.name', 'Fire Blanket 1.2 m')
+            ->assertJsonPath('data.products.1.slug', null);
+
+        $this->withToken($token)
+            ->getJson(route('api.v1.admin.business-applications.index'))
+            ->assertJsonPath('data.0.products_count', 2);
+    }
+
+    public function test_only_products_the_shop_shows_can_be_picked(): void
+    {
+        config(['security.rate_limits.business_application' => 100]);
+        $store = route('api.v1.business-applications.store');
+        $shown = Product::factory()->create();
+
+        foreach ([Product::factory()->draft()->create(), Product::factory()->hidden()->create()] as $unavailable) {
+            $this->post($store, $this->form(['product_ids' => [$shown->id, $unavailable->id]]), self::JSON)
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors(['product_ids' => 'One of the products is no longer available. Please remove it and try again.']);
+        }
+
+        $this->post($store, $this->form(['product_ids' => [$shown->id, $shown->id]]), self::JSON)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['product_ids.1' => 'A product is picked more than once.']);
+
+        $this->post($store, $this->form(['product_ids' => range(1, 21)]), self::JSON)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['product_ids' => 'Pick at most 20 products.']);
+
+        $this->assertSame(0, BusinessApplication::query()->count());
     }
 
     public function test_one_open_request_per_mobile_number(): void

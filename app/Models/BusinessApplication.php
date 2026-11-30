@@ -80,7 +80,19 @@ class BusinessApplication extends Model
     }
 
     /**
-     * The brand the buyer prefers; none means any suitable brand.
+     * The products the buyer picked, in the order they picked them.
+     *
+     * @return HasMany<BusinessApplicationProduct, $this>
+     */
+    public function products(): HasMany
+    {
+        return $this->hasMany(BusinessApplicationProduct::class)->orderBy('position')->orderBy('id');
+    }
+
+    /**
+     * The brand the buyer prefers; none means any suitable brand. No longer
+     * asked on the form since 2026-11-30 (the product picker replaced it).
+     *
      *
      * @return BelongsTo<Brand, $this>
      */

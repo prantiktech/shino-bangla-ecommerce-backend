@@ -10,6 +10,8 @@ use App\Enums\RoleName;
 use App\Exceptions\BusinessApplicationExistsException;
 use App\Models\BusinessApplication;
 use App\Models\BusinessApplicationDocument;
+use App\Models\BusinessApplicationProduct;
+use App\Models\Product;
 use App\Models\User;
 use App\Notifications\NewBusinessApplicationAlert;
 use App\Services\Audit\AuditLogger;
@@ -42,10 +44,11 @@ class BusinessApplicationService
     /**
      * @param  array<string, mixed>  $details  the validated form fields, phone numbers normalised
      * @param  array<string, list<UploadedFile>>  $files  document type => files
+     * @param  list<int>  $productIds  products picked from the shop, already checked as visible
      *
      * @throws BusinessApplicationExistsException
      */
-    public function submit(array $details, array $files, ?User $user, ?string $ipHash): BusinessApplication
+    public function submit(array $details, array $files, ?User $user, ?string $ipHash, array $productIds = []): BusinessApplication
     {
         if ($this->hasOpenApplication((string) $details['phone'])) {
             throw new BusinessApplicationExistsException;
@@ -54,12 +57,14 @@ class BusinessApplicationService
         $written = [];
 
         try {
-            $application = DB::transaction(function () use ($details, $files, $user, $ipHash, &$written): BusinessApplication {
+            $application = DB::transaction(function () use ($details, $files, $user, $ipHash, $productIds, &$written): BusinessApplication {
                 $application = new BusinessApplication;
                 $application->forceFill($details + [
                     'user_id' => $user?->id,
                     'ip_hash' => $ipHash,
                 ])->save();
+
+                $this->attachProducts($application, $productIds);
 
                 foreach ($files as $type => $uploads) {
                     foreach ($uploads as $file) {
@@ -172,6 +177,30 @@ class BusinessApplicationService
                 array_filter(BusinessApplicationStatus::cases(), static fn (BusinessApplicationStatus $status): bool => $status->isOpen()),
             ))
             ->exists();
+    }
+
+    /**
+     * Record the picked products with their names as they are now.
+     *
+     * @param  list<int>  $productIds
+     */
+    protected function attachProducts(BusinessApplication $application, array $productIds): void
+    {
+        if ($productIds === []) {
+            return;
+        }
+
+        $names = Product::query()->whereIn('id', $productIds)->pluck('name', 'id');
+
+        foreach (array_values(array_unique($productIds)) as $position => $id) {
+            $row = new BusinessApplicationProduct;
+            $row->forceFill([
+                'business_application_id' => $application->id,
+                'product_id' => $id,
+                'product_name' => (string) ($names[$id] ?? ''),
+                'position' => $position,
+            ])->save();
+        }
     }
 
     /**

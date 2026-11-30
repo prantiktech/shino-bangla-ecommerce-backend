@@ -406,14 +406,15 @@ items.append(folder("10 · Contact & newsletter", [
                   {"key": "business_name", "value": "Rahman Safety Traders", "type": "text"},
                   {"key": "email", "value": "rahman@example.com", "type": "text"},
                   {"key": "phone", "value": "01712345678", "type": "text"},
-                  {"key": "interested_in", "value": "50 x 5 kg ABC fire extinguishers, delivered to Gazipur", "type": "text"},
+                  {"key": "product_ids[]", "value": "{{product_id}}", "type": "text"},
+                  {"key": "interested_in", "value": "Also 100 M10 nuts; delivery to Gazipur", "type": "text"},
                   {"key": "message", "value": "Needed before the end of December.", "type": "text"}]
                  + file_field("attachments[]"),
         tests=ok(201),
         desc="Anybody, signed in or not (a signed-in customer's request is linked to their "
-             "account). One multipart form. Required: `contact_name`, `phone`, `interested_in`. "
-             "Optional: `business_name` (company), `email`, `brand_id` (an active brand; leave out "
-             "for any suitable brand), `message`, and up to 5 files as `attachments[]` - PDF, DOC, "
+             "account). One multipart form. Required: `contact_name`, `phone`, and `product_ids[]` "
+             "(up to 20 shop products) and/or `interested_in`. Optional: `business_name` (company), "
+             "`email`, `brand_id` (no longer on the form), `message`, and up to 5 files as `attachments[]` - PDF, DOC, "
              "DOCX, JPG, PNG or WebP, 10 MB each. A second request from a mobile number whose first "
              "is still open is 409 BUSINESS_APPLICATION_EXISTS. `website` is a honeypot. Five an "
              "hour per address."),

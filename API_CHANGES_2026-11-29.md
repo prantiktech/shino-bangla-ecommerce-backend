@@ -16,7 +16,7 @@ Same as `API.md`:
 
 ## Contents
 
-- [`POST /api/v1/business-applications`](#post-business-applications): **CHANGED** 2026-11-30 (B2B Request form)
+- [`POST /api/v1/business-applications`](#post-business-applications): **CHANGED** 2026-11-30 (B2B Request form, product picker)
 - [`GET /api/v1/admin/business-applications`, `/{id}`](#get-admin-business-applications): **CHANGED** 2026-11-30 (B2B Request fields)
 - [`PUT /api/v1/admin/customers/{customer}`](#put-admin-customers): **CHANGED** 2026-11-30 (block / unblock)
 - [`POST /api/v1/admin/orders/invoices`](#post-admin-orders-invoices): **NEW** 2026-11-29
@@ -31,7 +31,8 @@ Same as `API.md`:
 
 What changed: the wholesale application became the **B2B Request (quotation)** form. The business type, trade
 licence number, BIN/TIN, address, district, designation, alternate phone and the trade licence / NID files are gone.
-`interested_in` is now required. New: `brand_id` and up to 5 `attachments[]` (PDF, Word or images, 10 MB each).
+New: `product_ids[]` (products picked from the shop), `brand_id` and up to 5 `attachments[]` (PDF, Word or images,
+10 MB each). The buyer must send picked products, a written `interested_in`, or both.
 
 A buyer asks for a quotation. Anybody may send one; a signed-in customer's request is linked to their account. Staff
 with `business-applications.view` get an email. Files stay private and open only from the admin screen.
@@ -44,10 +45,11 @@ Auth: none (send the customer's token if signed in) · `multipart/form-data` · 
 | --- | --- | --- |
 | `contact_name` | Yes | Full name, up to 255 characters |
 | `phone` | Yes | Bangladeshi mobile number (`01XXXXXXXXX`, `+8801…` also accepted) |
-| `interested_in` | Yes | Interested products: items, quantities, specifications. Up to 2000 characters |
+| `product_ids[]` | Yes, unless `interested_in` is sent | Products picked from the shop (search with `GET /products/suggest?q=`). Up to 20, no repeats, each a product the shop shows. Product only: no size or quantity |
+| `interested_in` | Yes, unless `product_ids[]` is sent | "Other items or details": items not in the shop, quantities, specifications. Up to 2000 characters |
 | `business_name` | No | Company / organization, up to 255 characters |
 | `email` | No | Valid email, up to 255 characters |
-| `brand_id` | No | `id` of an active brand from `GET /brands`. Leave out for "Any suitable brand" |
+| `brand_id` | No | `id` of an active brand. No longer on the form (the product picker replaced it); still accepted |
 | `message` | No | Up to 2000 characters |
 | `attachments[]` | No | Up to 5 files. PDF, DOC, DOCX, JPG, PNG or WebP, 10 MB each. One file may also be sent as `attachments` |
 | `website` | No | Honeypot: never show it, never fill it |
@@ -63,7 +65,9 @@ contact_name   = Abdur Rahman
 business_name  = Rahman Safety Traders
 email          = rahman@example.com
 phone          = 01712345678
-interested_in  = 50 x 5 kg ABC fire extinguishers, delivered to Gazipur
+product_ids[]  = 6
+product_ids[]  = 1
+interested_in  = Also 100 M10 nuts; delivery to Gazipur
 message        = Needed before the end of December.
 attachments[]  = spec.docx
 attachments[]  = boq.pdf
@@ -88,14 +92,16 @@ Response `422`: a missing or bad field. Each file's error is keyed `attachments.
   "errors": {
     "contact_name": ["Enter your name."],
     "phone": ["Enter a valid Bangladeshi mobile number."],
-    "interested_in": ["List the products you need."],
+    "interested_in": ["Pick at least one product or describe what you need."],
     "attachments.0": ["Use a PDF, Word (DOC, DOCX) or image (JPG, PNG, WebP) file."]
   }
 }
 ```
 
-The other messages: `attachments` → "Attach at most 5 files."; `attachments.<n>` → "Each file must be 10 MB or
-smaller."; `brand_id` → "Choose a brand from the list."; `phone` → "Enter your mobile number." when empty.
+The other messages: `product_ids` → "Pick at most 20 products." or "One of the products is no longer available.
+Please remove it and try again." (a draft, hidden or deleted product); `product_ids.<n>` → "A product is picked more
+than once."; `attachments` → "Attach at most 5 files."; `attachments.<n>` → "Each file must be 10 MB or smaller.";
+`brand_id` → "Choose a brand from the list."; `phone` → "Enter your mobile number." when empty.
 
 Response `409`: the same mobile number already has a request that is New or Contacted.
 ```json
@@ -123,7 +129,9 @@ Response `429`: more than 5 requests in an hour from one address.
 
 **CHANGED** · 2026-11-30
 
-What changed: `business.brand_id` and `business.brand_preference` (brand name; `null` = any suitable brand) are new.
+What changed: `products` (picked products: `id`, `name` as it was when requested, `slug` or `null` once the product is
+deleted) and, in the list, `products_count` are new. So are `business.brand_id` and `business.brand_preference`
+(brand name; `null` = any suitable brand; only older requests have one).
 `business.name`, `type`, `type_label`, `trade_license_number`, `address` can now be `null` (requests from the new
 form leave them empty; older applications still have them). New files have `type` `attachment`, label
 "Attachment". `q` also searches the email address.
@@ -145,7 +153,7 @@ Response `200` (one request, `GET …/1`):
       "address": null,
       "district_id": null,
       "district": null,
-      "interested_in": "50 x 5 kg ABC fire extinguishers, delivered to Gazipur",
+      "interested_in": "Also 100 M10 nuts; delivery to Gazipur",
       "brand_id": null,
       "brand_preference": null
     },
@@ -156,6 +164,10 @@ Response `200` (one request, `GET …/1`):
       "email": "rahman@example.com",
       "alternate_phone": null
     },
+    "products": [
+      { "id": 6, "name": "Stainless Steel Hex Bolt", "slug": "stainless-steel-hex-bolt" },
+      { "id": 1, "name": "ABC Dry Powder Fire Extinguisher", "slug": "abc-dry-powder-fire-extinguisher" }
+    ],
     "message": "Needed before the end of December.",
     "documents": [
       {
@@ -177,7 +189,8 @@ Response `200` (one request, `GET …/1`):
 }
 ```
 
-The list returns the same shape without `documents` but with `documents_count`, plus `meta.new` (count of New).
+The list returns the same shape without `documents` and `products` but with `documents_count` and `products_count`,
+plus `meta.new` (count of New).
 
 Response `403` / `401`: as for every admin endpoint (`FORBIDDEN` without the permission, `UNAUTHENTICATED` without a token).
 

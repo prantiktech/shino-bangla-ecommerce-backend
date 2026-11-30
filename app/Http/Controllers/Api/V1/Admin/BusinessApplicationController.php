@@ -36,7 +36,7 @@ class BusinessApplicationController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = BusinessApplication::query()
-            ->withCount('documents')
+            ->withCount(['documents', 'products'])
             ->with(['district:id,name', 'brand:id,name', 'reviewer:id,name']);
 
         $status = BusinessApplicationStatus::tryFrom($request->string('status')->toString());
@@ -119,6 +119,6 @@ class BusinessApplicationController extends Controller
 
     protected function loaded(BusinessApplication $application): BusinessApplication
     {
-        return $application->refresh()->load(['documents', 'district:id,name', 'brand:id,name', 'reviewer:id,name']);
+        return $application->refresh()->load(['documents', 'products.product:id,slug,deleted_at', 'district:id,name', 'brand:id,name', 'reviewer:id,name']);
     }
 }
