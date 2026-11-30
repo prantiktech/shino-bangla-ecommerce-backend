@@ -39,7 +39,7 @@ class DraftBuilder
      *
      * @throws EmptyCartException|VariantUnavailableException
      */
-    public function fromCart(Request $request, Cart $cart, User $customer, array $data): OrderDraft
+    public function fromCart(Request $request, Cart $cart, ?User $customer, array $data): OrderDraft
     {
         return $this->draft($request, $customer, $data, $this->cartLines($cart), OrderSource::Cart, $cart->coupon_code, $cart);
     }

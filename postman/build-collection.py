@@ -286,7 +286,7 @@ items.append(folder("06 · Checkout · cash on delivery", [
         token=CUSTOMER, tests=ok(),
         desc="What the cart comes to, with the payment methods on offer. Nothing is written. "
              "Send `district_id` instead of `address_id` to price delivery without choosing "
-             "an address."),
+             "an address. A visitor (no token) sends `X-Cart-Token` and `district_id`."),
     req("Place the order (COD)", "POST", "api/v1/checkout",
         body={"address_id": "{{address_id}}", "payment_method": "cod",
               "note": "Ring the bell"},
@@ -299,7 +299,10 @@ items.append(folder("06 · Checkout · cash on delivery", [
              "orders themselves.\n\nInstead of `address_id` you can type an address:\n"
              '```\n"address": {"name":"Rafi Ahmed","phone":"01712345678",\n'
              '  "line1":"House 12, Road 4","area":"Dhanmondi","district_id":{{district_id}}}\n```\n'
-             "`payment_method`: `cod`, `bank_transfer`, or `sslcommerz` once it is configured."),
+             "`payment_method`: `cod`, `bank_transfer`, or `sslcommerz` once it is configured.\n\n"
+             "**Visitors** (no token, cart in `X-Cart-Token`) may check out too: they send `name`, "
+             "`phone` (mobile), optional `email`, and a typed `address`; `address_id` is refused. "
+             "Limited like Buy Now (per number and per address; a signed-in customer per account)."),
     req("Retry with the same key", "POST", "api/v1/checkout",
         body={"address_id": "{{address_id}}", "payment_method": "cod", "note": "Ring the bell"},
         token=CUSTOMER, headers={"Idempotency-Key": "{{checkout_key}}"},

@@ -16,10 +16,121 @@ Same as `API.md`:
 
 ## Contents
 
+- [`POST /api/v1/checkout`, `POST /api/v1/checkout/quote`](#post-checkout): **CHANGED** 2026-11-30 (guest checkout)
 - [`POST /api/v1/business-applications`](#post-business-applications): **CHANGED** 2026-11-30 (B2B Request form, product picker)
 - [`GET /api/v1/admin/business-applications`, `/{id}`](#get-admin-business-applications): **CHANGED** 2026-11-30 (B2B Request fields)
 - [`PUT /api/v1/admin/customers/{customer}`](#put-admin-customers): **CHANGED** 2026-11-30 (block / unblock)
 - [`POST /api/v1/admin/orders/invoices`](#post-admin-orders-invoices): **NEW** 2026-11-29
+
+---
+
+<a id="post-checkout"></a>
+
+### `POST /api/v1/checkout`, `POST /api/v1/checkout/quote`
+
+**CHANGED** · 2026-11-30
+
+What changed: **visitors can check out their cart without signing in**, as Buy Now already allowed for one item. Both
+endpoints used to answer 401 without a token. Signed-in checkout is unchanged.
+
+A visitor's cart is the one in `X-Cart-Token` (the token from their first `POST /cart/items`). They send their name,
+mobile number and a typed address; the number is how the shop confirms the order, how it is tracked
+(`GET /orders/track?number=&phone=`), and how it later joins an account once that account verifies the number. Every
+guest rule of Buy Now applies: fake-order checks, coupon limits counted by phone, `phone_code` when the shop verifies
+order numbers, and the limit of orders per number and per address.
+
+Auth: optional. Without a token, send `X-Cart-Token`.
+
+**Body fields** (`POST /checkout`, visitor; signed-in customers send what they did before)
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `name` | Yes (visitor) | Up to 255 characters |
+| `phone` | Yes (visitor) | Bangladeshi mobile number (`01XXXXXXXXX`; `+8801…` and spaces accepted) |
+| `email` | No | Valid email, up to 255 characters |
+| `address` | Yes (visitor) | Typed address, as before: `name`, `phone`, `line1`, `district_id` required; `line2`, `area`, `postcode` optional |
+| `address_id`, `billing_address_id` | Not allowed (visitor) | Visitors have no address book |
+| `billing_address` | No | As before |
+| `payment_method` | Yes | `cod`, `bank_transfer` or `sslcommerz` (when configured) |
+| `note`, `phone_code`, `customer_ip` | No | As before |
+
+`POST /checkout/quote` for a visitor: send `district_id` (`address_id` is not allowed).
+
+**Example**
+
+```http
+POST /api/v1/checkout
+X-Cart-Token: <token from the first POST /cart/items>
+Idempotency-Key: 6f1c2e4a-0b7d-4c55-9d1e-3a8f2b7c9e10
+Content-Type: application/json
+```
+```json
+{
+  "name": "Guest Tester",
+  "phone": "01912345678",
+  "email": "guest@example.com",
+  "address": {
+    "name": "Guest Tester",
+    "phone": "01912345678",
+    "line1": "House 5, Road 2",
+    "district_id": 21
+  },
+  "payment_method": "cod"
+}
+```
+
+Response `201`: the order, exactly as for a signed-in checkout (`data.number`, `data.status` `pending`,
+`data.totals`, …) plus `payment` (null for cash on delivery). The order has no account (`user_id` null) until the
+number is verified by an account.
+
+Response `422`: missing visitor details (here, nothing but `payment_method` was sent).
+```json
+{
+  "message": "The name field is required. (and 6 more errors)",
+  "code": "VALIDATION_FAILED",
+  "request_id": "db09aebb-8a25-4a6c-8cba-886c144ed65e",
+  "errors": {
+    "name": ["The name field is required."],
+    "phone": ["The phone field is required."],
+    "address": ["The address field is required."],
+    "address.name": ["The address.name field is required."],
+    "address.phone": ["The address.phone field is required."],
+    "address.line1": ["The address.line1 field is required."],
+    "address.district_id": ["The address.district id field is required."]
+  }
+}
+```
+
+Response `422`: no `X-Cart-Token` (and not signed in), or the cart is empty.
+```json
+{
+  "message": "There is nothing in your cart to order.",
+  "code": "EMPTY_CART",
+  "request_id": "07260c93-29a0-47a4-a41e-445717d43b0c"
+}
+```
+
+Response `404`: the cart token is unknown, or that cart was already ordered or abandoned.
+```json
+{
+  "message": "This cart is no longer available. Start a new one.",
+  "code": "CART_TOKEN_INVALID",
+  "request_id": "8c6a3ccf-2a93-4ea6-8c49-1603b548a978"
+}
+```
+
+Response `403` `CUSTOMER_BLOCKED`, `409` `DUPLICATE_ORDER`, `403` `DELIVERY_RISK_TOO_HIGH`, `422` with `phone_code`: the
+shop's order checks, as for Buy Now.
+
+Response `429`: too many orders from that number or address in a minute (signed-in customers are counted per account).
+
+**Frontend notes**
+
+- Keep the `cart_token` cookie until the order is placed: the visitor's checkout *is* that cart. Don't call
+  `POST /cart/claim` for a visitor.
+- A retry with the same `Idempotency-Key` returns the same order only when the `phone` matches too.
+
+<sub>End of `POST /api/v1/checkout` · [back to contents](#contents)</sub>
 
 ---
 

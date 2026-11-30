@@ -2661,7 +2661,7 @@
                 "quote"
               ]
             },
-            "description": "What the cart comes to, with the payment methods on offer. Nothing is written. Send `district_id` instead of `address_id` to price delivery without choosing an address.",
+            "description": "What the cart comes to, with the payment methods on offer. Nothing is written. Send `district_id` instead of `address_id` to price delivery without choosing an address. A visitor (no token) sends `X-Cart-Token` and `district_id`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"address_id\": \"{{address_id}}\"\n}",
@@ -2717,7 +2717,7 @@
                 "checkout"
               ]
             },
-            "description": "Every order starts **Pending**, whatever the payment method: staff confirm cash orders themselves.\n\nInstead of `address_id` you can type an address:\n```\n\"address\": {\"name\":\"Rafi Ahmed\",\"phone\":\"01712345678\",\n  \"line1\":\"House 12, Road 4\",\"area\":\"Dhanmondi\",\"district_id\":{{district_id}}}\n```\n`payment_method`: `cod`, `bank_transfer`, or `sslcommerz` once it is configured.",
+            "description": "Every order starts **Pending**, whatever the payment method: staff confirm cash orders themselves.\n\nInstead of `address_id` you can type an address:\n```\n\"address\": {\"name\":\"Rafi Ahmed\",\"phone\":\"01712345678\",\n  \"line1\":\"House 12, Road 4\",\"area\":\"Dhanmondi\",\"district_id\":{{district_id}}}\n```\n`payment_method`: `cod`, `bank_transfer`, or `sslcommerz` once it is configured.\n\n**Visitors** (no token, cart in `X-Cart-Token`) may check out too: they send `name`, `phone` (mobile), optional `email`, and a typed `address`; `address_id` is refused. Limited like Buy Now (per number and per address; a signed-in customer per account).",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"address_id\": \"{{address_id}}\",\n  \"payment_method\": \"cod\",\n  \"note\": \"Ring the bell\"\n}",

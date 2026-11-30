@@ -29,8 +29,8 @@ use Spatie\Activitylog\Models\Activity;
 use Tests\ApiTestCase;
 
 /**
- * Placing orders: from the cart with an account, and through Buy Now without
- * one.
+ * Placing orders: from the cart, with or without an account, and through Buy
+ * Now.
  */
 class CheckoutTest extends ApiTestCase
 {
@@ -494,12 +494,149 @@ class CheckoutTest extends ApiTestCase
         );
     }
 
-    public function test_checkout_requires_signing_in(): void
+    /**
+     * A visitor's cart, as the frontend holds it: the token from the first add.
+     */
+    protected function visitorCart(ProductVariant ...$variants): string
     {
-        $this->postJson(route('api.v1.checkout.store'), [
-            'address' => $this->address(),
-            'payment_method' => 'cod',
-        ])->assertUnauthorized();
+        // A visitor: no bearer token and no cart token left over from an
+        // earlier request in the test.
+        $this->asFreshRequest()->flushHeaders();
+        $token = null;
+
+        foreach ($variants as $variant) {
+            $response = $this->withHeaders($token === null ? [] : ['X-Cart-Token' => $token])
+                ->postJson(route('api.v1.cart.items.store'), ['variant_id' => $variant->id, 'quantity' => 2])
+                ->assertSuccessful();
+
+            $token ??= $response->json('data.token');
+        }
+
+        $this->assertIsString($token);
+
+        return $token;
+    }
+
+    public function test_a_visitor_checks_out_their_whole_cart_without_an_account(): void
+    {
+        $bolt = $this->variant(100_000, stock: 10);
+        $nut = $this->variant(50_000, stock: 10, vatRate: 0);
+        $token = $this->visitorCart($bolt, $nut);
+        $cart = ['X-Cart-Token' => $token];
+
+        // The quote works from the district, as there is no address book.
+        $this->withHeaders($cart)
+            ->postJson(route('api.v1.checkout.quote'), ['district_id' => $this->district->id])
+            ->assertOk()
+            ->assertJsonPath('data.totals.subtotal', 300_000)
+            ->assertJsonPath('data.totals.vat', 30_000)
+            ->assertJsonPath('data.totals.shipping', 6_000);
+
+        $number = $this->withHeaders($cart)
+            ->postJson(route('api.v1.checkout.store'), [
+                'name' => 'Nusrat Jahan',
+                'phone' => '01812 345678',
+                'email' => 'nusrat@example.com',
+                'address' => $this->address(),
+                'payment_method' => 'cod',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', OrderStatus::Pending->value)
+            ->assertJsonPath('data.totals.grand_total', 336_000)
+            ->json('data.number');
+
+        $order = Order::query()->where('number', $number)->sole();
+        $this->assertNull($order->user_id);
+        $this->assertTrue($order->is_guest);
+        $this->assertSame('+8801812345678', $order->contact_phone);
+        $this->assertSame('Nusrat Jahan', $order->contact_name);
+        $this->assertSame(2, $order->items()->count());
+        $this->assertSame(8, $bolt->refresh()->stock);
+        $this->assertSame(CartStatus::Converted, Cart::query()->sole()->status);
+
+        // Tracked like any guest order: by number and phone.
+        $this->getJson(route('api.v1.orders.track', ['number' => $number, 'phone' => '01812345678']))->assertOk();
+    }
+
+    public function test_a_visitor_must_say_who_they_are_and_where_it_goes(): void
+    {
+        $cart = ['X-Cart-Token' => $this->visitorCart($this->variant())];
+
+        $this->withHeaders($cart)
+            ->postJson(route('api.v1.checkout.store'), ['payment_method' => 'cod'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['name', 'phone', 'address.line1']);
+
+        // There is no address book to choose from.
+        $this->withHeaders($cart)
+            ->postJson(route('api.v1.checkout.store'), [
+                'name' => 'Nusrat Jahan', 'phone' => '01812345678', 'address_id' => 1, 'address' => $this->address(), 'payment_method' => 'cod',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('address_id');
+
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    public function test_a_visitor_without_a_cart_has_nothing_to_check_out(): void
+    {
+        $guest = ['name' => 'Nusrat Jahan', 'phone' => '01812345678', 'address' => $this->address(), 'payment_method' => 'cod'];
+
+        $this->postJson(route('api.v1.checkout.store'), $guest)
+            ->assertJsonPath('code', 'EMPTY_CART');
+
+        $this->withHeaders(['X-Cart-Token' => 'not-a-real-cart-token'])->postJson(route('api.v1.checkout.store'), $guest)
+            ->assertNotFound()
+            ->assertJsonPath('code', 'CART_TOKEN_INVALID');
+
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    public function test_a_visitors_retry_returns_their_order_and_nobody_elses(): void
+    {
+        $cart = ['X-Cart-Token' => $this->visitorCart($this->variant(100_000, stock: 10))];
+        $guest = ['name' => 'Nusrat Jahan', 'phone' => '01812345678', 'address' => $this->address(), 'payment_method' => 'cod'];
+        $headers = $cart + ['Idempotency-Key' => 'guest-checkout-1'];
+
+        $first = $this->withHeaders($headers)->postJson(route('api.v1.checkout.store'), $guest)->assertCreated()->json('data.number');
+        $again = $this->withHeaders($headers)->postJson(route('api.v1.checkout.store'), $guest)->assertCreated()->json('data.number');
+
+        $this->assertSame($first, $again);
+        $this->assertSame(1, Order::query()->count());
+
+        // The key with another number is not that order: the request goes on
+        // to the cart, which the first order closed.
+        $this->withHeaders($headers)
+            ->postJson(route('api.v1.checkout.store'), ['phone' => '01912345678'] + $guest)
+            ->assertNotFound()
+            ->assertJsonPath('code', 'CART_TOKEN_INVALID')
+            ->assertJsonMissingPath('data.number');
+    }
+
+    public function test_signed_in_and_guest_orders_are_limited_separately(): void
+    {
+        config(['security.rate_limits.guest_order' => 1]);
+
+        // Two customers in the same minute: each is counted as themselves,
+        // not as one shared "no phone number" bucket.
+        foreach (['+8801711111111', '+8801722222222'] as $phone) {
+            $customer = $this->customerWithCart($this->variant(), phone: $phone);
+
+            $this->asFreshRequest()->withToken($this->tokenFor($customer))
+                ->postJson(route('api.v1.checkout.store'), ['address' => $this->address(), 'payment_method' => 'cod'])
+                ->assertCreated();
+        }
+
+        $guest = ['name' => 'Nusrat Jahan', 'phone' => '01812345678', 'address' => $this->address(), 'payment_method' => 'cod'];
+
+        $this->withHeaders(['X-Cart-Token' => $this->visitorCart($this->variant())])
+            ->postJson(route('api.v1.checkout.store'), $guest)
+            ->assertCreated();
+
+        // The same number again inside the minute, from a fresh cart.
+        $this->withHeaders(['X-Cart-Token' => $this->visitorCart($this->variant())])
+            ->postJson(route('api.v1.checkout.store'), $guest)
+            ->assertTooManyRequests();
     }
 
     public function test_a_customer_cancelling_their_own_order_is_logged_as_their_doing(): void
