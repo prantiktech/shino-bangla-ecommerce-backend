@@ -16,7 +16,146 @@ Same as `API.md`:
 
 ## Contents
 
+- [`PUT /api/v1/admin/customers/{customer}`](#put-admin-customers): **CHANGED** 2026-11-30 (block / unblock)
 - [`POST /api/v1/admin/orders/invoices`](#post-admin-orders-invoices): **NEW** 2026-11-29
+
+---
+
+<a id="put-admin-customers"></a>
+
+### `PUT /api/v1/admin/customers/{customer}`
+
+**CHANGED** · 2026-11-30
+
+What changed: blocking a customer (`is_active: false`) now also refuses orders from that customer's
+mobile numbers, including guest **Buy Now** without signing in. The request and response are unchanged.
+
+Blocks or unblocks a customer, and renames one. On the Customers screen this backs the block toggle that
+replaces the Delete button. A blocked customer is signed out on every device and can't sign in (password,
+Google or code). Checkout and Buy Now are refused for the account's own mobile number and for any contact
+number on the customer's own past orders, even when that number is marked trusted on the fraud page.
+Unblocking lifts all of it. Rules staff set by hand on the fraud page are never touched. Both changes are
+written to the activity log.
+
+Auth: token with permission `customers.update`
+
+**Body fields**
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `is_active` | No | Boolean. `false` blocks, `true` unblocks |
+| `name` | No | String, up to 255 characters |
+
+**Example**
+
+```http
+PUT /api/v1/admin/customers/2
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+```json
+{
+  "is_active": false
+}
+```
+
+Response `200`: the customer.
+```json
+{
+  "data": {
+    "id": 2,
+    "name": "Rafi Ahmed",
+    "email": "customer@example.com",
+    "phone": "+8801712345678",
+    "is_active": false,
+    "email_verified": true,
+    "phone_verified": true,
+    "account_type": "retail",
+    "group": null,
+    "addresses": [
+      {
+        "id": 1,
+        "label": "Home",
+        "name": "Rafi Ahmed",
+        "phone": "+8801712345678",
+        "district": { "id": 21, "name": "Dhaka" },
+        "division_id": 20,
+        "district_id": 21,
+        "area": "Dhanmondi",
+        "line1": "House 12, Road 4",
+        "line2": null,
+        "postcode": "1209",
+        "is_default_shipping": true,
+        "is_default_billing": true
+      }
+    ],
+    "last_login_at": null,
+    "created_at": "2026-09-20T14:00:23.000000Z"
+  }
+}
+```
+
+Response `422`: `is_active` is not true/false.
+```json
+{
+  "message": "The is active field must be true or false.",
+  "code": "VALIDATION_FAILED",
+  "request_id": "84d0cffe-379d-43f2-9568-3c52242d007b",
+  "errors": {
+    "is_active": ["The is active field must be true or false."]
+  }
+}
+```
+
+Response `404`: no customer with that id (staff accounts are not customers).
+```json
+{
+  "message": "The requested resource was not found.",
+  "code": "NOT_FOUND",
+  "request_id": "fefeaabf-945f-4f3a-8296-65db74a0d60d"
+}
+```
+
+Response `403`: the role lacks `customers.update`.
+```json
+{
+  "message": "You are not authorised to perform this action.",
+  "code": "FORBIDDEN",
+  "request_id": "9a7f6f55-cb8a-4045-8683-5f6bce48cbfc"
+}
+```
+
+Response `401`: no token, or it expired.
+```json
+{
+  "message": "Authentication is required to access this resource.",
+  "code": "UNAUTHENTICATED",
+  "request_id": "fa9e8d47-e5b3-4b0a-9caf-1628b678c4f0"
+}
+```
+
+**What the blocked customer gets**
+
+Signing in (`POST /api/v1/auth/login`), or any request with an old token: `403`
+```json
+{
+  "message": "This account has been deactivated.",
+  "code": "ACCOUNT_INACTIVE",
+  "request_id": "f22f709d-c10e-4fdb-8e5e-9279638f0c6f"
+}
+```
+
+`POST /api/v1/buy-now` (or checkout) with one of their numbers: `403`, the same answer as a number blocked
+on the fraud page.
+```json
+{
+  "message": "We cannot take orders from this number at the moment. Please contact us.",
+  "code": "CUSTOMER_BLOCKED",
+  "request_id": "eff6a7a5-47aa-4c06-b319-24e7e9484bec"
+}
+```
+
+<sub>End of `PUT /api/v1/admin/customers/{customer}` · [back to contents](#contents)</sub>
 
 ---
 

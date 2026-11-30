@@ -27,7 +27,8 @@ use Illuminate\Support\Carbon;
  *
  * In order, cheapest and most certain first:
  *
- * 1. **Blocked** phone number or IP address: refused, always.
+ * 1. **Blocked** phone number or IP address, or the number of a customer
+ *    staff have blocked on the Customers page: refused, always.
  * 2. **Trusted** phone number: the duplicate and delivery checks are skipped -
  *    this is how staff let a blocked customer through.
  * 3. **Duplicate order block**: the same number ordered within the window.
@@ -86,6 +87,12 @@ class OrderGuard
         $rule = $phone === '' ? null : $this->rules->forPhone($phone);
 
         if ($rule?->rule === ContactRuleKind::Blocked || $this->rules->blockedIp([$draft->ipAddress, $draft->customerIp]) !== null) {
+            throw new CustomerBlockedException;
+        }
+
+        // A blocked customer's number, even as a guest through Buy Now - and
+        // before the trusted shortcut, which must not outweigh the block.
+        if ($phone !== '' && $this->rules->belongsToBlockedCustomer($phone)) {
             throw new CustomerBlockedException;
         }
 
