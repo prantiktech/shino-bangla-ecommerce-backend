@@ -13,7 +13,7 @@ class AccountInactiveException extends ApiException
     public function __construct()
     {
         parent::__construct(
-            'This account has been deactivated.',
+            'This account has been deactivated by the admin. Please contact us.',
             ErrorCode::AccountInactive,
             Response::HTTP_FORBIDDEN,
         );

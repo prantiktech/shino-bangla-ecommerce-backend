@@ -139,7 +139,7 @@ Response `401`: no token, or it expired.
 Signing in (`POST /api/v1/auth/login`), or any request with an old token: `403`
 ```json
 {
-  "message": "This account has been deactivated.",
+  "message": "This account has been deactivated by the admin. Please contact us.",
   "code": "ACCOUNT_INACTIVE",
   "request_id": "f22f709d-c10e-4fdb-8e5e-9279638f0c6f"
 }
