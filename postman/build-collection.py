@@ -648,10 +648,35 @@ items.append(folder("14 · Back office · inventory", [
 items.append(folder("15 · Back office · orders", [
     req("Orders", "GET", "api/v1/admin/orders", token=ADMIN,
         tests=save("order_id", "['data'][0]['id']"),
-        desc="Filters: status, payment_status, payment_method, source, customer_id, zone_id, "
+        desc="Filters: status, payment_status, payment_method, source (`staff` = placed from the "
+             "admin panel), placed_by (staff id), handled_by (staff id), customer_id, zone_id, "
              "from, to, `product` (name or SKU on the order), `courier`, and `q` (order number, "
              "mobile number or name). Each row carries its `shipment` (courier, consignment, "
              "tracking code, state) once it has one."),
+    req("Create Order · search products", "GET", "api/v1/admin/orders/variants", query={"q": "extinguisher"},
+        token=ADMIN, tests=ok(),
+        desc="Needs `orders.create`. Up to 20 options on sale whose product name or SKU matches `q`, "
+             "with today's price, stock and the quantities allowed."),
+    req("Create Order · totals", "POST", "api/v1/admin/orders/quote",
+        body={"items": [{"variant_id": "{{variant_id}}", "quantity": 2}], "phone": "01712345678",
+              "district_id": "{{district_id}}", "shipping_charge": 0},
+        token=ADMIN, tests=ok(),
+        desc="The totals as the order takes shape, and `customer`: the registered account the "
+             "mobile number (or email) belongs to, or null for a guest order. `shipping_charge` "
+             "replaces the zone's delivery charge (0 = free)."),
+    req("Create Order · place it", "POST", "api/v1/admin/orders",
+        body={"items": [{"variant_id": "{{variant_id}}", "quantity": 1}], "name": "Rafi Ahmed",
+              "phone": "01712345678",
+              "address": {"line1": "House 12, Road 4", "area": "Dhanmondi", "district_id": "{{district_id}}"},
+              "payment_method": "cod", "note": "Ordered on WhatsApp"},
+        headers={"Idempotency-Key": "{{$guid}}"}, token=ADMIN,
+        tests=save("staff_order_id", "['data']['id']", 201),
+        desc="An order taken by phone, Facebook or WhatsApp, placed for the customer: on their "
+             "account when the number or email is theirs, a guest order otherwise. `source` is "
+             "`staff` and `placed_by` names who placed it. Send `payment_status` `paid`, or "
+             "`partially_paid` with `amount`, when the customer has already paid (that confirms it)."),
+    req("Orders placed by staff", "GET", "api/v1/admin/orders",
+        query={"source": "staff"}, token=ADMIN, tests=ok()),
     req("Only the ones waiting", "GET", "api/v1/admin/orders", query={"status": "pending"},
         token=ADMIN, tests=ok()),
     req("Order summary", "GET", "api/v1/admin/orders/summary",

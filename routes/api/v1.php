@@ -41,6 +41,7 @@ use App\Http\Controllers\Api\V1\Admin\SettingController;
 use App\Http\Controllers\Api\V1\Admin\ShipmentController;
 use App\Http\Controllers\Api\V1\Admin\ShipmentScanController;
 use App\Http\Controllers\Api\V1\Admin\ShippingZoneController;
+use App\Http\Controllers\Api\V1\Admin\StaffOrderController;
 use App\Http\Controllers\Api\V1\Auth\AccessTokenController;
 use App\Http\Controllers\Api\V1\Auth\GoogleLoginController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
@@ -820,6 +821,20 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
     Route::get('orders/summary', [AdminOrderController::class, 'summary'])
         ->middleware('permission:orders.view')
         ->name('orders.summary');
+
+    // Orders staff take by phone, Facebook or WhatsApp, placed for the
+    // customer. Before orders/{order}, which would otherwise take "variants".
+    Route::get('orders/variants', [StaffOrderController::class, 'variants'])
+        ->middleware('permission:orders.create')
+        ->name('orders.variants');
+
+    Route::post('orders/quote', [StaffOrderController::class, 'quote'])
+        ->middleware('permission:orders.create')
+        ->name('orders.quote');
+
+    Route::post('orders', [StaffOrderController::class, 'store'])
+        ->middleware('permission:orders.create')
+        ->name('orders.store');
 
     Route::get('orders/{order}', [AdminOrderController::class, 'show'])
         ->middleware('permission:orders.view')

@@ -75,6 +75,7 @@ class PlaceOrder
                 $draft->districtId,
                 $draft->contactPhone,
                 strictCoupon: true,
+                shippingOverride: $draft->shippingCharge,
             );
 
             $order = $this->write($draft, $quote);
@@ -111,6 +112,7 @@ class PlaceOrder
         $order->forceFill([
             'number' => $this->numbers->next(),
             'user_id' => $draft->customer?->id,
+            'placed_by' => $draft->placedBy?->id,
             'is_guest' => $draft->customer === null,
             'account_type' => $draft->customer->account_type ?? AccountType::Retail,
             'customer_group_id' => $group->id,

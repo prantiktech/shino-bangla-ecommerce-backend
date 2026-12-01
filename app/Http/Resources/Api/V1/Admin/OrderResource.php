@@ -27,6 +27,10 @@ class OrderResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        // Every screen that returns an order shows who placed it, so it is
+        // loaded here rather than by each of the controllers that build one.
+        $this->resource->loadMissing(['placedBy:id,name', 'handledBy:id,name']);
+
         return [
             'id' => $this->id,
             'number' => $this->number,
@@ -35,6 +39,12 @@ class OrderResource extends JsonResource
             'payment_method' => $this->payment_method,
             'payment_method_label' => $this->payment_method->label(),
             'source' => $this->source,
+            'placed_by' => $this->placedBy === null ? null : ['id' => $this->placedBy->id, 'name' => $this->placedBy->name],
+            'handled_by' => $this->handledBy === null ? null : [
+                'id' => $this->handledBy->id,
+                'name' => $this->handledBy->name,
+                'at' => $this->handled_at,
+            ],
 
             'customer' => [
                 'id' => $this->user_id,

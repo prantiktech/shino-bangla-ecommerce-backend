@@ -2,6 +2,7 @@
 
 namespace App\Services\Accounting;
 
+use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentState;
@@ -272,7 +273,7 @@ class Ledger
 
             $label = match ($dimension) {
                 'payment_method' => PaymentMethod::tryFrom((string) $key)?->label() ?? (string) $key,
-                'source' => $key === 'buy_now' ? 'Buy Now' : 'Cart',
+                'source' => OrderSource::tryFrom((string) $key)?->label() ?? (string) $key,
                 'district' => $key === null ? 'No district' : (string) ($districts[$key] ?? 'Unknown district'),
             };
 

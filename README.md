@@ -419,7 +419,10 @@ that prefix and keep their paths.
 
 | Method | Path | Permission | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/admin/orders` | `orders.view` | Orders, filtered by status, payment, date, `product`, `courier` or `q` |
+| `GET` | `/api/v1/admin/orders` | `orders.view` | Orders, filtered by status, payment, `source`, `placed_by`, `handled_by`, date, `product`, `courier` or `q`; each shows `placed_by` (who created it, null = website) and `handled_by` (last staff member to change its status or payment) |
+| `GET` | `/api/v1/admin/orders/variants` | `orders.create` | Create Order: products on sale matching `q`, with today's price and stock |
+| `POST` | `/api/v1/admin/orders/quote` | `orders.create` | Create Order: totals so far, and the registered customer the phone/email belongs to |
+| `POST` | `/api/v1/admin/orders` | `orders.create` | Place an order taken by phone/Facebook/WhatsApp for the customer (their account if registered, else guest); `source=staff`, `placed_by` = who; optional coupon, delivery-charge override, already paid |
 | `GET` | `/api/v1/admin/orders/summary` | `orders.view` | Counts for a period (`from`, `to`): orders per step and per payment status, sales total and average |
 | `GET` | `/api/v1/admin/orders/{id}` | `orders.view` | One order, its lines, history and allowed next steps |
 | `POST` | `/api/v1/admin/orders/{id}/status` | depends | Move the order on (see below) |

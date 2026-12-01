@@ -6323,7 +6323,7 @@
                 "orders"
               ]
             },
-            "description": "Filters: status, payment_status, payment_method, source, customer_id, zone_id, from, to, `product` (name or SKU on the order), `courier`, and `q` (order number, mobile number or name). Each row carries its `shipment` (courier, consignment, tracking code, state) once it has one."
+            "description": "Filters: status, payment_status, payment_method, source (`staff` = placed from the admin panel), placed_by (staff id), handled_by (staff id), customer_id, zone_id, from, to, `product` (name or SKU on the order), `courier`, and `q` (order number, mobile number or name). Each row carries its `shipment` (courier, consignment, tracking code, state) once it has one."
           },
           "event": [
             {
@@ -6333,6 +6333,210 @@
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
                   "pm.collectionVariables.set('order_id', pm.response.json()['data'][0]['id']);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Order · search products",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/orders/variants?q=extinguisher",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders",
+                "variants"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "extinguisher"
+                }
+              ]
+            },
+            "description": "Needs `orders.create`. Up to 20 options on sale whose product name or SKU matches `q`, with today's price, stock and the quantities allowed."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Order · totals",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/orders/quote",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders",
+                "quote"
+              ]
+            },
+            "description": "The totals as the order takes shape, and `customer`: the registered account the mobile number (or email) belongs to, or null for a guest order. `shipping_charge` replaces the zone's delivery charge (0 = free).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"variant_id\": \"{{variant_id}}\",\n      \"quantity\": 2\n    }\n  ],\n  \"phone\": \"01712345678\",\n  \"district_id\": \"{{district_id}}\",\n  \"shipping_charge\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Order · place it",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/orders",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders"
+              ]
+            },
+            "description": "An order taken by phone, Facebook or WhatsApp, placed for the customer: on their account when the number or email is theirs, a guest order otherwise. `source` is `staff` and `placed_by` names who placed it. Send `payment_status` `paid`, or `partially_paid` with `amount`, when the customer has already paid (that confirms it).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"variant_id\": \"{{variant_id}}\",\n      \"quantity\": 1\n    }\n  ],\n  \"name\": \"Rafi Ahmed\",\n  \"phone\": \"01712345678\",\n  \"address\": {\n    \"line1\": \"House 12, Road 4\",\n    \"area\": \"Dhanmondi\",\n    \"district_id\": \"{{district_id}}\"\n  },\n  \"payment_method\": \"cod\",\n  \"note\": \"Ordered on WhatsApp\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('staff_order_id', pm.response.json()['data']['id']);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Orders placed by staff",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/orders?source=staff",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "source",
+                  "value": "staff"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
                 ]
               }
             }

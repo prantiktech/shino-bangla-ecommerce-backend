@@ -28,6 +28,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $id
  * @property string $number
  * @property int|null $user_id
+ * @property int|null $placed_by
+ * @property int|null $handled_by
+ * @property \Illuminate\Support\Carbon|null $handled_at
  * @property bool $is_guest
  * @property AccountType $account_type
  * @property int|null $customer_group_id
@@ -82,6 +85,7 @@ class Order extends Model
             'payment_status' => PaymentStatus::class,
             'payment_method' => PaymentMethod::class,
             'source' => OrderSource::class,
+            'handled_at' => 'datetime',
             'shipping_address' => 'array',
             'billing_address' => 'array',
             'subtotal' => 'integer',
@@ -157,6 +161,26 @@ class Order extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id')->withTrashed();
+    }
+
+    /**
+     * The staff member who placed the order for the customer, if one did.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function placedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'placed_by')->withTrashed();
+    }
+
+    /**
+     * The staff member who last moved the order on or changed its payment.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function handledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'handled_by')->withTrashed();
     }
 
     /**

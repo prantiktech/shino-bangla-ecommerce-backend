@@ -44,6 +44,7 @@ class QuoteBuilder
     /**
      * @param  list<array{variant: ProductVariant, quantity: int}>  $lines
      * @param  bool  $strictCoupon  true at checkout, where a coupon that no longer applies must stop the order rather than be dropped quietly
+     * @param  int|null  $shippingOverride  a delivery charge staff agreed with the customer, in place of the zone's rate (0 = free delivery)
      * @return array<string, mixed>
      *
      * @throws ApiException when `$strictCoupon` and the coupon cannot be used
@@ -56,6 +57,7 @@ class QuoteBuilder
         ?string $phone = null,
         bool $strictCoupon = false,
         bool $withShipping = true,
+        ?int $shippingOverride = null,
     ): array {
         $quotes = $this->pricing->quoteMany($customer, array_column($lines, 'variant'));
 
@@ -102,6 +104,11 @@ class QuoteBuilder
         }
 
         $shipping = $withShipping ? $this->shippingQuote($locationId, $subtotal - $discount, $weight) : null;
+
+        if ($withShipping && $shippingOverride !== null) {
+            $shipping = $this->overridden($shipping, $shippingOverride);
+        }
+
         $shippingCharge = $shipping['charge'] ?? 0;
         $shippingVat = $shipping !== null && $this->settings->boolean(SettingKey::VatOnShipping)
             ? $this->tax->vatOn($shippingCharge, $this->settings->integer(SettingKey::DefaultVatRate))
@@ -146,6 +153,27 @@ class QuoteBuilder
         }
 
         return [$coupon->code, $this->coupons->discountFor($coupon, $subtotal), null];
+    }
+
+    /**
+     * The zone's delivery details with the charge staff agreed instead of its
+     * rate. Without a zone the charge still applies, with no delivery days.
+     *
+     * @param  array<string, mixed>|null  $shipping
+     * @return array<string, mixed>
+     */
+    protected function overridden(?array $shipping, int $charge): array
+    {
+        return [
+            'zone_id' => null,
+            'zone_name' => null,
+            'delivery_days_min' => null,
+            'delivery_days_max' => null,
+            ...($shipping ?? []),
+            'charge' => $charge,
+            'free_applied' => false,
+            'overridden' => true,
+        ];
     }
 
     /**

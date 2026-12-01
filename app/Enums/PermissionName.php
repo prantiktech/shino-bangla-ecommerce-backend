@@ -40,6 +40,7 @@ enum PermissionName: string
     case ShippingUpdate = 'shipping.update';
 
     case OrdersView = 'orders.view';
+    case OrdersCreate = 'orders.create';
     case OrdersUpdate = 'orders.update';
     case OrdersFulfil = 'orders.fulfil';
     case OrdersCancel = 'orders.cancel';

@@ -47,15 +47,17 @@ class OrderController extends Controller
     /**
      * The order list, newest first. Requires `orders.view`.
      *
-     * Filters: `status`, `payment_status`, `payment_method`, `source`,
-     * `customer_id`, `zone_id` (delivery zone), `from` and `to` (dates),
+     * Filters: `status`, `payment_status`, `payment_method`, `source`
+     * (`staff` = placed from the admin panel), `placed_by` (the staff member
+     * who placed it), `handled_by` (the staff member who last changed its
+     * status or payment), `customer_id`, `zone_id` (delivery zone), `from` and `to` (dates),
      * `product` (a product name or SKU on the order), `courier` (the courier
      * it was sent with), and `q` - an order number, a mobile number or a
      * customer's name.
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Order::query()->withCount('items')->with('shipment');
+        $query = Order::query()->withCount('items')->with(['shipment', 'placedBy:id,name', 'handledBy:id,name']);
 
         if ($request->filled('q')) {
             $term = '%'.addcslashes($request->string('q')->toString(), '%_\\').'%';
@@ -98,6 +100,14 @@ class OrderController extends Controller
 
         if ($request->filled('customer_id')) {
             $query->where('user_id', $request->integer('customer_id'));
+        }
+
+        if ($request->filled('placed_by')) {
+            $query->where('placed_by', $request->integer('placed_by'));
+        }
+
+        if ($request->filled('handled_by')) {
+            $query->where('handled_by', $request->integer('handled_by'));
         }
 
         if ($request->filled('zone_id')) {

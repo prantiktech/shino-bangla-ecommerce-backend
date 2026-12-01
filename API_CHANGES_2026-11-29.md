@@ -16,6 +16,11 @@ Same as `API.md`:
 
 ## Contents
 
+- [`GET /api/v1/admin/orders`, `/{order}` (who handled it)](#admin-orders-handled-by): **CHANGED** 2026-12-01 (`handled_by`, filter `handled_by`)
+- [`GET /api/v1/admin/orders/variants`](#get-admin-orders-variants): **NEW** 2026-12-01 (Create Order product search)
+- [`POST /api/v1/admin/orders/quote`](#post-admin-orders-quote): **NEW** 2026-12-01 (Create Order totals)
+- [`POST /api/v1/admin/orders`](#post-admin-orders): **NEW** 2026-12-01 (staff place an order for a customer)
+- [`GET /api/v1/admin/orders`, `/{order}`](#admin-orders-placed-by): **CHANGED** 2026-12-01 (`placed_by`, `source=staff`, `orders.create`)
 - [`POST /api/v1/admin/incomplete-orders/{id}/complete`](#post-admin-incomplete-orders-complete): **NEW** 2026-12-01 (place it as an order)
 - [`PATCH /api/v1/admin/incomplete-orders/{id}`](#patch-admin-incomplete-orders): **CHANGED** 2026-12-01 (edit the customer's details)
 - [Profit permission `profit.view`](#profit-view-permission): **CHANGED** 2026-12-01 (`GET /admin/reports/{type}`, report exports, `GET /permissions`)
@@ -27,6 +32,520 @@ Same as `API.md`:
 - [`GET /api/v1/admin/business-applications`, `/{id}`](#get-admin-business-applications): **CHANGED** 2026-11-30 (B2B Request fields)
 - [`PUT /api/v1/admin/customers/{customer}`](#put-admin-customers): **CHANGED** 2026-11-30 (block / unblock)
 - [`POST /api/v1/admin/orders/invoices`](#post-admin-orders-invoices): **NEW** 2026-11-29
+
+---
+
+<a id="admin-orders-handled-by"></a>
+
+### `GET /api/v1/admin/orders`, `GET /api/v1/admin/orders/{order}` (who handled it)
+
+**CHANGED** · 2026-12-01
+
+What changed: every order now has **`handled_by`** (`{id, name, at}`): the **last staff member** who changed its status
+(confirm, process, pack, ship, deliver, cancel, hold, return, refund) or its payment (paid, partially paid, unpaid,
+refund), and when. `null` = no staff member has touched it yet. Changes by the customer (cancelling their own order) or by
+the system (payment gateway, courier sync, unpaid-order expiry) never count. Together with `placed_by` (`null` = placed on
+the website; otherwise the staff member who placed it with Create Order or completed it from an incomplete order) this
+fills the orders list's **Created / Handled** column. New list filter **`handled_by=<staff id>`**.
+
+Existing orders were filled in from their status history; payment-only changes made before 2026-12-01 are not included.
+Orders completed from incomplete orders before `placed_by` existed now have it too.
+
+```json
+{
+  "data": [
+    {
+      "id": 17,
+      "number": "261201-E7XMN",
+      "status": "confirmed",
+      "payment_status": "partially_paid",
+      "source": "staff",
+      "placed_by": { "id": 1, "name": "Store Owner" },
+      "handled_by": { "id": 1, "name": "Store Owner", "at": "2026-12-01T12:38:25.000000Z" }
+    },
+    {
+      "id": 9,
+      "number": "261130-YUVJ8",
+      "status": "pending",
+      "payment_status": "unpaid",
+      "source": "cart",
+      "placed_by": null,
+      "handled_by": null
+    }
+  ]
+}
+```
+
+(Rows shortened to the fields that changed.)
+
+---
+
+<a id="get-admin-orders-variants"></a>
+
+### `GET /api/v1/admin/orders/variants`
+
+**NEW** · 2026-12-01
+
+Product search for the **Create Order** popup: up to 20 product options **on sale** (active product, visible category and
+brand, active option) whose product name or SKU contains `q`, each with **today's price** (flash sale included),
+the stock left and the quantities allowed. `image` is a thumbnail: the option's own picture, else its colour's, else the product's.
+
+Auth: token with permission `orders.create`.
+
+| Query | Required | Rules |
+| --- | --- | --- |
+| `q` | no | text; product name or SKU |
+
+```http
+GET /api/v1/admin/orders/variants?q=test%20nut
+Authorization: Bearer <token>
+```
+
+Response `200` (`application/json`):
+
+```json
+{
+  "data": [
+    {
+      "variant_id": 23,
+      "product_id": 18,
+      "name": "Test Nut",
+      "label": "Red / 6 mm",
+      "sku": "TEST-NUT-RED-6MM",
+      "image": "http://localhost:8000/storage/media/2026/12/01M8QTT7KVZ63WTGZZG7HD181A/thumb.webp",
+      "price": 1000,
+      "compare_at": null,
+      "stock": 18,
+      "min_order_qty": 1,
+      "max_order_qty": null
+    }
+  ]
+}
+```
+
+| Status | Code | When |
+| --- | --- | --- |
+| 403 | `FORBIDDEN` | Missing `orders.create` |
+
+---
+
+<a id="post-admin-orders-quote"></a>
+
+### `POST /api/v1/admin/orders/quote`
+
+**NEW** · 2026-12-01
+
+The totals of an order staff are entering, recalculated as it changes (call it after each change, debounced). Same
+arithmetic as the website checkout: price, coupon, VAT, delivery charge for the district. Also says **whose account** the
+order will go to: `customer` is the registered customer whose mobile number (or else email) matches, `null` = guest order.
+`phone`/`email` are looked up as typed and never rejected for format here. Quantities above the stock are priced, not
+refused; each item carries `stock`, `min_order_qty`, `max_order_qty` so the popup can warn. `payment_methods` lists only
+offline methods (no online payment).
+
+Auth: token with permission `orders.create`.
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `items` | yes | 1–100 of `{variant_id, quantity}`; quantity 1–10000 |
+| `phone` | no | as typed |
+| `email` | no | as typed |
+| `district_id` | no | a district id; sets the delivery charge |
+| `coupon_code` | no | a coupon that does not apply comes back in `coupon_error`, not as an error |
+| `shipping_charge` | no | integer poisha ≥ 0; replaces the zone's delivery charge (`0` = free delivery); `shipping.overridden` is then `true` |
+
+```json
+{
+  "items": [
+    {
+      "variant_id": 23,
+      "quantity": 2
+    }
+  ],
+  "phone": "01712345678",
+  "district_id": 21,
+  "shipping_charge": 0
+}
+```
+
+Response `200` (`application/json`):
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "variant_id": 23,
+        "product_id": 18,
+        "name": "Test Nut",
+        "slug": "test-nut",
+        "label": "Red / 6 mm",
+        "sku": "TEST-NUT-RED-6MM",
+        "quantity": 2,
+        "unit_price": 1000,
+        "compare_at": null,
+        "discount": 0,
+        "vat_rate_bp": 1500,
+        "vat": 300,
+        "line_total": 2300,
+        "image": "http://localhost:8000/storage/media/2026/12/01M8QTT7KVZ63WTGZZG7HD181A/thumb.webp",
+        "stock": 18,
+        "min_order_qty": 1,
+        "max_order_qty": null
+      }
+    ],
+    "coupon": null,
+    "coupon_error": null,
+    "shipping": {
+      "zone_id": 1,
+      "zone_name": "Inside Dhaka",
+      "delivery_days_min": 1,
+      "delivery_days_max": 2,
+      "charge": 0,
+      "free_applied": false,
+      "overridden": true
+    },
+    "totals": {
+      "subtotal": 2000,
+      "discount": 0,
+      "vat": 300,
+      "shipping": 0,
+      "grand_total": 2300
+    },
+    "weight_grams": 0,
+    "payment_methods": [
+      {
+        "method": "cod",
+        "label": "Cash on delivery",
+        "is_online": false,
+        "instructions": null
+      },
+      {
+        "method": "bank_transfer",
+        "label": "Bank transfer",
+        "is_online": false,
+        "instructions": null
+      }
+    ],
+    "customer": {
+      "id": 2,
+      "name": "Rafi Ahmed",
+      "phone": "+8801712345678",
+      "email": "customer@example.com",
+      "is_active": true
+    }
+  }
+}
+```
+
+| Status | Code | When |
+| --- | --- | --- |
+| 422 | `VALIDATION_FAILED` | No items, unknown variant or district |
+| 422 | `VARIANT_UNAVAILABLE` | A product is not on sale |
+| 403 | `FORBIDDEN` | Missing `orders.create` |
+
+---
+
+<a id="post-admin-orders"></a>
+
+### `POST /api/v1/admin/orders`
+
+**NEW** · 2026-12-01
+
+Staff place an order they took by phone, Facebook or WhatsApp. It is a normal order from then on: **Pending**, today's
+prices, the district's delivery charge (or `shipping_charge`), stock held, coupon counted, the customer notified,
+`source: "staff"`, and **`placed_by`** = the staff member (first history line: "Order placed by &lt;staff&gt; from the admin
+panel"). If the mobile number (or else the email) belongs to a **registered customer**, the order goes on **their account**;
+otherwise it is a **guest order**. Only a **blocked number** is refused; the repeat-order, delivery-history and phone-code
+checks are skipped. If the customer **already paid**, send `payment_status`: `paid`, or `partially_paid` with `amount`.
+Like pressing Paid on the order screen, that **confirms** the order.
+
+Auth: token with permission `orders.create`. Send an `Idempotency-Key` header (one random value per popup) so a double
+click places the order once; repeating the key returns the same order.
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `items` | yes | 1–100 of `{variant_id, quantity}`; the same variant twice is added together |
+| `name` | yes | max 255 |
+| `phone` | yes | Bangladeshi mobile (`01XXXXXXXXX`, stored `+8801…`) |
+| `email` | no | email |
+| `address.line1` | yes | max 255 |
+| `address.line2`, `address.area` | no | max 255 |
+| `address.district_id` | yes | a district id |
+| `address.postcode` | no | max 16 |
+| `coupon_code` | no | must apply, or 422 |
+| `shipping_charge` | no | integer poisha ≥ 0; replaces the zone's delivery charge |
+| `payment_method` | yes | `cod` or `bank_transfer` (must be switched on in Settings) |
+| `payment_status` | no | `unpaid` (default), `paid`, `partially_paid` |
+| `amount` | with `partially_paid` | integer poisha, 1 to total − 1 (everything received so far) |
+| `note` | no | max 1000; saved as the order note (`customer_note`) |
+
+```http
+POST /api/v1/admin/orders
+Authorization: Bearer <token>
+Idempotency-Key: 6f1c2b9e-…
+```
+
+```json
+{
+  "items": [
+    {
+      "variant_id": 23,
+      "quantity": 2
+    },
+    {
+      "variant_id": 12,
+      "quantity": 1
+    }
+  ],
+  "name": "Rafi Ahmed",
+  "phone": "01712345678",
+  "address": {
+    "line1": "House 12, Road 4",
+    "area": "Dhanmondi",
+    "district_id": 21
+  },
+  "shipping_charge": 0,
+  "payment_method": "cod",
+  "note": "Ordered on WhatsApp"
+}
+```
+
+Response `201` (`application/json`): the order, same shape as `GET /admin/orders/{order}` (items shortened):
+
+```json
+{
+  "data": {
+    "id": 16,
+    "number": "261201-5NFSG",
+    "status": "pending",
+    "payment_status": "unpaid",
+    "payment_method": "cod",
+    "payment_method_label": "Cash on delivery",
+    "source": "staff",
+    "placed_by": {
+      "id": 1,
+      "name": "Store Owner"
+    },
+    "customer": {
+      "id": 2,
+      "is_guest": false,
+      "name": "Rafi Ahmed",
+      "phone": "+8801712345678",
+      "email": "customer@example.com",
+      "account_type": "retail",
+      "group": "Retail"
+    },
+    "shipping_address": {
+      "area": "Dhanmondi",
+      "name": "Rafi Ahmed",
+      "line1": "House 12, Road 4",
+      "line2": null,
+      "phone": "+8801712345678",
+      "district": "Dhaka",
+      "division": "Dhaka",
+      "postcode": null,
+      "district_id": 21,
+      "division_id": 20
+    },
+    "billing_address": {
+      "area": "Dhanmondi",
+      "name": "Rafi Ahmed",
+      "line1": "House 12, Road 4",
+      "line2": null,
+      "phone": "+8801712345678",
+      "district": "Dhaka",
+      "division": "Dhaka",
+      "postcode": null,
+      "district_id": 21,
+      "division_id": 20
+    },
+    "delivery": {
+      "zone_id": 1,
+      "zone": "Inside Dhaka",
+      "days_min": 1,
+      "days_max": 2,
+      "weight_grams": 2400
+    },
+    "items": [
+      {
+        "id": 21,
+        "product_id": 18,
+        "variant_id": 23,
+        "name": "Test Nut",
+        "label": "Red / 6 mm",
+        "sku": "TEST-NUT-RED-6MM",
+        "image": null,
+        "quantity": 2,
+        "unit_price": 1000,
+        "unit_cost": null,
+        "price_source": "base",
+        "discount": 0,
+        "vat_rate_bp": 1500,
+        "vat": 300,
+        "line_total": 2300
+      }
+    ],
+    "totals": {
+      "subtotal": 91000,
+      "discount": 0,
+      "vat": 13650,
+      "shipping": 0,
+      "shipping_vat": 0,
+      "grand_total": 104650,
+      "amount_paid": 0,
+      "amount_due": 104650,
+      "cost": 55000
+    },
+    "coupon_code": null,
+    "currency": "BDT",
+    "customer_note": "Ordered on WhatsApp",
+    "payments": [],
+    "shipment": null,
+    "allowed_transitions": [
+      {
+        "status": "confirmed",
+        "permission": "orders.update"
+      },
+      {
+        "status": "on_hold",
+        "permission": "orders.update"
+      },
+      {
+        "status": "cancelled",
+        "permission": "orders.cancel"
+      }
+    ],
+    "payment_expires_at": null,
+    "stock_released_at": null,
+    "ip_address": null,
+    "customer_ip": null,
+    "placed_at": "2026-12-01T12:30:19.000000Z",
+    "confirmed_at": null,
+    "delivered_at": null,
+    "cancelled_at": null,
+    "history": [
+      {
+        "from": null,
+        "to": "pending",
+        "note": "Order placed by Store Owner from the admin panel",
+        "by": "Store Owner",
+        "at": "2026-12-01T12:30:19.000000Z"
+      }
+    ]
+  }
+}
+```
+
+Response `422` (`application/json`):
+
+```json
+{
+  "message": "Add at least one product. (and 7 more errors)",
+  "code": "VALIDATION_FAILED",
+  "request_id": "339ff3af-6119-4c4a-b052-20775fb6dfe6",
+  "errors": {
+    "items": [
+      "Add at least one product."
+    ],
+    "name": [
+      "The name field is required."
+    ],
+    "phone": [
+      "Enter a valid Bangladeshi mobile number."
+    ],
+    "address": [
+      "The address field is required."
+    ],
+    "address.line1": [
+      "Enter the delivery address."
+    ],
+    "address.district_id": [
+      "Choose the district, which sets the delivery charge."
+    ],
+    "payment_method": [
+      "The selected payment method is invalid."
+    ],
+    "amount": [
+      "Enter how much has been paid so far."
+    ]
+  }
+}
+```
+
+Response `409` (`application/json`): not enough stock:
+
+```json
+{
+  "message": "There is not enough stock for this.",
+  "code": "INSUFFICIENT_STOCK",
+  "request_id": "036d56a8-0253-4a45-8d8e-50e1b44c19d3",
+  "errors": {
+    "stock.23": [
+      "Only 18 left."
+    ]
+  }
+}
+```
+
+| Status | Code | When |
+| --- | --- | --- |
+| 422 | `VALIDATION_FAILED` | A field above; `amount` not less than the total |
+| 422 | `COUPON_INVALID` / `COUPON_EXPIRED` / `COUPON_MINIMUM_NOT_MET` / `COUPON_USAGE_EXCEEDED` | The coupon does not apply (the quote shows why in `coupon_error`) |
+| 422 | `VARIANT_UNAVAILABLE` / `QUANTITY_OUT_OF_RANGE` | A product is off sale, or the quantity is outside its min/max |
+| 409 | `INSUFFICIENT_STOCK` | Not enough stock (`errors.stock.<variant_id>`) |
+| 409 | `IDEMPOTENCY_CONFLICT` | Same `Idempotency-Key` with different items, phone or payment method |
+| 422 | `PAYMENT_METHOD_UNAVAILABLE` | The method is switched off in Settings |
+| 403 | `CUSTOMER_BLOCKED` | The number, or the customer, is blocked |
+| 403 | `FORBIDDEN` | Missing `orders.create` |
+
+Frontend notes:
+- Button "Create Order" on `/admin/orders` only with `orders.create`; after 201 reload the list and open `data.id`.
+
+---
+
+<a id="admin-orders-placed-by"></a>
+
+### `GET /api/v1/admin/orders`, `GET /api/v1/admin/orders/{order}`
+
+**CHANGED** · 2026-12-01
+
+What changed: every order now has **`placed_by`** (`{id, name}` of the staff member who placed it for the customer, or
+`null` when the customer ordered themselves), in the list and in the order. `source` has a third value, **`staff`**
+(placed from the admin panel). The list takes a new filter **`placed_by=<staff id>`**; `source=staff` lists all staff orders.
+Orders completed from an incomplete order also get `placed_by` (their `source` stays `cart`/`buy_now`). New permission
+**`orders.create`** on the Orders page of `GET /permissions`. The accounting breakdown `by=source` can show a **Staff** row.
+
+```json
+{
+  "data": [
+    {
+      "id": 16,
+      "number": "261201-5NFSG",
+      "status": "pending",
+      "payment_status": "unpaid",
+      "payment_method": "cod",
+      "source": "staff",
+      "placed_by": {
+        "id": 1,
+        "name": "Store Owner"
+      },
+      "customer": {
+        "id": 2,
+        "is_guest": false,
+        "name": "Rafi Ahmed",
+        "phone": "+8801712345678"
+      },
+      "district": "Dhaka",
+      "item_count": 2,
+      "grand_total": 104650,
+      "amount_paid": 0,
+      "amount_due": 104650,
+      "shipment": null,
+      "placed_at": "2026-12-01T12:30:19.000000Z"
+    }
+  ]
+}
+```
 
 ---
 

@@ -26,6 +26,15 @@ class OrderListResource extends JsonResource
             'payment_status' => $this->payment_status,
             'payment_method' => $this->payment_method,
             'source' => $this->source,
+            'placed_by' => $this->whenLoaded('placedBy', fn (): ?array => $this->placedBy === null ? null : [
+                'id' => $this->placedBy->id,
+                'name' => $this->placedBy->name,
+            ]),
+            'handled_by' => $this->whenLoaded('handledBy', fn (): ?array => $this->handledBy === null ? null : [
+                'id' => $this->handledBy->id,
+                'name' => $this->handledBy->name,
+                'at' => $this->handled_at,
+            ]),
             'customer' => [
                 'id' => $this->user_id,
                 'is_guest' => $this->is_guest,
