@@ -16,6 +16,7 @@ Same as `API.md`:
 
 ## Contents
 
+- [Profit permission `profit.view`](#profit-view-permission): **CHANGED** 2026-12-01 (`GET /admin/reports/{type}`, report exports, `GET /permissions`)
 - [Products with several options (Color × Size …)](#product-several-options): **CHANGED** 2026-12-01 (`options`, `variants.*.values`; shop `options` + `choices`; spreadsheet `option_2`/`option_3`)
 - [Products in more than one category ("Also show in")](#product-additional-categories): **CHANGED** 2026-12-01 (`additional_category_ids`; listing, counts, `also_in`, spreadsheet `also_in` column)
 - [`POST /api/v1/admin/products`, `PUT /api/v1/admin/products/{product}`](#admin-products-description-images): **CHANGED** 2026-12-01 (images inside `description`)
@@ -24,6 +25,110 @@ Same as `API.md`:
 - [`GET /api/v1/admin/business-applications`, `/{id}`](#get-admin-business-applications): **CHANGED** 2026-11-30 (B2B Request fields)
 - [`PUT /api/v1/admin/customers/{customer}`](#put-admin-customers): **CHANGED** 2026-11-30 (block / unblock)
 - [`POST /api/v1/admin/orders/invoices`](#post-admin-orders-invoices): **NEW** 2026-11-29
+
+---
+
+<a id="profit-view-permission"></a>
+
+### Profit permission `profit.view`
+
+**CHANGED** · 2026-12-01
+
+What changed: a new permission, **`profit.view`** ("See profit on orders and reports"), decides who sees profit.
+Staff without it don't get the `margin` column of the **product** and **revenue** reports, on screen or in files.
+Cost stays visible. The accounting page is unaffected: it still needs only `accounting.view`. The super admin
+always has it. Existing roles don't have it until the owner ticks it.
+
+#### `GET /api/v1/permissions`
+
+A new group, so the role editor shows it with no code change:
+
+```json
+{ "page": "profit", "label": "Profit", "permissions": [
+  { "name": "profit.view", "action": "view", "label": "See profit on orders and reports" } ] }
+```
+
+#### `GET /api/v1/admin/reports/{type}`
+
+Auth: token with permission `reports.view`. For `product` and `revenue`, without `profit.view` the `margin` key is
+gone from `columns`, from every row and from `totals`. Other reports are unchanged.
+
+```http
+GET /api/v1/admin/reports/product?from=2026-12-01&to=2026-12-01
+Authorization: Bearer <token>
+```
+
+Response `200` (`application/json`), caller **with** `profit.view`:
+
+```json
+{
+  "data": {
+    "type": "product",
+    "label": "Sales by product",
+    "columns": [
+      { "key": "name", "label": "Product", "type": "string" },
+      { "key": "sku", "label": "SKU", "type": "string" },
+      { "key": "quantity", "label": "Units", "type": "number" },
+      { "key": "revenue", "label": "Revenue (ex VAT)", "type": "money" },
+      { "key": "cost", "label": "Cost", "type": "money" },
+      { "key": "margin", "label": "Margin", "type": "money" }
+    ],
+    "rows": [
+      { "product_id": 1, "name": "Et natus similique", "sku": "SKU-0396-DUKR", "quantity": 1, "revenue": 65000, "cost": 40000, "margin": 25000 }
+    ],
+    "totals": { "quantity": 1, "revenue": 65000, "cost": 40000, "margin": 25000 },
+    "range": { "from": "2026-12-01", "to": "2026-12-01" }
+  }
+}
+```
+
+Response `200` (`application/json`), caller **without** `profit.view`:
+
+```json
+{
+  "data": {
+    "type": "product",
+    "label": "Sales by product",
+    "columns": [
+      { "key": "name", "label": "Product", "type": "string" },
+      { "key": "sku", "label": "SKU", "type": "string" },
+      { "key": "quantity", "label": "Units", "type": "number" },
+      { "key": "revenue", "label": "Revenue (ex VAT)", "type": "money" },
+      { "key": "cost", "label": "Cost", "type": "money" }
+    ],
+    "rows": [
+      { "product_id": 1, "name": "Et natus similique", "sku": "SKU-0396-DUKR", "quantity": 1, "revenue": 65000, "cost": 40000 }
+    ],
+    "totals": { "quantity": 1, "revenue": 65000, "cost": 40000 },
+    "range": { "from": "2026-12-01", "to": "2026-12-01" }
+  }
+}
+```
+
+#### Report files: `POST /api/v1/admin/reports/{type}/exports`, `GET /api/v1/admin/report-exports`, `GET /api/v1/admin/report-exports/{id}/download`
+
+Auth: token with permission `reports.export`. A product or revenue file includes the Margin column only if the person
+who asked for it holds `profit.view`. Staff without `profit.view` don't see files that include profit in
+`GET /admin/report-exports` (files made before 2026-12-01 count as including it), and downloading one is refused:
+
+Response `403` (`application/json`):
+
+```json
+{
+  "message": "You are not authorised to perform this action.",
+  "code": "FORBIDDEN",
+  "request_id": "72608ec8-ed28-4eb6-b2d4-85f286b345b8"
+}
+```
+
+| Status | Code | When |
+| --- | --- | --- |
+| 403 | `FORBIDDEN` | The file includes profit and the caller lacks `profit.view` (or lacks `reports.export`) |
+| 404 | `NOT_FOUND` | The file isn't ready yet, or has expired |
+
+Frontend notes:
+- Order popup: hide **Est. Gross Profit** (Order Totals and the Payments tab card) unless `can("profit.view")`. Done in the frontend on 2026-12-01.
+- Reports draw columns from `columns`, so nothing to change there.
 
 ---
 

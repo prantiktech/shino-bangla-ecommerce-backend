@@ -332,10 +332,10 @@ that prefix and keep their paths.
 |---|---|---|---|
 | `GET` | `/api/v1/admin/dashboard` | `dashboard.view` | Sales, visitors, queues, the chart, top products and top districts (`from`, `to`, `limit`) |
 | `GET` | `/api/v1/admin/reports` | `reports.view` | The reports that can be asked for |
-| `GET` | `/api/v1/admin/reports/{type}` | `reports.view` | One report: `columns`, `rows`, `totals` |
+| `GET` | `/api/v1/admin/reports/{type}` | `reports.view` | One report: `columns`, `rows`, `totals`. The `margin` column needs `profit.view` too |
 | `POST` | `/api/v1/admin/reports/{type}/exports` | `reports.export` | Ask for it as a file (queued) |
 | `GET` | `/api/v1/admin/report-exports` | `reports.export` | Files asked for, and whether they are ready |
-| `GET` | `/api/v1/admin/report-exports/{id}/download` | `reports.export` | Download one |
+| `GET` | `/api/v1/admin/report-exports/{id}/download` | `reports.export` | Download one; a file with profit in it also needs `profit.view` |
 | `GET` | `/api/v1/admin/activity-log` | `activity-log.view` | Who did what, with before and after |
 | `GET` | `/api/v1/admin/activity-log/{type}/{id}` | `activity-log.view` | Everything that happened to one record, by short type: `order`, `user`, `product`... |
 

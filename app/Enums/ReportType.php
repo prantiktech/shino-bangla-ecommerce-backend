@@ -57,4 +57,13 @@ enum ReportType: string
     {
         return $this !== self::Inventory;
     }
+
+    /**
+     * Whether this report has a profit column, which only readers holding
+     * `profit.view` are given.
+     */
+    public function showsProfit(): bool
+    {
+        return in_array($this, [self::Product, self::Revenue], true);
+    }
 }

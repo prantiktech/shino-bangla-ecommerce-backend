@@ -43,6 +43,7 @@ class ReportExporter
                 $this->date($filters['from'] ?? null, Carbon::now()->subMonth()->startOfDay()),
                 $this->date($filters['to'] ?? null, Carbon::now()->endOfDay()),
                 is_array($filters) ? $filters : [],
+                $export->includesProfit(),
             );
 
             $path = 'reports/'.$export->id.'-'.Str::random(16).'.'.$export->format;
