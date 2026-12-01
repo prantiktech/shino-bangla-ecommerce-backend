@@ -32,6 +32,16 @@ final class ProductRules
     public const int MAX_ADDITIONAL_CATEGORIES = 10;
 
     /**
+     * How many options (Color, Size, Fit...) one product may combine.
+     */
+    public const int MAX_OPTIONS = 3;
+
+    /**
+     * How many values one option may list.
+     */
+    public const int MAX_OPTION_VALUES = 50;
+
+    /**
      * @param  array<string, mixed>  $input  the payload being validated
      * @param  int|null  $productId  the product being edited, null when creating
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -40,6 +50,9 @@ final class ProductRules
     {
         $required = $creating ? 'required' : 'sometimes';
         $hasOption = static fn (): bool => ($input['option_type_id'] ?? null) !== null;
+        // The newer form names every option at once; the older one names a
+        // single option type and puts each variant's value on the variant.
+        $usesOptions = array_key_exists('options', $input);
         $media = Rule::exists('media', 'id')->whereNull('deleted_at');
 
         // A SKU may repeat within this product's own variants being edited,
@@ -80,17 +93,27 @@ final class ProductRules
             'gallery_image_ids.*' => ['integer', 'distinct', $media],
 
             'option_type_id' => [
-                $creating ? 'present' : 'present_with:variants',
+                ...($usesOptions ? [] : [$creating ? 'present' : 'present_with:variants']),
                 'nullable',
                 'integer',
                 Rule::exists('option_types', 'id')->whereNull('deleted_at'),
             ],
-            'variants' => [$required, 'array', 'min:1', 'max:100'],
+            'options' => ['sometimes', 'nullable', 'array', 'max:'.self::MAX_OPTIONS],
+            'options.*.option_type_id' => ['required', 'integer', 'distinct', Rule::exists('option_types', 'id')->whereNull('deleted_at')],
+            'options.*.values' => ['required', 'array', 'min:1', 'max:'.self::MAX_OPTION_VALUES],
+            'options.*.values.*.value' => ['required', 'string', 'max:64'],
+            'options.*.values.*.unit' => ['sometimes', 'nullable', 'string', 'max:16'],
+            'options.*.values.*.image_id' => ['sometimes', 'nullable', 'integer', $media],
+            'variants.*.values' => ['sometimes', 'array', 'max:'.self::MAX_OPTIONS],
+            'variants.*.values.*.value' => ['required', 'string', 'max:64'],
+            'variants.*.values.*.unit' => ['sometimes', 'nullable', 'string', 'max:16'],
+            // Options and variants change together: a new option means new combinations.
+            'variants' => [$required, Rule::requiredIf($usesOptions), 'array', 'min:1', 'max:100'],
             'variants.*.id' => $creating ? ['prohibited'] : ['sometimes', 'integer', 'distinct'],
             'variants.*.sku' => [
                 'required', 'string', 'max:64', 'distinct:ignore_case', $uniqueSku,
             ],
-            'variants.*.value' => [Rule::requiredIf($hasOption), Rule::prohibitedIf(static fn (): bool => ! $hasOption()), 'nullable', 'string', 'max:64'],
+            'variants.*.value' => [Rule::requiredIf(static fn (): bool => $hasOption() && ! $usesOptions), Rule::prohibitedIf(static fn (): bool => ! $hasOption()), 'nullable', 'string', 'max:64'],
             'variants.*.unit' => ['sometimes', 'nullable', 'string', 'max:16'],
             'variants.*.price' => ['required', 'integer', 'min:0', 'max:100000000000'],
             'variants.*.discount_price' => ['sometimes', 'nullable', 'integer', 'min:0'],
@@ -116,6 +139,20 @@ final class ProductRules
         $variants = $input['variants'] ?? null;
 
         if (! is_array($variants) || $validator->errors()->isNotEmpty()) {
+            return;
+        }
+
+        $options = array_key_exists('options', $input) ? array_values((array) ($input['options'] ?? [])) : null;
+
+        if ($options !== null && ($input['option_type_id'] ?? null) !== null) {
+            $validator->errors()->add('option_type_id', 'Send either options or option_type_id, not both.');
+
+            return;
+        }
+
+        if ($options !== null) {
+            self::checkOptions($validator, $options, array_values($variants));
+
             return;
         }
 
@@ -149,5 +186,87 @@ final class ProductRules
             }
         }
 
+    }
+
+    /**
+     * The newer form: every variant picks one value of each option, and no
+     * two variants pick the same combination.
+     *
+     * @param  list<mixed>  $options
+     * @param  list<mixed>  $variants
+     */
+    protected static function checkOptions(Validator $validator, array $options, array $variants): void
+    {
+        $names = [];
+        $known = [];
+
+        foreach ($options as $o => $option) {
+            $option = (array) $option;
+            $names[$o] = 'option '.($o + 1);
+            $known[$o] = [];
+
+            foreach (array_values((array) ($option['values'] ?? [])) as $v => $value) {
+                $value = (array) $value;
+                $key = ProductOptionValue::normalize((string) ($value['value'] ?? ''), isset($value['unit']) ? (string) $value['unit'] : null);
+
+                if (isset($known[$o][$key])) {
+                    $validator->errors()->add("options.{$o}.values.{$v}.value", 'This option lists the same value twice.');
+                }
+
+                $known[$o][$key] = true;
+
+                // Pictures follow the first option (Color): one per colour.
+                if ($o > 0 && ($value['image_id'] ?? null) !== null) {
+                    $validator->errors()->add("options.{$o}.values.{$v}.image_id", 'Only the first option\'s values can have a picture.');
+                }
+            }
+        }
+
+        if ($options === []) {
+            if (count($variants) !== 1) {
+                $validator->errors()->add('variants', 'A product without options has exactly one variant.');
+            }
+
+            foreach ($variants as $i => $variant) {
+                if ((((array) $variant)['values'] ?? []) !== []) {
+                    $validator->errors()->add("variants.{$i}.values", 'This product has no options, so its variant takes no values.');
+                }
+            }
+
+            return;
+        }
+
+        $seen = [];
+
+        foreach ($variants as $i => $variant) {
+            $values = array_values((array) (((array) $variant)['values'] ?? []));
+
+            if (count($values) !== count($options)) {
+                $validator->errors()->add("variants.{$i}.values", 'Variant '.($i + 1).' needs exactly one value for each of the '.count($options).' options.');
+
+                continue;
+            }
+
+            $combination = [];
+
+            foreach ($values as $o => $value) {
+                $value = (array) $value;
+                $key = ProductOptionValue::normalize((string) ($value['value'] ?? ''), isset($value['unit']) ? (string) $value['unit'] : null);
+
+                if (! isset($known[$o][$key])) {
+                    $validator->errors()->add("variants.{$i}.values.{$o}.value", 'Variant '.($i + 1).' uses a value that '.$names[$o].' does not list.');
+                }
+
+                $combination[] = $key;
+            }
+
+            $id = implode("\u{1F}", $combination);
+
+            if (isset($seen[$id])) {
+                $validator->errors()->add("variants.{$i}.values", 'Variant '.($i + 1).' repeats the same combination as variant '.($seen[$id] + 1).'.');
+            }
+
+            $seen[$id] ??= $i;
+        }
     }
 }

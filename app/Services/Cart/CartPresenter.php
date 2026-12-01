@@ -86,7 +86,6 @@ class CartPresenter
     {
         $variant = $item->variant;
         $product = $variant?->product;
-        $value = $variant?->optionValues->first();
         $available = $this->isAvailable($item, $onSale);
 
         return [
@@ -101,7 +100,7 @@ class CartPresenter
                 'image' => $product->mainImage === null ? null : (new ImageResource($product->mainImage))->resolve(),
             ],
             'sku' => $variant?->sku,
-            'label' => $value?->label(),
+            'label' => $variant?->optionLabel(),
             'unit_price' => $quoted['unit_price'] ?? null,
             'compare_at' => $quoted['compare_at'] ?? null,
             'line_subtotal' => $quoted['line_subtotal'] ?? null,

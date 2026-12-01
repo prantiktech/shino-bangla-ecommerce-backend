@@ -16,6 +16,7 @@ Same as `API.md`:
 
 ## Contents
 
+- [Products with several options (Color × Size …)](#product-several-options): **CHANGED** 2026-12-01 (`options`, `variants.*.values`; shop `options` + `choices`; spreadsheet `option_2`/`option_3`)
 - [Products in more than one category ("Also show in")](#product-additional-categories): **CHANGED** 2026-12-01 (`additional_category_ids`; listing, counts, `also_in`, spreadsheet `also_in` column)
 - [`POST /api/v1/admin/products`, `PUT /api/v1/admin/products/{product}`](#admin-products-description-images): **CHANGED** 2026-12-01 (images inside `description`)
 - [`POST /api/v1/checkout`, `POST /api/v1/checkout/quote`](#post-checkout): **CHANGED** 2026-11-30 (guest checkout)
@@ -23,6 +24,135 @@ Same as `API.md`:
 - [`GET /api/v1/admin/business-applications`, `/{id}`](#get-admin-business-applications): **CHANGED** 2026-11-30 (B2B Request fields)
 - [`PUT /api/v1/admin/customers/{customer}`](#put-admin-customers): **CHANGED** 2026-11-30 (block / unblock)
 - [`POST /api/v1/admin/orders/invoices`](#post-admin-orders-invoices): **NEW** 2026-11-29
+
+---
+
+<a id="product-several-options"></a>
+
+### Products with several options (Color × Size …)
+
+**CHANGED** · 2026-12-01
+
+What changed: **a product can combine up to 3 options**, e.g. Color × Size. Every combination is its own variant with
+its own SKU, price, stock and on/off switch. Before, a product had at most one option. Nothing was removed: the older
+`option_type_id` + `variants.*.value/unit` form still works, and existing products are unchanged.
+
+#### `POST /api/v1/admin/products`, `PUT /api/v1/admin/products/{product}`
+
+Auth: token with permission `products.create` (POST) or `products.update` (PUT).
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `options` | No | Up to 3, each a different option type. Sending it replaces `option_type_id` (send one or the other, not both) and requires `variants` |
+| `options.*.option_type_id` | Yes | An option type (`GET /admin/option-types`) |
+| `options.*.values` | Yes | 1–50 values; `value` (up to 64) and optional `unit` (up to 16). Unique within the option ("6 mm" = "6MM") |
+| `options.0.values.*.image_id` | No | An uploaded image (`POST /admin/media`): the picture for that value, e.g. Red. **First option only.** Left out = keep the current one; `null` = remove it |
+| `variants.*.values` | Yes, with `options` | One value per option, in option order. Must be one of that option's values. No two variants may have the same combination |
+
+- `options: []` (or `option_type_id: null`) means a product sold in one form: exactly one variant, without `values`.
+- Editing keeps variant ids, stock and pictures when the combinations are the same.
+- A value that is dropped deletes its variants (as leaving a variant out always has), and its picture is cleaned up a day later.
+
+```http
+POST /api/v1/admin/products
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "name": "Wing Nut",
+  "category_id": 5,
+  "status": "active",
+  "options": [
+    { "option_type_id": 3, "values": [ { "value": "Red", "image_id": 41 }, { "value": "Black" } ] },
+    { "option_type_id": 2, "values": [ { "value": "6", "unit": "mm" }, { "value": "8", "unit": "mm" } ] }
+  ],
+  "variants": [
+    { "sku": "WN-RED-6MM",   "values": [ { "value": "Red" },   { "value": "6", "unit": "mm" } ], "price": 1000, "stock": 20 },
+    { "sku": "WN-RED-8MM",   "values": [ { "value": "Red" },   { "value": "8", "unit": "mm" } ], "price": 1200, "stock": 20 },
+    { "sku": "WN-BLACK-6MM", "values": [ { "value": "Black" }, { "value": "6", "unit": "mm" } ], "price": 1000, "stock": 20 },
+    { "sku": "WN-BLACK-8MM", "values": [ { "value": "Black" }, { "value": "8", "unit": "mm" } ], "price": 1300, "stock": 0, "is_active": false }
+  ]
+}
+```
+
+Response `201` (and `GET /admin/products/{id}`), new and changed fields:
+```json
+{
+  "data": {
+    "option_type_id": 3,
+    "option_name": "Color",
+    "options": [
+      { "option_type_id": 3, "name": "Color", "values": [
+        { "id": 21, "value": "Red", "unit": null, "label": "Red", "image": { "id": 41, "url": "https://…/full.webp", "sizes": { "thumb": "…", "card": "…", "full": "…" } } },
+        { "id": 22, "value": "Black", "unit": null, "label": "Black", "image": null } ] },
+      { "option_type_id": 2, "name": "Size", "values": [
+        { "id": 23, "value": "6", "unit": "mm", "label": "6 mm", "image": null },
+        { "id": 24, "value": "8", "unit": "mm", "label": "8 mm", "image": null } ] }
+    ],
+    "variants": [
+      { "id": 61, "sku": "WN-RED-6MM", "value": "Red", "unit": null, "label": "Red / 6 mm",
+        "values": [ { "option_type_id": 3, "value": "Red", "unit": null }, { "option_type_id": 2, "value": "6", "unit": "mm" } ],
+        "price": 1000, "stock": 20, "is_active": true }
+    ]
+  }
+}
+```
+`option_type_id`, `option_name` and each variant's `value`/`unit` describe the **first** option, as before. `label` is now
+the whole combination.
+
+Response `422` examples: `variants.1.values` "Variant 2 repeats the same combination as variant 1.",
+`variants.0.values` "Variant 1 needs exactly one value for each of the 2 options.", `options.1.values.0.image_id`
+"Only the first option's values can have a picture.", `option_type_id` "Send either options or option_type_id, not both."
+
+#### `GET /api/v1/products/{slug}` (shop)
+
+New fields; everything else is as before:
+```json
+{
+  "data": {
+    "option": { "id": 3, "name": "Color" },
+    "options": [
+      { "id": 3, "name": "Color", "values": [ { "value": "red", "label": "Red", "image": { "…": "…" } }, { "value": "black", "label": "Black", "image": null } ] },
+      { "id": 2, "name": "Size",  "values": [ { "value": "6mm", "label": "6 mm", "image": null }, { "value": "8mm", "label": "8 mm", "image": null } ] }
+    ],
+    "variants": [
+      { "id": 61, "value": "red", "label": "Red / 6 mm", "choices": ["red", "6mm"], "image": { "…": "…" }, "price": 1000, "in_stock": true }
+    ]
+  }
+}
+```
+- `options` lists only values that some variant on sale uses.
+- `choices` is the variant's value for each option, **in the order of `options`**. Find the variant for the
+  shopper's picks by matching it.
+- A variant's `image` is its own picture, else its first-option value's picture (Red's), else `null` (use `main_image`).
+
+#### Elsewhere
+
+- Cart, quotes, Buy Now and orders: the item `label` / `variant_label` is the whole combination, "Red / 6 mm". Past
+  orders keep the label they were placed with.
+- Shop filters and facets (`GET /products?option[3][]=red`, `/products/facets`): each option is its own filter (Color,
+  Size), as before for one option.
+- Admin inventory list: `label` is the whole combination.
+- Duplicating a product copies every option, value picture and combination.
+
+#### Spreadsheet import and export
+
+New last columns: `option_2, value_2, unit_2, option_3, value_3, unit_3`.
+- One row per combination: `option`=Color, `value`=Red, `option_2`=Size, `value_2`=6, `unit_2`=mm.
+- Export fills them.
+- On import, a product with a second option is read from these columns. A later file that only changes prices keeps
+  the options.
+- Files without the columns work as before. Value pictures are not in the spreadsheet; they are kept as they are.
+
+**Frontend notes**
+
+- Admin form, "Price & stock": an Options editor (up to 3; a picture box on the first option's values) and "Generate
+  variants". Generate makes every combination, keeps the rows that still exist (id, SKU, price, stock), and suggests
+  SKUs. It can be undone if it removed rows. "Set for all" fills price and stock.
+- Product page and Buy Now: one picker per option (`OptionPickers`). Combinations that don't exist are greyed out;
+  out-of-stock ones are struck through.
+
+<sub>End of products with several options · [back to contents](#contents)</sub>
 
 ---
 

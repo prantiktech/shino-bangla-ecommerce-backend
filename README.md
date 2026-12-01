@@ -861,6 +861,12 @@ with a `value` and optional `unit` (`"5"` + `"kg"`). The first variant is the
 default. `GET /admin/products/{id}` returns the same shape `PUT` accepts, so an
 edit form can be filled from one and sent to the other.
 
+**Several options.** A product can combine up to 3 options (Color × Size):
+send `options` (each with its values) and give each variant `values`, one per
+option. Every combination is its own variant with its own SKU, price and stock.
+Values of the first option can have a picture, shown for all their variants.
+The single-option form above still works.
+
 **Categories of a product.** `category_id` is the product's **main** category:
 it decides VAT, the breadcrumb, related products and the category a sale is
 reported under, and hiding it hides the product. `additional_category_ids`

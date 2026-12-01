@@ -15,6 +15,7 @@ use App\Services\Pricing\PriceQuote;
 use App\Services\Pricing\PricingService;
 use App\Services\Settings\SettingsRepository;
 use App\Services\Tax\TaxService;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -63,7 +64,7 @@ class ProductPage
             ->where('slug', $slug)
             ->with([
                 'brand', 'brand.logo', 'category:id,name,slug', 'additionalCategories', 'tags:id,name,slug',
-                'option.optionType', 'variants.optionValues', 'variants.image',
+                'option.optionType', 'options.optionType', 'options.values.image', 'variants.optionValues', 'variants.image',
                 'mainImage', 'gallery', 'links:products.id',
             ])
             ->first();
@@ -74,6 +75,14 @@ class ProductPage
 
         $variants = $product->variants->where('is_active', true)->values();
         $image = static fn (?Media $media): ?array => $media === null ? null : (new ImageResource($media))->resolve();
+
+        /** @var array<int, array<string, mixed>|null> $valueImages option value id => its picture */
+        $valueImages = [];
+        foreach ($product->options as $option) {
+            foreach ($option->values as $optionValue) {
+                $valueImages[$optionValue->id] = $image($optionValue->image);
+            }
+        }
 
         $links = [];
         foreach (ProductLinkType::cases() as $type) {
@@ -116,16 +125,26 @@ class ProductPage
                 'id' => $product->option->option_type_id,
                 'name' => $product->option->optionType?->name,
             ],
-            'variants' => $variants->map(static function (ProductVariant $variant) use ($image): array {
+            // Every option with the values on sale, for one picker per option
+            // (Color, then Size). A value only some variants use still shows;
+            // the picker greys out the combinations that do not exist.
+            'options' => $this->options($product, $variants, $image),
+            'variants' => $variants->map(static function (ProductVariant $variant) use ($image, $valueImages): array {
                 $value = $variant->optionValues->first();
+                // The variant's value of each option, in the order of `options`:
+                // ["red", "8mm"] is Color red, Size 8 mm.
+                $choices = $variant->optionValues->map(static fn ($optionValue): string => $optionValue->normalized)->values()->all();
 
                 return [
                     'id' => $variant->id,
                     'sku' => $variant->sku,
                     'is_default' => $variant->is_default,
+                    // The first option's value, as before: what single-option pages use.
                     'value' => $value?->normalized,
-                    'label' => $value?->label(),
-                    'image' => $image($variant->image),
+                    'label' => $variant->optionLabel(),
+                    'choices' => $choices,
+                    // Its own picture, else its colour's (the first option's value).
+                    'image' => $image($variant->image) ?? ($value === null ? null : ($valueImages[$value->id] ?? null)),
                 ];
             })->all(),
             'rating' => ['average' => round((float) $product->rating_avg, 2), 'count' => $product->rating_count],
@@ -219,5 +238,44 @@ class ProductPage
         }
 
         return $also;
+    }
+
+    /**
+     * The product's options for the pickers: each with the values that at
+     * least one variant on sale uses, in the order they were listed.
+     *
+     * @param  Collection<int, ProductVariant>  $variants  the variants on sale
+     * @param  callable(?Media): (array<string, mixed>|null)  $image
+     * @return list<array{id: int, name: string|null, values: list<array{value: string, label: string, image: array<string, mixed>|null}>}>
+     */
+    protected function options(Product $product, Collection $variants, callable $image): array
+    {
+        $used = [];
+
+        foreach ($variants as $variant) {
+            foreach ($variant->optionValues as $optionValue) {
+                $used[$optionValue->id] = true;
+            }
+        }
+
+        $options = [];
+
+        foreach ($product->options as $option) {
+            $values = [];
+
+            foreach ($option->values as $optionValue) {
+                if (isset($used[$optionValue->id])) {
+                    $values[] = [
+                        'value' => $optionValue->normalized,
+                        'label' => $optionValue->label(),
+                        'image' => $image($optionValue->image),
+                    ];
+                }
+            }
+
+            $options[] = ['id' => $option->option_type_id, 'name' => $option->optionType?->name, 'values' => $values];
+        }
+
+        return $options;
     }
 }

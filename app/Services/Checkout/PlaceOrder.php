@@ -158,13 +158,14 @@ class PlaceOrder
         foreach ($quote['items'] as $item) {
             $variant = $variants[$item['variant_id']];
             $product = $variant->product;
-            $value = $variant->relationLoaded('optionValues') ? $variant->optionValues->first() : null;
+            // "Red / 6 mm": every option the variant is made of, copied onto the order.
+            $label = $variant->relationLoaded('optionValues') ? $variant->optionLabel() : null;
 
             $order->items()->save(new OrderItem([
                 'product_id' => $product?->id,
                 'product_variant_id' => $variant->id,
                 'product_name' => $product->name ?? $variant->sku,
-                'variant_label' => $value?->label(),
+                'variant_label' => $label,
                 'sku' => $variant->sku,
                 'image_url' => $product?->mainImage?->url,
                 'quantity' => $item['quantity'],

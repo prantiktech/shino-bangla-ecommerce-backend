@@ -50,7 +50,7 @@ class QuotePresenter
                 'product_id' => $product?->id,
                 'name' => $product->name ?? $variant->sku,
                 'slug' => $product?->slug,
-                'label' => $variant->relationLoaded('optionValues') ? $variant->optionValues->first()?->label() : null,
+                'label' => $variant->relationLoaded('optionValues') ? $variant->optionLabel() : null,
                 'sku' => $variant->sku,
                 'quantity' => $item['quantity'],
                 'unit_price' => $item['unit_price'],

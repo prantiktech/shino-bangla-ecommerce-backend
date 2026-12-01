@@ -198,7 +198,7 @@ class IncompleteOrderService
                 'product_id' => $variant->product_id,
                 'product_variant_id' => $variant->id,
                 'product_name' => $variant->product->name ?? $variant->sku,
-                'variant_label' => $variant->optionValues->first()?->label(),
+                'variant_label' => $variant->optionLabel(),
                 'sku' => $variant->sku,
                 'image_url' => $variant->product?->mainImage?->url,
                 'quantity' => $item['quantity'],

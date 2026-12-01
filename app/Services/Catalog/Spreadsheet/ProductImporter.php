@@ -9,6 +9,7 @@ use App\Models\Category;
 use App\Models\OptionType;
 use App\Models\Product;
 use App\Models\ProductImport;
+use App\Models\ProductOptionValue;
 use App\Models\ProductVariant;
 use App\Services\Catalog\ProductRules;
 use App\Services\Catalog\ProductWriter;
@@ -176,13 +177,18 @@ class ProductImporter
         $product = $this->existingProduct($rows);
         $payload = $this->productPayload($first, $product === null);
 
-        // A file that names no option leaves an existing product's option
-        // alone; a new product without one is sold in a single form.
-        $optionName = $first['option'] ?? '';
-        $payload['option_type_id'] = $optionName !== ''
-            ? $this->optionTypeId($optionName)
-            : $product?->option?->option_type_id;
-        $payload['variants'] = $this->variantsPayload($rows, $product, $payload['option_type_id'] !== null);
+        if (($first['option_2'] ?? '') !== '' || ($product !== null && $product->options->count() > 1)) {
+            // Several options (Color and Size): every row is one combination.
+            [$payload['options'], $payload['variants']] = $this->multiOptionPayload($rows, $product, $first);
+        } else {
+            // A file that names no option leaves an existing product's option
+            // alone; a new product without one is sold in a single form.
+            $optionName = $first['option'] ?? '';
+            $payload['option_type_id'] = $optionName !== ''
+                ? $this->optionTypeId($optionName)
+                : $product?->option?->option_type_id;
+            $payload['variants'] = $this->variantsPayload($rows, $product, $payload['option_type_id'] !== null);
+        }
 
         $validator = Validator::make($payload, ProductRules::rules($payload, $product?->id, $product === null), [
             'category_id.required' => 'Category is required.',
@@ -214,13 +220,13 @@ class ProductImporter
         $productId = $skus === [] ? null : ProductVariant::query()->whereIn('sku', $skus)->value('product_id');
 
         if ($productId !== null) {
-            return Product::query()->with(['option', 'variants.optionValues'])->where('id', $productId)->first();
+            return Product::query()->with(['option', 'options', 'variants.optionValues'])->where('id', $productId)->first();
         }
 
         $first = reset($rows) ?: [];
         $slug = $first['slug'] ?? '';
 
-        return $slug === '' ? null : Product::query()->with(['option', 'variants.optionValues'])->where('slug', $slug)->first();
+        return $slug === '' ? null : Product::query()->with(['option', 'options', 'variants.optionValues'])->where('slug', $slug)->first();
     }
 
     /**
@@ -329,17 +335,7 @@ class ProductImporter
                 }
             }
 
-            foreach (ProductColumns::MONEY as $field) {
-                if (($row[$field] ?? '') !== '') {
-                    $variant[$field] = ProductColumns::toPoisha($row[$field]) ?? $row[$field];
-                }
-            }
-
-            foreach (['stock', 'low_stock_threshold', 'min_order_qty', 'max_order_qty', 'weight_grams'] as $field) {
-                if (($row[$field] ?? '') !== '') {
-                    $variant[$field] = is_numeric($row[$field]) ? (int) $row[$field] : $row[$field];
-                }
-            }
+            $variant = $this->withNumbers($variant, $row);
 
             if (! $hasOption) {
                 unset($variant['value'], $variant['unit']);
@@ -356,6 +352,120 @@ class ProductImporter
         }
 
         return array_values($variants);
+    }
+
+    /**
+     * A row's prices (taka to poisha) and quantities laid over a variant.
+     *
+     * @param  array<string, mixed>  $variant
+     * @param  array<string, string>  $row
+     * @return array<string, mixed>
+     */
+    protected function withNumbers(array $variant, array $row): array
+    {
+        foreach (ProductColumns::MONEY as $field) {
+            if (($row[$field] ?? '') !== '') {
+                $variant[$field] = ProductColumns::toPoisha($row[$field]) ?? $row[$field];
+            }
+        }
+
+        foreach (['stock', 'low_stock_threshold', 'min_order_qty', 'max_order_qty', 'weight_grams'] as $field) {
+            if (($row[$field] ?? '') !== '') {
+                $variant[$field] = is_numeric($row[$field]) ? (int) $row[$field] : $row[$field];
+            }
+        }
+
+        return $variant;
+    }
+
+    /**
+     * Options and variants for a product with several options. The option
+     * names come from the first row (`option`, `option_2`, `option_3`), or
+     * the product's own when a column is blank; each row gives its variant's
+     * value for each, laid over the saved variant with that SKU. An option's
+     * values are those its variants use, in order. Pictures of option values
+     * are kept: a spreadsheet does not carry them.
+     *
+     * @param  array<int, array<string, string>>  $rows
+     * @param  array<string, string>  $first
+     * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>}
+     */
+    protected function multiOptionPayload(array $rows, ?Product $product, array $first): array
+    {
+        $typeIds = [];
+
+        foreach (ProductColumns::OPTION_COLUMNS as $index => [$nameColumn]) {
+            $name = $first[$nameColumn] ?? '';
+            $typeId = $name !== '' ? $this->optionTypeId($name) : $product?->options->get($index)?->option_type_id;
+
+            if ($typeId === null) {
+                break;
+            }
+
+            $typeIds[] = (int) $typeId;
+        }
+
+        $variants = [];
+
+        foreach ($product->variants ?? [] as $variant) {
+            $variants[mb_strtolower($variant->sku)] = array_filter([
+                'id' => $variant->id,
+                'sku' => $variant->sku,
+                'values' => $variant->optionValues->map(static fn ($value): array => ['value' => $value->value, 'unit' => $value->unit])->values()->all(),
+                'price' => $variant->price,
+                'discount_price' => $variant->discount_price,
+                'cost_price' => $variant->cost_price,
+                'low_stock_threshold' => $variant->low_stock_threshold,
+                'min_order_qty' => $variant->min_order_qty,
+                'max_order_qty' => $variant->max_order_qty,
+                'weight_grams' => $variant->weight_grams,
+                'is_active' => $variant->is_active,
+            ], static fn (mixed $value): bool => $value !== null);
+        }
+
+        $touched = [];
+
+        foreach ($rows as $number => $row) {
+            $key = mb_strtolower($row['sku'] ?? '');
+            $touched[$key] = $number;
+            $variant = $variants[$key] ?? ['sku' => $row['sku'] ?? '', 'values' => []];
+
+            foreach (ProductColumns::OPTION_COLUMNS as $index => [, $valueColumn, $unitColumn]) {
+                if ($index < count($typeIds) && ($row[$valueColumn] ?? '') !== '') {
+                    $variant['values'][$index] = ['value' => $row[$valueColumn], 'unit' => ($row[$unitColumn] ?? '') !== '' ? $row[$unitColumn] : null];
+                }
+            }
+
+            $variants[$key] = $this->withNumbers($variant, $row);
+        }
+
+        $options = [];
+
+        foreach ($typeIds as $index => $typeId) {
+            $values = [];
+
+            foreach ($variants as $variant) {
+                $value = $variant['values'][$index] ?? null;
+
+                if (is_array($value)) {
+                    $values[ProductOptionValue::normalize((string) $value['value'], isset($value['unit']) ? (string) $value['unit'] : null)] ??= $value;
+                }
+            }
+
+            $options[] = ['option_type_id' => $typeId, 'values' => array_values($values)];
+        }
+
+        $this->variantRows = [];
+        foreach (array_keys($variants) as $index => $key) {
+            if (isset($touched[$key])) {
+                $this->variantRows[$index] = $touched[$key];
+            }
+
+            ksort($variants[$key]['values']);
+            $variants[$key]['values'] = array_values($variants[$key]['values']);
+        }
+
+        return [$options, array_values($variants)];
     }
 
     /**

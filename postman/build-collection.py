@@ -571,7 +571,9 @@ items.append(folder("13 · Back office · catalogue", [
         desc="For a product sold in one form: leave out `option_type_id` and send a single "
              "variant with no `value`. Prices are poisha and **exclude VAT**. `category_id` is the "
              "main category (VAT, breadcrumb, reports); optional `additional_category_ids` (up to 10) "
-             "also lists the product under those categories."),
+             "also lists the product under those categories. Several options (Color x Size, up to 3): send "
+             "`options` [{option_type_id, values:[{value, unit, image_id}]}] instead of `option_type_id`, and give "
+             "each variant `values` (one per option, in order) instead of `value`/`unit`."),
     req("One product", "GET", "api/v1/admin/products/{{new_product_id}}", token=ADMIN, tests=ok(),
         desc="Returns the same shape PUT accepts, so an edit form fills from one and posts to "
              "the other."),

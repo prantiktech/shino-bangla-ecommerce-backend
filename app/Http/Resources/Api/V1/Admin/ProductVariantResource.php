@@ -20,7 +20,10 @@ class ProductVariantResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $value = $this->relationLoaded('optionValues') ? $this->optionValues->first() : null;
+        // `value` and `unit` are the first option's (what single-option screens show);
+        // `values` has one entry per option and `label` joins them: "Red / 6 mm".
+        $loaded = $this->relationLoaded('optionValues');
+        $value = $loaded ? $this->optionValues->first() : null;
 
         return [
             'id' => $this->id,
@@ -28,7 +31,12 @@ class ProductVariantResource extends JsonResource
             'is_default' => $this->is_default,
             'value' => $value?->value,
             'unit' => $value?->unit,
-            'label' => $value?->label(),
+            'label' => $loaded ? $this->optionLabel() : null,
+            'values' => $this->when($loaded, fn (): array => $this->optionValues->map(static fn ($optionValue): array => [
+                'option_type_id' => $optionValue->option_type_id,
+                'value' => $optionValue->value,
+                'unit' => $optionValue->unit,
+            ])->values()->all()),
             'price' => $this->price,
             'discount_price' => $this->discount_price,
             'cost_price' => $this->cost_price,

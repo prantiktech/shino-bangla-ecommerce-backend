@@ -5364,7 +5364,7 @@
                 "products"
               ]
             },
-            "description": "For a product sold in one form: leave out `option_type_id` and send a single variant with no `value`. Prices are poisha and **exclude VAT**. `category_id` is the main category (VAT, breadcrumb, reports); optional `additional_category_ids` (up to 10) also lists the product under those categories.",
+            "description": "For a product sold in one form: leave out `option_type_id` and send a single variant with no `value`. Prices are poisha and **exclude VAT**. `category_id` is the main category (VAT, breadcrumb, reports); optional `additional_category_ids` (up to 10) also lists the product under those categories. Several options (Color x Size, up to 3): send `options` [{option_type_id, values:[{value, unit, image_id}]}] instead of `option_type_id`, and give each variant `values` (one per option, in order) instead of `value`/`unit`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Fire Blanket\",\n  \"category_id\": \"{{category_id}}\",\n  \"short_description\": \"Glass fibre, for kitchen fires.\",\n  \"description\": \"<p>Pull the tabs and smother the flames.</p>\",\n  \"status\": \"active\",\n  \"option_type_id\": \"{{option_type_id}}\",\n  \"variants\": [\n    {\n      \"value\": \"1\",\n      \"unit\": \"m\",\n      \"sku\": \"FB-1M\",\n      \"price\": 125000,\n      \"cost_price\": 80000,\n      \"stock\": 30,\n      \"weight_grams\": 900\n    },\n    {\n      \"value\": \"1.8\",\n      \"unit\": \"m\",\n      \"sku\": \"FB-18M\",\n      \"price\": 195000,\n      \"cost_price\": 130000,\n      \"stock\": 18,\n      \"weight_grams\": 1500\n    }\n  ]\n}",

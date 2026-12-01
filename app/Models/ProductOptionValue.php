@@ -2,13 +2,18 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasMedia;
 use App\Services\Catalog\SearchTextBuilder;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 /**
- * One value of a product's option: "5" + "kg", "M", "500" + "ml".
+ * One value of a product's option: "5" + "kg", "M", "500" + "ml", "Red".
+ *
+ * A value of the product's first option can carry a picture (`image`): picking
+ * Red shows Red's picture for every Red variant that has none of its own.
  *
  * @property int $id
  * @property int $product_option_id
@@ -21,6 +26,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['product_option_id', 'option_type_id', 'value', 'unit', 'normalized', 'position'])]
 class ProductOptionValue extends Model
 {
+    use HasMedia;
+
     /**
      * The value as a shopper reads it: "5 kg", "M".
      */
@@ -44,5 +51,13 @@ class ProductOptionValue extends Model
     public function productOption(): BelongsTo
     {
         return $this->belongsTo(ProductOption::class);
+    }
+
+    /**
+     * @return MorphOne<Media, $this>
+     */
+    public function image(): MorphOne
+    {
+        return $this->mediaOne('image');
     }
 }

@@ -198,7 +198,18 @@ class Product extends Model
      */
     public function option(): HasOne
     {
-        return $this->hasOne(ProductOption::class);
+        // The first option: what single-option screens and older clients show.
+        return $this->hasOne(ProductOption::class)->orderBy('position')->orderBy('id');
+    }
+
+    /**
+     * Every option the product offers (up to three: Color, Size...), in order.
+     *
+     * @return HasMany<ProductOption, $this>
+     */
+    public function options(): HasMany
+    {
+        return $this->hasMany(ProductOption::class)->orderBy('position')->orderBy('id');
     }
 
     /**

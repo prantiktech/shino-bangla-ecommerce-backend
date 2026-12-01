@@ -106,7 +106,7 @@ class ProductWriter
     public function duplicate(Product $source): Product
     {
         return DB::transaction(function () use ($source): Product {
-            $source->load(['tags', 'option.values', 'variants.optionValues']);
+            $source->load(['tags', 'options.values', 'variants.optionValues']);
 
             // Generated columns (`live_*`) are computed by the database and
             // cannot be written, so they are left out of every copy.
@@ -124,14 +124,17 @@ class ProductWriter
 
             $valueMap = [];
 
-            if ($source->option !== null) {
-                $option = $copy->option()->create([
-                    'option_type_id' => $source->option->option_type_id,
-                    'position' => $source->option->position,
+            foreach ($source->options as $sourceOption) {
+                $option = $copy->options()->create([
+                    'option_type_id' => $sourceOption->option_type_id,
+                    'position' => $sourceOption->position,
                 ]);
 
-                foreach ($source->option->values as $value) {
-                    $valueMap[$value->id] = $option->values()->create(Arr::except($value->getAttributes(), ['id', 'product_option_id', 'created_at', 'updated_at']))->id;
+                foreach ($sourceOption->values as $value) {
+                    $newValue = $option->values()->create(Arr::except($value->getAttributes(), ['id', 'product_option_id', 'created_at', 'updated_at']));
+                    $valueMap[$value->id] = $newValue->id;
+                    // A colour's picture comes along too, pointing at the same file.
+                    $this->media->copy($value, $newValue);
                 }
             }
 
@@ -340,9 +343,9 @@ class ProductWriter
         if (array_key_exists('variants', $data)) {
             /** @var list<array<string, mixed>> $variants */
             $variants = array_values((array) $data['variants']);
-            $optionTypeId = isset($data['option_type_id']) ? (int) $data['option_type_id'] : null;
 
-            $valueIds = $this->syncOption($product, $optionTypeId, $variants);
+            [$options, $choices] = $this->optionsFrom($data, $variants);
+            $valueIds = $this->syncOptions($product, $options, $choices);
             $this->syncVariants($product, $variants, $valueIds, $stockReason);
         }
 
@@ -351,55 +354,150 @@ class ProductWriter
     }
 
     /**
-     * Make the product's option and its values match the variants, returning
-     * the option value id for each variant (or null for a single-form product).
+     * The options and each variant's choice of values, in one shape whatever
+     * form the payload used.
      *
+     * The newer form sends `options` (each with its values) and a `values`
+     * list on each variant. The older one names one `option_type_id` and puts
+     * each variant's `value` and `unit` on the variant; it becomes a single
+     * option whose values are the variants' values, in order.
+     *
+     * @param  array<string, mixed>  $data
      * @param  list<array<string, mixed>>  $variants
-     * @return list<int|null>
+     * @return array{0: list<array{option_type_id: int, values: list<array<string, mixed>>}>, 1: list<list<array<string, mixed>>>}
      */
-    protected function syncOption(Product $product, ?int $optionTypeId, array $variants): array
+    protected function optionsFrom(array $data, array $variants): array
     {
-        if ($optionTypeId === null) {
-            $product->option()->delete();
+        if (array_key_exists('options', $data)) {
+            $options = [];
 
-            return array_fill(0, count($variants), null);
+            foreach (array_values((array) ($data['options'] ?? [])) as $option) {
+                $option = (array) $option;
+                $options[] = [
+                    'option_type_id' => (int) $option['option_type_id'],
+                    'values' => array_values(array_map(static fn ($value): array => (array) $value, (array) ($option['values'] ?? []))),
+                ];
+            }
+
+            $choices = array_map(
+                static fn (array $variant): array => array_values(array_map(static fn ($value): array => (array) $value, (array) ($variant['values'] ?? []))),
+                $variants,
+            );
+
+            return [$options, $choices];
         }
 
-        $option = $product->option()->first() ?? new ProductOption(['product_id' => $product->id]);
-        $option->option_type_id = $optionTypeId;
-        $option->save();
+        $optionTypeId = isset($data['option_type_id']) ? (int) $data['option_type_id'] : null;
 
-        $existing = $option->values()->get()->keyBy('normalized');
+        if ($optionTypeId === null) {
+            return [[], array_fill(0, count($variants), [])];
+        }
+
+        $choices = array_map(
+            static fn (array $variant): array => [['value' => $variant['value'] ?? '', 'unit' => $variant['unit'] ?? null]],
+            $variants,
+        );
+
+        return [[['option_type_id' => $optionTypeId, 'values' => array_map(static fn (array $choice): array => $choice[0], $choices)]], $choices];
+    }
+
+    /**
+     * Make the product's options and their values match, returning the option
+     * value ids each variant is made of. Values are matched by their
+     * normalised form ("5 KG" is "5kg"), so editing keeps ids - and the
+     * filters and pictures hanging off them - stable.
+     *
+     * @param  list<array{option_type_id: int, values: list<array<string, mixed>>}>  $options
+     * @param  list<list<array<string, mixed>>>  $choices
+     * @return list<list<int>>
+     */
+    protected function syncOptions(Product $product, array $options, array $choices): array
+    {
+        $existing = $product->options()->get()->keyBy('option_type_id');
+        $keptOptions = [];
+        /** @var array<int, array<string, int>> $valueIds option position => normalised value => id */
         $valueIds = [];
 
-        foreach ($variants as $position => $variant) {
-            $value = trim((string) ($variant['value'] ?? ''));
-            $unit = isset($variant['unit']) && trim((string) $variant['unit']) !== '' ? trim((string) $variant['unit']) : null;
-            $normalized = ProductOptionValue::normalize($value, $unit);
+        foreach ($options as $position => $data) {
+            $option = $existing->get($data['option_type_id']) ?? new ProductOption(['product_id' => $product->id]);
+            $option->option_type_id = $data['option_type_id'];
+            $option->position = $position;
+            $option->save();
+            $keptOptions[] = $option->id;
 
-            $optionValue = $existing->get($normalized) ?? new ProductOptionValue([
-                'product_option_id' => $option->id,
-                'normalized' => $normalized,
-            ]);
+            $existingValues = $option->values()->get()->keyBy('normalized');
+            $kept = [];
 
-            $optionValue->fill([
-                'option_type_id' => $optionTypeId,
-                'value' => $value,
-                'unit' => $unit,
-                'position' => $position,
-            ])->save();
+            foreach ($data['values'] as $valuePosition => $value) {
+                $text = trim((string) ($value['value'] ?? ''));
+                $unit = isset($value['unit']) && trim((string) $value['unit']) !== '' ? trim((string) $value['unit']) : null;
+                $normalized = ProductOptionValue::normalize($text, $unit);
 
-            $valueIds[] = $optionValue->id;
+                // The older form lists a value once per variant; keep the first.
+                if (isset($valueIds[$position][$normalized])) {
+                    continue;
+                }
+
+                $optionValue = $existingValues->get($normalized) ?? new ProductOptionValue([
+                    'product_option_id' => $option->id,
+                    'normalized' => $normalized,
+                ]);
+
+                $optionValue->fill([
+                    'option_type_id' => $data['option_type_id'],
+                    'value' => $text,
+                    'unit' => $unit,
+                    'position' => count($kept),
+                ])->save();
+
+                $valueIds[$position][$normalized] = $optionValue->id;
+                $kept[] = $optionValue->id;
+
+                if (array_key_exists('image_id', $value)) {
+                    $this->media->sync($optionValue, 'image', $this->ids([$value['image_id']]), "options.{$position}.values.{$valuePosition}.image_id");
+                }
+            }
+
+            $this->dropValues($option->values()->whereKeyNot($kept)->get());
         }
 
-        $option->values()->whereKeyNot($valueIds)->delete();
+        foreach ($product->options()->whereKeyNot($keptOptions)->with('values')->get() as $gone) {
+            $this->dropValues($gone->values);
+            $gone->delete();
+        }
 
-        return $valueIds;
+        return array_map(static function (array $choice) use ($valueIds): array {
+            $ids = [];
+
+            foreach (array_values($choice) as $position => $value) {
+                $normalized = ProductOptionValue::normalize(trim((string) ($value['value'] ?? '')), isset($value['unit']) && trim((string) $value['unit']) !== '' ? trim((string) $value['unit']) : null);
+
+                if (isset($valueIds[$position][$normalized])) {
+                    $ids[] = $valueIds[$position][$normalized];
+                }
+            }
+
+            return $ids;
+        }, $choices);
+    }
+
+    /**
+     * Delete option values no longer offered. Their pictures are let go
+     * first, so the daily prune of unattached uploads cleans them up.
+     *
+     * @param  iterable<ProductOptionValue>  $values
+     */
+    protected function dropValues(iterable $values): void
+    {
+        foreach ($values as $value) {
+            $this->media->sync($value, 'image', [], 'options');
+            $value->delete();
+        }
     }
 
     /**
      * @param  list<array<string, mixed>>  $variants
-     * @param  list<int|null>  $valueIds
+     * @param  list<list<int>>  $valueIds
      *
      * @throws ValidationException
      */
@@ -453,7 +551,7 @@ class ProductWriter
                 );
             }
 
-            $variant->optionValues()->sync(array_filter([$valueIds[$position] ?? null]));
+            $variant->optionValues()->sync($valueIds[$position] ?? []);
 
             if (array_key_exists('image_id', $data)) {
                 $this->media->sync($variant, 'image', $this->ids([$data['image_id']]), "variants.{$position}.image_id");

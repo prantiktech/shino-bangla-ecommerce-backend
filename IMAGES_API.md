@@ -265,6 +265,7 @@ A file that is not really an image (renamed, corrupt) is refused with `422`.
 | Product main image | `POST/PUT /admin/products` | `main_image_id` | one id |
 | Product gallery | same | `gallery_image_ids` | ordered array of ids, max 50 |
 | Variant image | same, inside `variants[]` | `variants.*.image_id` | one id |
+| Option value picture (e.g. Red) | same, inside `options[0].values[]` | `options.0.values.*.image_id` | one id; first option only |
 | Category icon | `POST/PUT /admin/categories` | `icon_image_id` | one id |
 | Category banner | same | `banner_image_id` | one id |
 | Brand logo | `POST/PUT /admin/brands` | `logo_image_id` | one id |

@@ -22,12 +22,11 @@ class InventoryItemResource extends JsonResource
     public function toArray(Request $request): array
     {
         $threshold = $this->low_stock_threshold ?? app(SettingsRepository::class)->integer(SettingKey::LowStockThreshold);
-        $value = $this->relationLoaded('optionValues') ? $this->optionValues->first() : null;
 
         return [
             'variant_id' => $this->id,
             'sku' => $this->sku,
-            'label' => $value?->label(),
+            'label' => $this->relationLoaded('optionValues') ? $this->optionLabel() : null,
             'product' => $this->whenLoaded('product', fn () => $this->product === null ? null : [
                 'id' => $this->product->id,
                 'name' => $this->product->name,
