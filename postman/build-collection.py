@@ -824,6 +824,26 @@ items.append(folder("16 · Back office · customers", [
         desc="`contacted` (or back to `open`) and/or an internal note; who called and when are "
              "kept. `converted` is set only by the customer placing the order, and a converted "
              "one's status no longer changes. Needs `incomplete-orders.update`."),
+    req("Correct the customer's details", "PATCH", "api/v1/admin/incomplete-orders/{{incomplete_order_id}}",
+        body={"name": "Nusrat Jahan", "phone": "01912345670", "email": None,
+              "address": {"line1": "Flat 3B, Road 7, Sector 4", "area": "Uttara",
+                          "district_id": "{{district_id}}", "postcode": "1230"},
+              "note": "Call before delivery"},
+        token=ADMIN, tests=ok(),
+        desc="After the call, put right what the customer typed: `name`, `phone`, `email`, "
+             "`address` (`line1`, `line2`, `area`, `district_id`, `postcode`) and their `note`. "
+             "Only fields sent change; `null` clears one. Refused once it is an order. Needs "
+             "`incomplete-orders.update`."),
+    req("Complete it as an order", "POST", "api/v1/admin/incomplete-orders/{{incomplete_order_id}}/complete",
+        token=ADMIN, tests=ok(201),
+        desc="Places the order for the customer: cash on delivery, today's prices, the delivery "
+             "charge for the district, stock held, customer notified - then it is in the order "
+             "list as Pending like any other. Needs a name, mobile number, address line and "
+             "district. Only a blocked number is refused (CUSTOMER_BLOCKED, 403); the repeat-order, "
+             "delivery-history and phone-code checks are skipped. A product off sale gives "
+             "VARIANT_UNAVAILABLE (422); a second call INCOMPLETE_ORDER_CONVERTED (409). Answers "
+             "the incomplete order, now `converted`, with `order` {id, number}. Needs "
+             "`incomplete-orders.update`."),
     req("Business applications", "GET", "api/v1/admin/business-applications", token=ADMIN,
         tests=save("business_application_id", "['data'][0]['id']"),
         desc="From the wholesale form, newest first. `status` (new, contacted, approved, rejected) "

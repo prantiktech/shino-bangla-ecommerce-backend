@@ -208,7 +208,7 @@ class DraftBuilder
      * @param  array<string, mixed>  $typed
      * @return array<string, mixed>
      */
-    protected function snapshot(array $typed): array
+    public function snapshot(array $typed): array
     {
         $districtId = is_numeric($typed['district_id'] ?? null) ? (int) $typed['district_id'] : null;
         $district = $districtId === null ? null : Location::query()->with('parent')->find($districtId);

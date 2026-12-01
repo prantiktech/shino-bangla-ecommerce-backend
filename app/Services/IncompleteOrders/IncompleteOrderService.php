@@ -5,22 +5,35 @@ namespace App\Services\IncompleteOrders;
 use App\Enums\ActivityLogName;
 use App\Enums\IncompleteOrderStatus;
 use App\Enums\OrderSource;
+use App\Enums\PaymentMethod;
+use App\Exceptions\EmptyCartException;
+use App\Exceptions\IncompleteOrderConvertedException;
+use App\Exceptions\VariantUnavailableException;
 use App\Models\IncompleteOrder;
+use App\Models\IncompleteOrderItem;
 use App\Models\Order;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Cart\CartService;
+use App\Services\Checkout\DraftBuilder;
+use App\Services\Checkout\OrderDraft;
+use App\Services\Checkout\PlaceOrder;
+use App\Services\Fraud\OrderGuard;
 use App\Services\Pricing\PricingService;
+use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Carts and Buy Now forms that never became an order.
  *
  * Each customer has at most one open record per source, so the frontend can
  * report every change - another item, a quantity, the next field typed - and
- * staff still see one customer to call. Placing the order closes it.
+ * staff still see one customer to call. Placing the order closes it - the
+ * customer doing so, or staff completing it for them after a call.
  */
 class IncompleteOrderService
 {
@@ -34,6 +47,10 @@ class IncompleteOrderService
     public function __construct(
         protected PricingService $pricing,
         protected AuditLogger $audit,
+        protected CartService $carts,
+        protected DraftBuilder $drafts,
+        protected OrderGuard $guard,
+        protected PlaceOrder $orders,
     ) {}
 
     /**
@@ -107,11 +124,19 @@ class IncompleteOrderService
     }
 
     /**
-     * Staff record where they have got to: called or not, and what was said.
+     * Staff record where they have got to - called or not, and what was said
+     * - and put right the customer's details after speaking to them.
+     *
+     * The record keeps its `open_key`, so the customer's browser still finds
+     * it; if they go on typing, what they type wins, as it is newer.
+     *
+     * @param  array<string, mixed>  $details  keyed as {@see self::DETAILS}; only those given change
      */
-    public function update(IncompleteOrder $record, User $actor, ?IncompleteOrderStatus $status, ?string $note, bool $noteGiven): IncompleteOrder
+    public function update(IncompleteOrder $record, User $actor, ?IncompleteOrderStatus $status, ?string $note, bool $noteGiven, array $details = []): IncompleteOrder
     {
-        $before = ['status' => $record->status->value, 'admin_note' => $record->admin_note];
+        $details = array_intersect_key($details, array_flip(self::DETAILS));
+        $tracked = ['status', 'admin_note', ...array_keys($details)];
+        $before = $this->auditable($record, $tracked);
 
         if ($status !== null) {
             $record->status = $status;
@@ -120,6 +145,8 @@ class IncompleteOrderService
         if ($noteGiven) {
             $record->admin_note = $note;
         }
+
+        $record->forceFill($details);
 
         if (! $record->isDirty()) {
             return $record;
@@ -136,11 +163,179 @@ class IncompleteOrderService
             'incomplete_order_updated',
             "Incomplete order #{$record->id} (".($record->phone ?? $record->user->phone ?? $record->name ?? 'customer').')',
             subject: $record,
-            changes: $this->audit->diff($before, ['status' => $record->status->value, 'admin_note' => $record->admin_note]),
+            changes: $this->audit->diff($before, $this->auditable($record, $tracked)),
             causer: $actor,
         );
 
         return $record;
+    }
+
+    /**
+     * Staff have called the customer and agreed the order: place it for them,
+     * as a normal order would be - today's prices, the delivery charge for
+     * their district, stock held, the customer told - paid cash on delivery.
+     *
+     * Only a blocked number is refused; the repeat-order, delivery-history
+     * and phone-code checks are for orders nobody has spoken to.
+     *
+     * @throws ValidationException when a detail the order needs is missing
+     * @throws VariantUnavailableException|EmptyCartException|IncompleteOrderConvertedException
+     */
+    public function complete(IncompleteOrder $record, User $actor): Order
+    {
+        if ($record->status === IncompleteOrderStatus::Converted) {
+            throw new IncompleteOrderConvertedException;
+        }
+
+        $draft = $this->draft($record, $actor);
+
+        // Before the transaction, so the refusal stays in the activity log.
+        $this->guard->checkBlocked($draft);
+
+        return DB::transaction(function () use ($record, $actor, $draft): Order {
+            // Locked and read again: a second click, a colleague, or the
+            // customer ordering may have got there in the meantime.
+            $locked = IncompleteOrder::query()->whereKey($record->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === IncompleteOrderStatus::Converted) {
+                throw new IncompleteOrderConvertedException;
+            }
+
+            $order = $this->orders->place($draft);
+
+            $locked->forceFill([
+                'status' => IncompleteOrderStatus::Converted,
+                'open_key' => null,
+                'order_id' => $order->id,
+                'converted_at' => now(),
+                'contacted_by' => $actor->id,
+                'contacted_at' => $locked->contacted_at ?? now(),
+            ])->save();
+
+            $this->audit->record(
+                ActivityLogName::Admin,
+                'incomplete_order_completed',
+                "Incomplete order #{$locked->id} completed as order {$order->number}",
+                subject: $locked,
+                properties: ['order_id' => $order->id, 'order_number' => $order->number],
+                causer: $actor,
+            );
+
+            return $order;
+        });
+    }
+
+    /**
+     * The order the record describes. The customer's account, when they were
+     * signed in and it still exists, fills in what they did not type and sets
+     * their prices.
+     *
+     * @throws ValidationException|VariantUnavailableException|EmptyCartException
+     */
+    protected function draft(IncompleteOrder $record, User $actor): OrderDraft
+    {
+        $record->loadMissing(['items', 'user']);
+        $customer = $record->user !== null && ! $record->user->trashed() ? $record->user : null;
+
+        $name = $this->filled($record->name) ?? $this->filled($customer?->name);
+        $phone = $this->filled($record->phone) ?? $this->filled($customer?->phone);
+        $email = $this->filled($record->email) ?? $this->filled($customer?->email);
+
+        $line1 = $this->filled($record->address_line1);
+
+        if ($name === null || $phone === null || $line1 === null || $record->district_id === null) {
+            throw ValidationException::withMessages(array_filter([
+                'name' => $name === null ? 'Add the customer\'s name before completing the order.' : null,
+                'phone' => $phone === null ? 'Add the customer\'s mobile number before completing the order.' : null,
+                'address.line1' => $line1 === null ? 'Add the delivery address before completing the order.' : null,
+                'address.district_id' => $record->district_id === null ? 'Choose the district, which sets the delivery charge.' : null,
+            ]));
+        }
+
+        $shipping = $this->drafts->snapshot([
+            'name' => $name,
+            'phone' => $phone,
+            'line1' => $line1,
+            'line2' => $record->address_line2,
+            'area' => $record->area,
+            'district_id' => $record->district_id,
+            'postcode' => $record->postcode,
+        ]);
+
+        return new OrderDraft(
+            lines: $this->orderLines($record),
+            customer: $customer,
+            contactName: $name,
+            contactPhone: $phone,
+            contactEmail: $email,
+            shippingAddress: $shipping,
+            billingAddress: null,
+            districtId: $record->district_id,
+            paymentMethod: PaymentMethod::CashOnDelivery,
+            source: $record->source,
+            note: $this->filled($record->note),
+            placedBy: $actor,
+            historyNote: "Order placed by {$actor->name} from incomplete order #{$record->id}",
+        );
+    }
+
+    /**
+     * The products as the customer left them, checked the way the cart checks
+     * them: still on sale, in stock, within the quantities allowed.
+     *
+     * @return list<array{variant: ProductVariant, quantity: int}>
+     *
+     * @throws VariantUnavailableException|EmptyCartException
+     */
+    protected function orderLines(IncompleteOrder $record): array
+    {
+        if ($record->items->isEmpty()) {
+            throw new EmptyCartException;
+        }
+
+        $onSale = $this->carts->visibleVariantIds(array_values(array_filter(
+            $record->items->pluck('product_variant_id')->all(),
+            static fn ($id): bool => $id !== null,
+        )));
+
+        $variants = ProductVariant::query()
+            ->whereKey($onSale)
+            ->with(['product' => static fn ($query) => $query->with('mainImage'), 'optionValues'])
+            ->get()
+            ->keyBy('id');
+
+        return array_values($record->items->map(function (IncompleteOrderItem $item) use ($variants): array {
+            $variant = $item->product_variant_id === null ? null : $variants->get($item->product_variant_id);
+
+            if (! $variant instanceof ProductVariant) {
+                throw new VariantUnavailableException("\"{$item->product_name}\" is no longer on sale, so this order cannot be completed.");
+            }
+
+            $this->carts->assertBuyable($variant, $item->quantity);
+
+            return ['variant' => $variant, 'quantity' => $item->quantity];
+        })->all());
+    }
+
+    /**
+     * @param  list<string>  $fields
+     * @return array<string, mixed>
+     */
+    protected function auditable(IncompleteOrder $record, array $fields): array
+    {
+        $values = [];
+
+        foreach ($fields as $field) {
+            $value = $record->getAttribute($field);
+            $values[$field] = $value instanceof BackedEnum ? $value->value : $value;
+        }
+
+        return $values;
+    }
+
+    protected function filled(?string $value): ?string
+    {
+        return $value === null || trim($value) === '' ? null : $value;
     }
 
     /**

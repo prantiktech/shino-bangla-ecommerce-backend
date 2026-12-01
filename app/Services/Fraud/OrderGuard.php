@@ -12,6 +12,7 @@ use App\Exceptions\CustomerBlockedException;
 use App\Exceptions\DeliveryRiskTooHighException;
 use App\Exceptions\DuplicateOrderException;
 use App\Exceptions\PhoneVerificationRequiredException;
+use App\Models\ContactRule;
 use App\Models\Order;
 use App\Services\Audit\AuditLogger;
 use App\Services\Auth\Identifier;
@@ -65,20 +66,25 @@ class OrderGuard
             $this->checkRules($draft, $phone);
             $this->checkCode($draft, $phone, $phoneCode);
         } catch (ApiException $refusal) {
-            $this->audit->record(
-                ActivityLogName::Security,
-                'order_refused',
-                'Refused an order: '.$refusal->errorCode()->value,
-                properties: [
-                    'phone' => $phone,
-                    'reason' => $refusal->errorCode()->value,
-                    'ip_address' => $draft->ipAddress,
-                    'customer_ip' => $draft->customerIp,
-                ],
-                causer: $draft->customer,
-            );
+            $this->refused($draft, $phone, $refusal);
+        }
+    }
 
-            throw $refusal;
+    /**
+     * Only the block: for an order staff place after speaking to the
+     * customer, where the repeat-order, delivery-history and code checks have
+     * nothing left to prove. A blocked number stays blocked.
+     *
+     * @throws CustomerBlockedException
+     */
+    public function checkBlocked(OrderDraft $draft): void
+    {
+        $phone = $draft->contactPhone;
+
+        try {
+            $this->checkBlock($draft, $phone, $phone === '' ? null : $this->rules->forPhone($phone));
+        } catch (ApiException $refusal) {
+            $this->refused($draft, $phone, $refusal);
         }
     }
 
@@ -86,6 +92,21 @@ class OrderGuard
     {
         $rule = $phone === '' ? null : $this->rules->forPhone($phone);
 
+        $this->checkBlock($draft, $phone, $rule);
+
+        if ($rule?->rule === ContactRuleKind::Trusted || $phone === '') {
+            return;
+        }
+
+        $this->checkDuplicate($phone);
+        $this->checkDeliveryHistory($phone);
+    }
+
+    /**
+     * @throws CustomerBlockedException
+     */
+    protected function checkBlock(OrderDraft $draft, string $phone, ?ContactRule $rule): void
+    {
         if ($rule?->rule === ContactRuleKind::Blocked || $this->rules->blockedIp([$draft->ipAddress, $draft->customerIp]) !== null) {
             throw new CustomerBlockedException;
         }
@@ -95,13 +116,30 @@ class OrderGuard
         if ($phone !== '' && $this->rules->belongsToBlockedCustomer($phone)) {
             throw new CustomerBlockedException;
         }
+    }
 
-        if ($rule?->rule === ContactRuleKind::Trusted || $phone === '') {
-            return;
-        }
+    /**
+     * Every refusal goes in the activity log, so staff can see who was
+     * turned away, then reaches the caller.
+     *
+     * @throws ApiException
+     */
+    protected function refused(OrderDraft $draft, string $phone, ApiException $refusal): never
+    {
+        $this->audit->record(
+            ActivityLogName::Security,
+            'order_refused',
+            'Refused an order: '.$refusal->errorCode()->value,
+            properties: [
+                'phone' => $phone,
+                'reason' => $refusal->errorCode()->value,
+                'ip_address' => $draft->ipAddress,
+                'customer_ip' => $draft->customerIp,
+            ],
+            causer: $draft->customer,
+        );
 
-        $this->checkDuplicate($phone);
-        $this->checkDeliveryHistory($phone);
+        throw $refusal;
     }
 
     protected function checkDuplicate(string $phone): void

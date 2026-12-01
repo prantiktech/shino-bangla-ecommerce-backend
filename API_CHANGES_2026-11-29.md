@@ -16,6 +16,8 @@ Same as `API.md`:
 
 ## Contents
 
+- [`POST /api/v1/admin/incomplete-orders/{id}/complete`](#post-admin-incomplete-orders-complete): **NEW** 2026-12-01 (place it as an order)
+- [`PATCH /api/v1/admin/incomplete-orders/{id}`](#patch-admin-incomplete-orders): **CHANGED** 2026-12-01 (edit the customer's details)
 - [Profit permission `profit.view`](#profit-view-permission): **CHANGED** 2026-12-01 (`GET /admin/reports/{type}`, report exports, `GET /permissions`)
 - [Products with several options (Color × Size …)](#product-several-options): **CHANGED** 2026-12-01 (`options`, `variants.*.values`; shop `options` + `choices`; spreadsheet `option_2`/`option_3`)
 - [Products in more than one category ("Also show in")](#product-additional-categories): **CHANGED** 2026-12-01 (`additional_category_ids`; listing, counts, `also_in`, spreadsheet `also_in` column)
@@ -25,6 +27,270 @@ Same as `API.md`:
 - [`GET /api/v1/admin/business-applications`, `/{id}`](#get-admin-business-applications): **CHANGED** 2026-11-30 (B2B Request fields)
 - [`PUT /api/v1/admin/customers/{customer}`](#put-admin-customers): **CHANGED** 2026-11-30 (block / unblock)
 - [`POST /api/v1/admin/orders/invoices`](#post-admin-orders-invoices): **NEW** 2026-11-29
+
+---
+
+<a id="post-admin-incomplete-orders-complete"></a>
+
+### `POST /api/v1/admin/incomplete-orders/{id}/complete`
+
+**NEW** · 2026-12-01
+
+After calling the customer, staff place the order for them. It is a normal order from then on: **Pending**, **cash on
+delivery**, **today's prices**, the delivery charge for the district, stock held, the customer notified. It shows in
+`GET /admin/orders` like any other. The first history line reads "Order placed by &lt;staff&gt; from incomplete order #&lt;id&gt;".
+The record becomes `converted` and links the order. Only a **blocked number** is refused; the repeat-order,
+delivery-history and phone-code checks are skipped.
+
+Auth: token with permission `incomplete-orders.update`. No body. The record needs a name, mobile number, address line 1
+and district (a signed-in customer's account fills in name/phone/email they didn't type). Save edits with the PATCH
+below first.
+
+```http
+POST /api/v1/admin/incomplete-orders/1/complete
+Authorization: Bearer <token>
+```
+
+Response `201` (`application/json`): the incomplete order, now converted:
+
+```json
+{
+  "data": {
+    "id": 1,
+    "status": "converted",
+    "source": "buy_now",
+    "is_logged_in": false,
+    "contact": {
+      "name": "Rafi Ahmed",
+      "phone": "+8801712345678",
+      "email": "rafi@example.com"
+    },
+    "customer": null,
+    "address": {
+      "line1": "House 12, Road 4",
+      "line2": null,
+      "area": "Dhanmondi",
+      "district_id": 21,
+      "district": "Dhaka",
+      "postcode": "1209"
+    },
+    "note": "Call before coming",
+    "items": [
+      {
+        "product_id": 1,
+        "variant_id": 1,
+        "product_name": "CO2 Extinguisher",
+        "variant_label": null,
+        "sku": "FE-CO2",
+        "image_url": null,
+        "quantity": 1,
+        "unit_price": 100000,
+        "line_total": 100000
+      }
+    ],
+    "items_count": 1,
+    "subtotal": 100000,
+    "admin_note": null,
+    "contacted_by": {
+      "id": 1,
+      "name": "Nadia"
+    },
+    "contacted_at": "2026-12-01T11:56:24.000000Z",
+    "order": {
+      "id": 1,
+      "number": "261201-F2X9E"
+    },
+    "converted_at": "2026-12-01T11:56:24.000000Z",
+    "created_at": "2026-12-01T11:56:24.000000Z",
+    "last_activity_at": "2026-12-01T11:56:24.000000Z"
+  }
+}
+```
+
+Response `422` (`application/json`): details missing:
+
+```json
+{
+  "message": "Add the customer's name before completing the order. (and 2 more errors)",
+  "code": "VALIDATION_FAILED",
+  "request_id": "971c7e4d-95af-44a5-b504-5275441dbb3b",
+  "errors": {
+    "name": [
+      "Add the customer's name before completing the order."
+    ],
+    "address.line1": [
+      "Add the delivery address before completing the order."
+    ],
+    "address.district_id": [
+      "Choose the district, which sets the delivery charge."
+    ]
+  }
+}
+```
+
+Response `422` (`application/json`): a product has gone off sale:
+
+```json
+{
+  "message": "\"CO2 Extinguisher\" is no longer on sale, so this order cannot be completed.",
+  "code": "VARIANT_UNAVAILABLE",
+  "request_id": "2c4e09e0-809f-4ada-a058-e04b40001feb"
+}
+```
+
+Response `403` (`application/json`): blocked number:
+
+```json
+{
+  "message": "We cannot take orders from this number at the moment. Please contact us.",
+  "code": "CUSTOMER_BLOCKED",
+  "request_id": "ee40b572-8073-4aa4-9003-e1daf88778b7"
+}
+```
+
+Response `409` (`application/json`): already an order:
+
+```json
+{
+  "message": "This incomplete order has already become an order.",
+  "code": "INCOMPLETE_ORDER_CONVERTED",
+  "request_id": "2b6dbbc5-7c57-44af-a60d-1dfecaa6a788"
+}
+```
+
+| Status | Code | When |
+| --- | --- | --- |
+| 422 | `VALIDATION_FAILED` | Name, mobile number, `address.line1` or `address.district_id` missing |
+| 422 | `VARIANT_UNAVAILABLE` / `QUANTITY_OUT_OF_RANGE` | A product is off sale, or its quantity is no longer allowed |
+| 409 | `INSUFFICIENT_STOCK` | Not enough stock now |
+| 403 | `CUSTOMER_BLOCKED` | The number, or the customer, is blocked |
+| 409 | `INCOMPLETE_ORDER_CONVERTED` | Already an order (second click, a colleague, or the customer ordered) |
+| 403 | `FORBIDDEN` | Missing `incomplete-orders.update` |
+
+Frontend notes:
+- Save edits first, then complete; on 201 link to the order with `data.order.id` (`/admin/orders?order=<id>`).
+
+---
+
+<a id="patch-admin-incomplete-orders"></a>
+
+### `PATCH /api/v1/admin/incomplete-orders/{id}`
+
+**CHANGED** · 2026-12-01
+
+What changed: staff can now correct the customer's **details** too, not only the status and note. Only fields sent
+change; `null` clears one. Once the record is `converted` the details (and status) are refused; `admin_note` still saves.
+
+Auth: token with permission `incomplete-orders.update`.
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `status` | No | `open` or `contacted` |
+| `admin_note` | No | Up to 2000 chars; empty clears it |
+| `name` | No | Up to 255 |
+| `phone` | No | Bangladeshi mobile number; stored as `+8801…` |
+| `email` | No | Valid email |
+| `address.line1`, `address.line2`, `address.area` | No | Up to 255 each |
+| `address.district_id` | No | A district (`GET /locations`); sets the delivery charge |
+| `address.postcode` | No | Up to 16 |
+| `note` | No | The customer's note, up to 1000 |
+
+```http
+PATCH /api/v1/admin/incomplete-orders/1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "name": "Rafi Ahmed",
+  "phone": "01712345678",
+  "email": "rafi@example.com",
+  "address": { "line1": "House 12, Road 4", "area": "Dhanmondi", "district_id": 21, "postcode": "1209" },
+  "note": "Call before coming"
+}
+```
+
+Response `200` (`application/json`):
+
+```json
+{
+  "data": {
+    "id": 1,
+    "status": "open",
+    "source": "buy_now",
+    "is_logged_in": false,
+    "contact": {
+      "name": "Rafi Ahmed",
+      "phone": "+8801712345678",
+      "email": "rafi@example.com"
+    },
+    "customer": null,
+    "address": {
+      "line1": "House 12, Road 4",
+      "line2": null,
+      "area": "Dhanmondi",
+      "district_id": 21,
+      "district": "Dhaka",
+      "postcode": "1209"
+    },
+    "note": "Call before coming",
+    "items": [
+      {
+        "product_id": 1,
+        "variant_id": 1,
+        "product_name": "CO2 Extinguisher",
+        "variant_label": null,
+        "sku": "FE-CO2",
+        "image_url": null,
+        "quantity": 1,
+        "unit_price": 100000,
+        "line_total": 100000
+      }
+    ],
+    "items_count": 1,
+    "subtotal": 100000,
+    "admin_note": null,
+    "contacted_by": null,
+    "contacted_at": null,
+    "order": null,
+    "converted_at": null,
+    "created_at": "2026-12-01T11:56:24.000000Z",
+    "last_activity_at": "2026-12-01T11:56:24.000000Z"
+  }
+}
+```
+
+Response `422` (`application/json`):
+
+```json
+{
+  "message": "Enter a valid Bangladeshi mobile number.",
+  "code": "VALIDATION_FAILED",
+  "request_id": "4460f483-497f-4a35-bbe3-d8b160b37ff8",
+  "errors": {
+    "phone": [
+      "Enter a valid Bangladeshi mobile number."
+    ]
+  }
+}
+```
+
+Response `422` (`application/json`): already an order:
+
+```json
+{
+  "message": "This one has become an order, so change the details on the order instead.",
+  "code": "VALIDATION_FAILED",
+  "request_id": "d2ab44b7-6935-44d0-ade3-a8e96aa75d01",
+  "errors": {
+    "name": [
+      "This one has become an order, so change the details on the order instead."
+    ]
+  }
+}
+```
+
+Frontend notes:
+- The response shape is unchanged: `contact` {name, phone, email}, `address` {line1, line2, area, district_id, district, postcode}, `items[].product_name` / `variant_label`, `items_count`, `admin_note`, `order`. Statuses are `open`, `contacted`, `converted`.
 
 ---
 

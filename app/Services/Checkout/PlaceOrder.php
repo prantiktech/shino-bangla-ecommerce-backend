@@ -183,8 +183,8 @@ class PlaceOrder
         $order->history()->create([
             'from_status' => null,
             'to_status' => OrderStatus::Pending,
-            'note' => 'Order placed',
-            'user_id' => $draft->customer?->id,
+            'note' => $draft->historyNote ?? 'Order placed',
+            'user_id' => $draft->placedBy->id ?? $draft->customer?->id,
         ]);
 
         return $order->refresh();

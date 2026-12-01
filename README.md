@@ -438,7 +438,8 @@ that prefix and keep their paths.
 | `DELETE` | `/api/v1/admin/customers/{id}` | `customers.delete` | Delete a customer |
 | `GET` | `/api/v1/admin/incomplete-orders` | `incomplete-orders.view` | Carts and Buy Now forms never ordered: who to ring and what they nearly bought (`status`, `source`, `logged_in`, `from`, `to`, `q`) |
 | `GET` | `/api/v1/admin/incomplete-orders/{id}` | `incomplete-orders.view` | One of them |
-| `PATCH` | `/api/v1/admin/incomplete-orders/{id}` | `incomplete-orders.update` | Mark it contacted (or open again) and keep a note of the call |
+| `PATCH` | `/api/v1/admin/incomplete-orders/{id}` | `incomplete-orders.update` | Mark it contacted (or open again) keep a note of the call, and correct the customer's name, phone, email, address and note |
+| `POST` | `/api/v1/admin/incomplete-orders/{id}/complete` | `incomplete-orders.update` | Place it as a cash-on-delivery order for the customer after the call; only a blocked number is refused |
 
 **Couriers**
 
@@ -812,7 +813,11 @@ details are kept field by field. There is one record per customer - account,
 or mobile number for a visitor - per `source`, so a customer changing their
 mind five times is one call to make. Placing the order from the same source
 marks it `converted` and links the order; staff mark the rest `contacted` with
-a note. Product names and prices are copied when reported, so the record shows
+a note. After the call staff can correct the customer's details and **complete**
+it: the order is placed as cash on delivery at today's prices, with the
+delivery charge for the district, and goes through the normal order process.
+Only a blocked number is refused - the repeat-order, delivery-history and
+phone-code checks are for orders nobody has spoken to. Product names and prices are copied when reported, so the record shows
 what the customer saw. Nothing is deleted automatically.
 
 **Stock only ever changes through the stock service**, which locks the row,

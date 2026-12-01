@@ -8397,6 +8397,102 @@
           ]
         },
         {
+          "name": "Correct the customer's details",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/incomplete-orders/{{incomplete_order_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "incomplete-orders",
+                "{{incomplete_order_id}}"
+              ]
+            },
+            "description": "After the call, put right what the customer typed: `name`, `phone`, `email`, `address` (`line1`, `line2`, `area`, `district_id`, `postcode`) and their `note`. Only fields sent change; `null` clears one. Refused once it is an order. Needs `incomplete-orders.update`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Nusrat Jahan\",\n  \"phone\": \"01912345670\",\n  \"email\": null,\n  \"address\": {\n    \"line1\": \"Flat 3B, Road 7, Sector 4\",\n    \"area\": \"Uttara\",\n    \"district_id\": \"{{district_id}}\",\n    \"postcode\": \"1230\"\n  },\n  \"note\": \"Call before delivery\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Complete it as an order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/incomplete-orders/{{incomplete_order_id}}/complete",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "incomplete-orders",
+                "{{incomplete_order_id}}",
+                "complete"
+              ]
+            },
+            "description": "Places the order for the customer: cash on delivery, today's prices, the delivery charge for the district, stock held, customer notified - then it is in the order list as Pending like any other. Needs a name, mobile number, address line and district. Only a blocked number is refused (CUSTOMER_BLOCKED, 403); the repeat-order, delivery-history and phone-code checks are skipped. A product off sale gives VARIANT_UNAVAILABLE (422); a second call INCOMPLETE_ORDER_CONVERTED (409). Answers the incomplete order, now `converted`, with `order` {id, number}. Needs `incomplete-orders.update`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Business applications",
           "request": {
             "method": "GET",

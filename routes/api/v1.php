@@ -1268,6 +1268,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->whereNumber('incompleteOrder')
         ->name('incomplete-orders.update');
 
+    Route::post('incomplete-orders/{incompleteOrder}/complete', [AdminIncompleteOrderController::class, 'complete'])
+        ->middleware('permission:incomplete-orders.update')
+        ->whereNumber('incompleteOrder')
+        ->name('incomplete-orders.complete');
+
     Route::get('activity-log', [ActivityLogController::class, 'index'])
         ->middleware('permission:activity-log.view')
         ->name('activity-log.index');
