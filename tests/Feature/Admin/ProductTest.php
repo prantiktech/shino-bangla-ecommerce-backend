@@ -13,6 +13,8 @@ use App\Models\ProductVariant;
 use App\Models\User;
 use App\Services\Cache\CacheVersion;
 use App\Services\Catalog\ProductSummaryRefresher;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Activitylog\Models\Activity;
 use Tests\ApiTestCase;
 
@@ -226,6 +228,56 @@ class ProductTest extends ApiTestCase
         $this->withToken($token)->putJson(route('api.v1.admin.products.update', $product['id']), ['gallery_image_ids' => [$first->id]])
             ->assertJsonPath('data.gallery.*.id', [$first->id]);
         $this->assertNull($second->refresh()->model_id);
+    }
+
+    public function test_images_placed_in_the_description_are_kept_and_let_go_when_removed(): void
+    {
+        Storage::fake('public');
+        $token = $this->manager();
+        $inText = Media::factory()->create();
+        $elsewhere = Media::factory()->create();
+        $external = 'https://example.com/diagram.png';
+
+        $product = $this->withToken($token)->postJson(route('api.v1.admin.products.store'), $this->singleForm([
+            'description' => "<p>Before</p><img src=\"{$inText->url}\" alt=\"\"><p>After</p><img src=\"{$external}\">",
+        ]))->assertCreated()->json('data');
+
+        // The upload now belongs to the product, and the outside image stays in the text.
+        $this->assertSame($product['id'], $inText->refresh()->model_id);
+        $this->assertSame('description', $inText->collection);
+        $this->assertStringContainsString($inText->url, $product['description']);
+        $this->assertStringContainsString($external, $product['description']);
+
+        // So the daily prune of unattached uploads leaves it alone.
+        $this->travel(2)->days();
+        $this->assertSame(0, Artisan::call('media:prune-unattached'));
+        $this->assertNotNull(Media::query()->find($inText->id));
+        $this->assertNull(Media::query()->find($elsewhere->id));
+
+        // Taking it out of the text releases it.
+        $this->withToken($token)->putJson(route('api.v1.admin.products.update', $product['id']), ['description' => '<p>Only text now</p>'])
+            ->assertOk();
+        $this->assertNull($inText->refresh()->model_id);
+    }
+
+    public function test_a_description_image_owned_by_another_product_is_not_taken(): void
+    {
+        $token = $this->manager();
+        $owned = Media::factory()->create();
+
+        $first = $this->withToken($token)->postJson(route('api.v1.admin.products.store'), $this->singleForm([
+            'main_image_id' => $owned->id,
+        ]))->assertCreated()->json('data');
+
+        $this->withToken($token)->postJson(route('api.v1.admin.products.store'), $this->singleForm([
+            'name' => 'Borrower',
+            'variants' => [['sku' => 'BORROW', 'price' => 100]],
+            'description' => "<p>Same picture</p><img src=\"{$owned->url}\">",
+        ]))->assertCreated();
+
+        $owned->refresh();
+        $this->assertSame($first['id'], $owned->model_id);
+        $this->assertSame('main', $owned->collection);
     }
 
     public function test_duplicating_makes_a_draft_copy_with_new_slug_and_skus(): void

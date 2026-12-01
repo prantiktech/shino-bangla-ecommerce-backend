@@ -46,6 +46,7 @@ class ProductWriter
         protected SlugGenerator $slugs,
         protected HtmlSanitizer $sanitizer,
         protected MediaAttacher $media,
+        protected DescriptionImages $descriptionImages,
         protected ProductSummaryRefresher $summary,
         protected StockService $stock,
         protected AuditLogger $audit,
@@ -268,6 +269,12 @@ class ProductWriter
 
         if (array_key_exists('gallery_image_ids', $data)) {
             $this->media->sync($product, 'gallery', $this->ids((array) $data['gallery_image_ids']), 'gallery_image_ids');
+        }
+
+        // Uploads placed inside the description are claimed, or the daily
+        // prune of unattached uploads would delete them.
+        if (array_key_exists('description', $data)) {
+            $this->descriptionImages->sync($product);
         }
 
         if (array_key_exists('variants', $data)) {

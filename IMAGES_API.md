@@ -282,6 +282,17 @@ When saving:
   product is refused with `422`: *"That image does not exist or is already used
   elsewhere. Upload it again."* To use the same picture twice, upload it twice.
 
+**Pictures inside a product's description** (since 2026-12-01). Upload the
+picture, then write it into the `description` HTML as `<img src="{url}">` with
+the `url` the upload returned. There is no id field: when the product is saved,
+every upload its description shows is attached to it (collection
+`description`), so it is never cleaned up as unused. Take it out of the text and
+save, and it is released and cleaned up a day later. Pictures from other
+websites stay in the text untouched; an upload that already belongs to another
+record stays with that record. Image addresses must be `https` on the live site.
+This applies to products only: pages, FAQs and newsletters do not keep pictures
+placed in their text yet.
+
 ### 3.3 Delete
 
 ```

@@ -24,7 +24,9 @@ class HtmlSanitizer
             (new HtmlSanitizerConfig)
                 ->allowSafeElements()
                 ->allowLinkSchemes(['https', 'http', 'mailto', 'tel'])
-                ->allowMediaSchemes(['https'])
+                // https only in production. A development machine serves its
+                // uploads over plain http (localhost), so allow that there.
+                ->allowMediaSchemes(app()->isProduction() ? ['https'] : ['https', 'http'])
                 ->forceAttribute('a', 'rel', 'noopener noreferrer nofollow')
                 ->withMaxInputLength(200_000),
         );

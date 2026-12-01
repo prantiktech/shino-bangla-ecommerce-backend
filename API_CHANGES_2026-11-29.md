@@ -16,11 +16,60 @@ Same as `API.md`:
 
 ## Contents
 
+- [`POST /api/v1/admin/products`, `PUT /api/v1/admin/products/{product}`](#admin-products-description-images): **CHANGED** 2026-12-01 (images inside `description`)
 - [`POST /api/v1/checkout`, `POST /api/v1/checkout/quote`](#post-checkout): **CHANGED** 2026-11-30 (guest checkout)
 - [`POST /api/v1/business-applications`](#post-business-applications): **CHANGED** 2026-11-30 (B2B Request form, product picker)
 - [`GET /api/v1/admin/business-applications`, `/{id}`](#get-admin-business-applications): **CHANGED** 2026-11-30 (B2B Request fields)
 - [`PUT /api/v1/admin/customers/{customer}`](#put-admin-customers): **CHANGED** 2026-11-30 (block / unblock)
 - [`POST /api/v1/admin/orders/invoices`](#post-admin-orders-invoices): **NEW** 2026-11-29
+
+---
+
+<a id="admin-products-description-images"></a>
+
+### `POST /api/v1/admin/products`, `PUT /api/v1/admin/products/{product}`
+
+**CHANGED** · 2026-12-01
+
+What changed: **pictures can be placed inside a product's `description`**. An image uploaded with
+`POST /admin/media` and written into the description HTML as `<img src="{url}">` (the `url` the upload returned) is now
+kept with the product. Before, nothing claimed such an upload, so the daily cleanup of unattached uploads deleted it
+after 24 hours and the description was left with a broken image. No new fields; the request and response are as before.
+
+Auth: token with permission `products.create` (POST) or `products.update` (PUT).
+
+How it works, each time `description` is sent:
+
+- Every upload the description shows is attached to the product (collection `description`). It is not listed under
+  `main_image` or `gallery`.
+- An upload taken out of the text is released and cleaned up a day later, like a gallery image that is removed.
+- Images from other websites stay in the text and are not touched. So does an upload that already belongs to another
+  product or record: it stays that record's.
+- The description is still cleaned of scripts, event handlers and styles. Image addresses must be `https` on the live
+  site (`http` is allowed on development machines, whose uploads are served from `http://localhost`).
+- Duplicating a product copies its description images with it.
+
+**Example**
+
+```http
+PUT /api/v1/admin/products/12
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "description": "<p>Rated for class A, B and C fires.</p>\n<img src=\"https://api.nogodbazar.com/storage/media/2026/12/01M8Q2K4XJ7Y3R9T0VW5NB6C8D/full.webp\" alt=\"pressure gauge\" />\n<p>Check the gauge monthly.</p>"
+}
+```
+
+Response `200`: the product, as before, with the `description` saved.
+
+**Frontend notes**
+
+- The product form's Full description editor (`HtmlEditor` with `allowImages`) has an **Insert image** button: it
+  uploads through `uploadAdminMediaAction` and writes the `<img>` where the cursor is.
+- Pages, FAQs and the newsletter use the same editor without the button: images in their text are not kept yet.
+
+<sub>End of `POST/PUT /api/v1/admin/products` · [back to contents](#contents)</sub>
 
 ---
 
