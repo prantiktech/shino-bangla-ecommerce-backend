@@ -14,6 +14,10 @@ use App\Services\Money\Money;
  * with `option` blank. Product-level columns are read from a product's first
  * row.
  *
+ * `category` is the main category (VAT, breadcrumb, reports). `also_in` lists
+ * more categories to show the product under, as slugs or names separated by
+ * commas; left blank on an update, the product keeps the ones it has.
+ *
  * Money columns hold taka, the way people type prices (`3500` or `3500.50`),
  * not the poisha the API uses: a spreadsheet is edited by hand.
  */
@@ -30,6 +34,8 @@ final class ProductColumns
         'short_description', 'description', 'tags', 'video_url',
         'featured', 'trending', 'new_arrival', 'best_seller',
         'seo_title', 'seo_description', 'seo_keywords',
+        // Last, so files made before it existed keep their column order.
+        'also_in',
     ];
 
     /**

@@ -10,6 +10,7 @@ use App\Observers\CatalogCacheObserver;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -137,6 +138,41 @@ class Product extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    /**
+     * Products listed under any of these categories: filed there as their
+     * main category, or added there with "Also show in". Each product comes
+     * back once, however many of the categories it is in.
+     *
+     * @param  Builder<Product>  $query
+     * @param  list<int>|\Illuminate\Contracts\Database\Query\Builder|Builder<Category>  $categoryIds  ids, or a query selecting them
+     */
+    public function scopeListedIn(Builder $query, mixed $categoryIds): void
+    {
+        $query->where(static fn (Builder $query) => $query
+            ->whereIn('products.category_id', $categoryIds)
+            ->orWhereExists(static fn ($exists) => $exists
+                ->selectRaw('1')
+                ->from('category_product')
+                ->whereColumn('category_product.product_id', 'products.id')
+                ->whereIn('category_product.category_id', $categoryIds)));
+    }
+
+    /**
+     * The other categories the product is also listed under, besides its
+     * main `category`. They only affect where it is listed: VAT, the
+     * breadcrumb and reports follow the main category. Deleted categories
+     * drop out on their own (Category is soft-deleting).
+     *
+     * @return BelongsToMany<Category, $this>
+     */
+    public function additionalCategories(): BelongsToMany
+    {
+        return $this->belongsToMany(Category::class, 'category_product')
+            ->withPivot('position')
+            ->withTimestamps()
+            ->orderByPivot('position');
     }
 
     /**

@@ -118,6 +118,10 @@ class ProductWriter
 
             $copy->tags()->sync($source->tags->modelKeys());
 
+            $copy->additionalCategories()->sync($source->additionalCategories()->get()->mapWithKeys(
+                static fn ($category): array => [$category->id => ['position' => (int) $category->getRelation('pivot')->getAttribute('position')]],
+            )->all());
+
             $valueMap = [];
 
             if ($source->option !== null) {
@@ -152,6 +156,56 @@ class ProductWriter
 
             return $copy->refresh();
         });
+    }
+
+    /**
+     * Make the product's "Also show in" categories the ones sent, in that
+     * order, without its main category. When only the main category changed,
+     * the current list is kept, less the new main one.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected function syncAdditionalCategories(Product $product, array $data): void
+    {
+        $before = $this->additionalCategoryNames($product);
+
+        $ids = array_key_exists('additional_category_ids', $data)
+            ? $this->ids((array) ($data['additional_category_ids'] ?? []))
+            : $product->additionalCategories()->pluck('categories.id')->map(static fn ($id): int => (int) $id)->all();
+
+        $ids = array_values(array_unique(array_filter(
+            $ids,
+            static fn (int $id): bool => $id !== (int) $product->category_id,
+        )));
+
+        $pivot = [];
+
+        foreach ($ids as $position => $id) {
+            $pivot[$id] = ['position' => $position];
+        }
+
+        $product->additionalCategories()->sync($pivot);
+        $after = $this->additionalCategoryNames($product);
+
+        // A pivot, so the product's own logging never sees it. A new
+        // product's categories are part of its creation.
+        if ($product->wasRecentlyCreated === false && $after !== $before) {
+            $this->audit->record(
+                ActivityLogName::Admin,
+                'categories_updated',
+                "Changed the categories {$product->name} is also shown in",
+                subject: $product,
+                changes: ['old' => ['additional_categories' => $before], 'attributes' => ['additional_categories' => $after]],
+            );
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function additionalCategoryNames(Product $product): array
+    {
+        return array_values($product->additionalCategories()->pluck('categories.name')->map(static fn ($name): string => (string) $name)->all());
     }
 
     /**
@@ -261,6 +315,12 @@ class ProductWriter
                     changes: ['old' => ['tags' => $before], 'attributes' => ['tags' => $after]],
                 );
             }
+        }
+
+        // Also re-checked when only the main category changes: a category
+        // cannot be the main one and an extra one at the same time.
+        if (array_key_exists('additional_category_ids', $data) || array_key_exists('category_id', $data)) {
+            $this->syncAdditionalCategories($product, $data);
         }
 
         if (array_key_exists('main_image_id', $data)) {

@@ -8,7 +8,8 @@ use Normalizer;
 
 /**
  * Builds the text a product is found by: its name, brand, category path,
- * tags, SKUs and option values, in one normalised string.
+ * the categories it is also shown in, tags, SKUs and option values, in one
+ * normalised string.
  *
  * Normalising here, once, is what lets search match however the shopper
  * typed: Bangla is brought to one Unicode form (the same word can be encoded
@@ -19,12 +20,19 @@ class SearchTextBuilder
 {
     public function build(Product $product): string
     {
+        // Fresh each time: the "Also show in" list may have just been changed.
+        $product->load('additionalCategories');
         $product->loadMissing(['brand', 'tags', 'variants.optionValues']);
 
         $parts = [$product->name, $product->brand?->name];
 
         foreach (Category::tree()->ancestorsAndSelf($product->category_id, ['name'])->pluck('name') as $name) {
             $parts[] = (string) $name;
+        }
+
+        // Also found under the categories it is "also shown in".
+        foreach ($product->additionalCategories as $category) {
+            $parts[] = (string) $category->name;
         }
 
         foreach ($product->tags as $tag) {

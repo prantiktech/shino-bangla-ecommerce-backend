@@ -60,7 +60,7 @@ class InventoryController extends Controller
 
         if ($request->filled('category_id')) {
             $query->whereIn('product_id', Product::query()
-                ->whereIn('category_id', Category::tree()->whereDescendantOrSelf($request->integer('category_id'))->select('id'))
+                ->listedIn(Category::selfAndDescendantIds($request->integer('category_id')))
                 ->select('id'));
         }
 

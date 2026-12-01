@@ -390,7 +390,7 @@ that prefix and keep their paths.
 | `DELETE` | `/api/v1/admin/option-types/{id}` | `products.update` | Delete one no product uses |
 | `GET` | `/api/v1/admin/products` | `products.view` | Products, drafts included, with filters |
 | `GET` | `/api/v1/admin/products/{id}` | `products.view` | One product, everything the edit form needs |
-| `POST` | `/api/v1/admin/products` | `products.create` | Create a product with its variants |
+| `POST` | `/api/v1/admin/products` | `products.create` | Create a product with its variants; `additional_category_ids` lists it under more categories |
 | `PUT` | `/api/v1/admin/products/{id}` | `products.update` | Edit; `variants` replaces the whole set |
 | `PATCH` | `/api/v1/admin/products/{id}/status` | `products.update` | `active`, `hidden` or `draft` |
 | `POST` | `/api/v1/admin/products/{id}/duplicate` | `products.create` | Copy into a new draft |
@@ -860,6 +860,13 @@ in sizes names its option type (Weight, Size...) and sends one variant per size
 with a `value` and optional `unit` (`"5"` + `"kg"`). The first variant is the
 default. `GET /admin/products/{id}` returns the same shape `PUT` accepts, so an
 edit form can be filled from one and sent to the other.
+
+**Categories of a product.** `category_id` is the product's **main** category:
+it decides VAT, the breadcrumb, related products and the category a sale is
+reported under, and hiding it hides the product. `additional_category_ids`
+(up to 10, "Also show in") only list the product under more categories - their
+pages, filters, counts and home sections. A category used only that way can be
+deleted; the links go with it.
 
 **Images** are uploaded first, then attached by `id` to whatever they belong to.
 The response carries a link per size - `thumb` (200px), `card` (600px) and

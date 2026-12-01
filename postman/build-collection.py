@@ -556,7 +556,7 @@ items.append(folder("13 · Back office · catalogue", [
 
     req("Products", "GET", "api/v1/admin/products", token=ADMIN, tests=ok(),
         desc="Includes drafts and hidden products, unlike the storefront. Filters: q, status, "
-             "category_id, brand_id, stock, flag."),
+             "category_id (main or \"also show in\", subcategories included), brand_id, stock, flag."),
     req("Create a product (sold in sizes)", "POST", "api/v1/admin/products", token=ADMIN,
         body={"name": "Fire Blanket", "category_id": "{{category_id}}",
               "short_description": "Glass fibre, for kitchen fires.",
@@ -569,7 +569,9 @@ items.append(folder("13 · Back office · catalogue", [
                    "cost_price": 130000, "stock": 18, "weight_grams": 1500}]},
         tests=save("new_product_id", "['data']['id']", 201),
         desc="For a product sold in one form: leave out `option_type_id` and send a single "
-             "variant with no `value`. Prices are poisha and **exclude VAT**."),
+             "variant with no `value`. Prices are poisha and **exclude VAT**. `category_id` is the "
+             "main category (VAT, breadcrumb, reports); optional `additional_category_ids` (up to 10) "
+             "also lists the product under those categories."),
     req("One product", "GET", "api/v1/admin/products/{{new_product_id}}", token=ADMIN, tests=ok(),
         desc="Returns the same shape PUT accepts, so an edit form fills from one and posts to "
              "the other."),

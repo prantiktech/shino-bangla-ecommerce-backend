@@ -11,6 +11,7 @@ use App\Models\Media;
 use App\Models\Product;
 use App\Services\Cache\CacheVersion;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The shape of the storefront catalogue - which categories and brands are
@@ -168,6 +169,71 @@ class CatalogIndex
     }
 
     /**
+     * How many shown products each visible category lists, its subcategories
+     * included.
+     *
+     * A product counts in its main category and in every "Also show in"
+     * category, and in all of their parents - but only once per category: one
+     * linked to both "Fire safety" and its child "Extinguishers" adds one to
+     * "Fire safety", not two. Visibility still follows the main category, as
+     * on the listing itself.
+     *
+     * @param  array<int, Category>  $visible  visible categories by id, in tree order
+     * @return array<int, int>
+     */
+    protected function productTotals(array $visible): array
+    {
+        /** @var array<int, int> $main product id => main category id */
+        $main = Product::query()
+            ->where('status', ProductStatus::Active)
+            ->whereIn('category_id', array_keys($visible))
+            // `NOT IN` is never true for NULL, so unbranded products need their own branch.
+            ->where(static fn ($query) => $query
+                ->whereNull('brand_id')
+                ->orWhereNotIn('brand_id', Brand::query()->where('is_active', false)->select('id')))
+            ->toBase()
+            ->pluck('category_id', 'id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        $placed = [];
+
+        foreach ($main as $productId => $categoryId) {
+            $placed[$productId] = [$categoryId];
+        }
+
+        $links = DB::table('category_product')
+            ->whereIn('category_id', array_keys($visible))
+            ->get(['product_id', 'category_id']);
+
+        foreach ($links as $link) {
+            if (isset($placed[(int) $link->product_id])) {
+                $placed[(int) $link->product_id][] = (int) $link->category_id;
+            }
+        }
+
+        $totals = [];
+
+        foreach ($placed as $categoryIds) {
+            $reached = [];
+
+            foreach ($categoryIds as $id) {
+                // Walk up to the root, stopping at a category already counted
+                // for this product: everything above it is counted too.
+                for (; $id !== null && isset($visible[$id]) && ! isset($reached[$id]); $id = $visible[$id]->parent_id) {
+                    $reached[$id] = true;
+                }
+            }
+
+            foreach (array_keys($reached) as $id) {
+                $totals[$id] = ($totals[$id] ?? 0) + 1;
+            }
+        }
+
+        return $totals;
+    }
+
+    /**
      * @return array<int, array<string, mixed>>
      */
     protected function buildCategories(): array
@@ -191,29 +257,7 @@ class CatalogIndex
             }
         }
 
-        $counts = Product::query()
-            ->where('status', ProductStatus::Active)
-            ->whereIn('category_id', array_keys($visible))
-            // `NOT IN` is never true for NULL, so unbranded products need their own branch.
-            ->where(static fn ($query) => $query
-                ->whereNull('brand_id')
-                ->orWhereNotIn('brand_id', Brand::query()->where('is_active', false)->select('id')))
-            ->toBase()
-            ->selectRaw('category_id, count(*) as aggregate')
-            ->groupBy('category_id')
-            ->pluck('aggregate', 'category_id');
-
-        // Tree order puts every child after its parent, so walking it
-        // backwards adds each subtree's total into its parent exactly once.
-        $totals = [];
-
-        foreach (array_reverse($visible, true) as $id => $category) {
-            $totals[$id] = ($totals[$id] ?? 0) + (int) ($counts[$id] ?? 0);
-
-            if ($category->parent_id !== null) {
-                $totals[$category->parent_id] = ($totals[$category->parent_id] ?? 0) + $totals[$id];
-            }
-        }
+        $totals = $this->productTotals($visible);
 
         $image = static fn (?Media $media): ?array => $media === null ? null : (new ImageResource($media))->resolve();
         $index = [];

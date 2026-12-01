@@ -187,6 +187,8 @@ class ProductImporter
         $validator = Validator::make($payload, ProductRules::rules($payload, $product?->id, $product === null), [
             'category_id.required' => 'Category is required.',
             'category_id.exists' => 'Category not found. Use an existing category\'s slug or exact name.',
+            'additional_category_ids.*.exists' => 'A category in "also_in" was not found. Use existing categories\' slugs or exact names, separated by commas.',
+            'additional_category_ids.max' => 'A product can be shown in at most '.ProductRules::MAX_ADDITIONAL_CATEGORIES.' more categories.',
         ]);
         $validator->after(static fn ($validator) => ProductRules::check($validator, $payload));
         $data = $validator->validate();
@@ -257,6 +259,15 @@ class ProductImporter
 
         if (($row['brand'] ?? '') !== '') {
             $payload['brand_id'] = $this->brandId($row['brand']);
+        }
+
+        // "Also show in" categories. Like `category`, an unknown one is sent
+        // as an id that cannot exist, so the row reports it.
+        if (($row['also_in'] ?? '') !== '') {
+            $payload['additional_category_ids'] = array_values(array_unique(array_map(
+                fn (string $reference): int => $this->categoryId($reference) ?? -1,
+                array_values(array_filter(array_map('trim', explode(',', $row['also_in'])), static fn (string $part): bool => $part !== '')),
+            )));
         }
 
         if (($row['tags'] ?? '') !== '') {

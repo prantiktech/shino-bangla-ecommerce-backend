@@ -29,7 +29,7 @@ class ProductExporter
         $writer->addRow(Row::fromValues(ProductColumns::HEADERS));
 
         $products
-            ->with(['category:id,slug', 'brand:id,slug', 'tags:id,name', 'option.optionType', 'variants.optionValues'])
+            ->with(['category:id,slug', 'additionalCategories', 'brand:id,slug', 'tags:id,name', 'option.optionType', 'variants.optionValues'])
             ->orderBy('id')
             ->chunkById(500, function ($chunk) use ($writer): void {
                 /** @var iterable<Product> $chunk */
@@ -109,6 +109,7 @@ class ProductExporter
             'short_description' => $product->short_description ?? '',
             'description' => $product->description ?? '',
             'tags' => $product->tags->pluck('name')->implode(', '),
+            'also_in' => $product->additionalCategories->pluck('slug')->implode(', '),
             'video_url' => $product->video_url ?? '',
             'featured' => $product->is_featured ? 'yes' : 'no',
             'trending' => $product->is_trending ? 'yes' : 'no',

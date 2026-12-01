@@ -62,7 +62,7 @@ class ProductPage
         $product = $this->catalog->visible()
             ->where('slug', $slug)
             ->with([
-                'brand', 'brand.logo', 'category:id,name,slug', 'tags:id,name,slug',
+                'brand', 'brand.logo', 'category:id,name,slug', 'additionalCategories', 'tags:id,name,slug',
                 'option.optionType', 'variants.optionValues', 'variants.image',
                 'mainImage', 'gallery', 'links:products.id',
             ])
@@ -103,6 +103,8 @@ class ProductPage
                 'slug' => $product->category->slug,
             ],
             'breadcrumbs' => $this->index->breadcrumbs($product->category_id),
+            // The other categories it is listed under ("Also show in"), hidden ones left out.
+            'also_in' => $this->alsoIn($product),
             'tags' => $product->tags->map(static fn ($tag): array => ['name' => $tag->name, 'slug' => $tag->slug])->values()->all(),
             'is_featured' => $product->is_featured,
             'is_trending' => $product->is_trending,
@@ -200,5 +202,22 @@ class ProductPage
             'compare_at' => $quote->compareAt,
             'discount_percent' => $quote->discountPercent(),
         ];
+    }
+
+    /**
+     * @return list<array{name: string, slug: string}>
+     */
+    protected function alsoIn(Product $product): array
+    {
+        $visible = $this->index->categories();
+        $also = [];
+
+        foreach ($product->additionalCategories as $category) {
+            if (isset($visible[$category->id])) {
+                $also[] = ['name' => (string) $category->name, 'slug' => (string) $category->slug];
+            }
+        }
+
+        return $also;
     }
 }

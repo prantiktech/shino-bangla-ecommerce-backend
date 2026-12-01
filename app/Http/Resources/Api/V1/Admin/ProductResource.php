@@ -31,6 +31,10 @@ class ProductResource extends JsonResource
             'category_id' => $this->category_id,
             'brand' => $this->whenLoaded('brand', fn () => $this->brand === null ? null : ['id' => $this->brand->id, 'name' => $this->brand->name]),
             'category' => $this->whenLoaded('category', fn () => $this->category === null ? null : ['id' => $this->category->id, 'name' => $this->category->name]),
+            // "Also show in": more categories the product is listed under. VAT, the breadcrumb and reports follow `category`.
+            'additional_category_ids' => $this->whenLoaded('additionalCategories', fn () => $this->additionalCategories->modelKeys()),
+            'additional_categories' => $this->whenLoaded('additionalCategories', fn () => $this->additionalCategories
+                ->map(static fn ($category): array => ['id' => $category->id, 'name' => $category->name])->values()->all()),
             'short_description' => $this->short_description,
             'description' => $this->description,
             'specifications' => $this->specifications ?? [],

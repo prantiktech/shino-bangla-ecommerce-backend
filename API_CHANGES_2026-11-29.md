@@ -16,12 +16,113 @@ Same as `API.md`:
 
 ## Contents
 
+- [Products in more than one category ("Also show in")](#product-additional-categories): **CHANGED** 2026-12-01 (`additional_category_ids`; listing, counts, `also_in`, spreadsheet `also_in` column)
 - [`POST /api/v1/admin/products`, `PUT /api/v1/admin/products/{product}`](#admin-products-description-images): **CHANGED** 2026-12-01 (images inside `description`)
 - [`POST /api/v1/checkout`, `POST /api/v1/checkout/quote`](#post-checkout): **CHANGED** 2026-11-30 (guest checkout)
 - [`POST /api/v1/business-applications`](#post-business-applications): **CHANGED** 2026-11-30 (B2B Request form, product picker)
 - [`GET /api/v1/admin/business-applications`, `/{id}`](#get-admin-business-applications): **CHANGED** 2026-11-30 (B2B Request fields)
 - [`PUT /api/v1/admin/customers/{customer}`](#put-admin-customers): **CHANGED** 2026-11-30 (block / unblock)
 - [`POST /api/v1/admin/orders/invoices`](#post-admin-orders-invoices): **NEW** 2026-11-29
+
+---
+
+<a id="product-additional-categories"></a>
+
+### Products in more than one category ("Also show in")
+
+**CHANGED** · 2026-12-01
+
+What changed: **a product can be listed under several categories.** It keeps one **main category** (`category_id`,
+unchanged) and can have up to 10 more, `additional_category_ids`. Nothing was removed or renamed: a client that never
+sends the new field works exactly as before.
+
+| | Main category (`category_id`) | Also show in (`additional_category_ids`) |
+| --- | --- | --- |
+| Listed on that category's page, filter, count and home sections (subcategories included) | Yes | Yes |
+| VAT rate | **Decides it** | No |
+| Breadcrumb and `category` on the product page, related products | Yes | No |
+| Accounting and reports "by category" | Yes (a sale counts once) | No |
+| Product hidden when the category is hidden | Yes | No: it is just not listed there |
+| Category can be deleted while products use it | No (`409 CATEGORY_NOT_EMPTY`) | Yes: the links are removed |
+
+#### `POST /api/v1/admin/products`, `PUT /api/v1/admin/products/{product}`
+
+Auth: token with permission `products.create` (POST) or `products.update` (PUT).
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `additional_category_ids` | No | Array of up to 10 category ids, no repeats, existing (not deleted) categories. The order is kept. The main category, if included, is dropped. `[]` or `null` removes them all |
+
+- Left out on `PUT`, the product keeps the ones it has.
+- If `category_id` changes to one of them, that one leaves the list.
+- Duplicating a product copies them.
+
+```http
+PUT /api/v1/admin/products/12
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{ "additional_category_ids": [5, 9] }
+```
+
+Response `200` (and `GET /admin/products/{id}`), new fields:
+```json
+{
+  "data": {
+    "id": 12,
+    "category_id": 4,
+    "category": { "id": 4, "name": "Hardware" },
+    "additional_category_ids": [5, 9],
+    "additional_categories": [
+      { "id": 5, "name": "Safety equipment" },
+      { "id": 9, "name": "Books" }
+    ]
+  }
+}
+```
+
+Response `422`: a deleted or unknown id, a repeat, or more than 10.
+```json
+{
+  "message": "The selected additional_category_ids.0 is invalid.",
+  "code": "VALIDATION_FAILED",
+  "request_id": "0f2d7c1e-6b9a-4f53-9d0e-3a8c5b7e21f4",
+  "errors": { "additional_category_ids.0": ["The selected additional_category_ids.0 is invalid."] }
+}
+```
+
+#### Other endpoints that now include linked products
+
+- `GET /api/v1/products?category={slug}` (the shop's category pages): products whose main **or** extra category is that
+  category or below it, each product once.
+- `GET /api/v1/categories`: `product_count` counts each product once per category, extra categories included.
+- `GET /api/v1/home`: category sections list linked products too.
+- `GET /api/v1/products/{slug}`: new `also_in: [{ "name", "slug" }]`, the extra categories that are visible. The
+  breadcrumb, `category` and `vat_rate_bp` still follow the main category.
+- `GET /api/v1/admin/products?category_id=`, `GET /api/v1/admin/inventory?category_id=`,
+  `GET /api/v1/admin/products/export?category_id=`: include linked products.
+- `GET /api/v1/admin/products`: new `additional_categories_count` per row.
+- `GET /api/v1/admin/categories`: new `linked_products_count` (products listed here whose main category is elsewhere).
+- Search also finds a product by its extra categories' names.
+
+#### Spreadsheet import and export
+
+A new last column, **`also_in`**: extra categories as slugs or exact names, separated by commas (`garden, kitchen`).
+
+- Export fills it.
+- On import, a filled cell sets the list. A blank cell, or a file without the column (made before it existed), leaves
+  the product's list as it is.
+- An unknown category fails the row with *"A category in "also_in" was not found..."*.
+
+**Frontend notes**
+
+- Product form: label the existing field "Main category" (it decides VAT and the breadcrumb). Add an "Also show in"
+  multi-select that sends `additional_category_ids`, with the main category left out.
+- Products list: show `additional_categories_count`, for example "Hardware · +2".
+- Shop: nothing needed. Category pages already filter by `category`; `also_in` can be shown on the product page if
+  wanted.
+
+<sub>End of products in more than one category · [back to contents](#contents)</sub>
 
 ---
 

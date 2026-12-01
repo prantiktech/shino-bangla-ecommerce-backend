@@ -27,6 +27,11 @@ use Illuminate\Validation\Validator;
 final class ProductRules
 {
     /**
+     * How many "Also show in" categories a product may have besides its main one.
+     */
+    public const int MAX_ADDITIONAL_CATEGORIES = 10;
+
+    /**
      * @param  array<string, mixed>  $input  the payload being validated
      * @param  int|null  $productId  the product being edited, null when creating
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -50,6 +55,10 @@ final class ProductRules
             'slug' => ['sometimes', 'nullable', 'string', 'max:180'],
             'brand_id' => ['sometimes', 'nullable', 'integer', Rule::exists('brands', 'id')->whereNull('deleted_at')],
             'category_id' => [$required, 'integer', Rule::exists('categories', 'id')->whereNull('deleted_at')],
+            // "Also show in": more categories to list the product under. The
+            // main category is dropped from this list if sent in it too.
+            'additional_category_ids' => ['sometimes', 'nullable', 'array', 'max:'.self::MAX_ADDITIONAL_CATEGORIES],
+            'additional_category_ids.*' => ['integer', 'distinct', Rule::exists('categories', 'id')->whereNull('deleted_at')],
             'short_description' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'description' => ['sometimes', 'nullable', 'string', 'max:200000'],
             'specifications' => ['sometimes', 'nullable', 'array', 'max:100'],
