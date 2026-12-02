@@ -14,6 +14,14 @@ use App\Services\Money\Money;
  * with `option` blank. Product-level columns are read from a product's first
  * row.
  *
+ * A product with several options (Color and Size) names them in `option`,
+ * `option_2` and `option_3`, and each row gives that variant's `value`,
+ * `value_2`... - one row per combination.
+ *
+ * `category` is the main category (VAT, breadcrumb, reports). `also_in` lists
+ * more categories to show the product under, as slugs or names separated by
+ * commas; left blank on an update, the product keeps the ones it has.
+ *
  * Money columns hold taka, the way people type prices (`3500` or `3500.50`),
  * not the poisha the API uses: a spreadsheet is edited by hand.
  */
@@ -30,6 +38,21 @@ final class ProductColumns
         'short_description', 'description', 'tags', 'video_url',
         'featured', 'trending', 'new_arrival', 'best_seller',
         'seo_title', 'seo_description', 'seo_keywords',
+        // Last, so files made before they existed keep their column order.
+        'also_in',
+        'option_2', 'value_2', 'unit_2',
+        'option_3', 'value_3', 'unit_3',
+    ];
+
+    /**
+     * The option columns: the first option, then the second and third.
+     *
+     * @var list<array{0: string, 1: string, 2: string}>
+     */
+    public const array OPTION_COLUMNS = [
+        ['option', 'value', 'unit'],
+        ['option_2', 'value_2', 'unit_2'],
+        ['option_3', 'value_3', 'unit_3'],
     ];
 
     /**

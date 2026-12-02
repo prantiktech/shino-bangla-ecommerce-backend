@@ -36,7 +36,7 @@ class ProductController extends Controller
      * @var list<string>
      */
     protected const array DETAIL = [
-        'brand', 'category', 'tags', 'option.optionType', 'variants.optionValues', 'variants.image',
+        'brand', 'category', 'additionalCategories', 'shippingCharges.zone', 'tags', 'option.optionType', 'options.optionType', 'options.values.image', 'variants.optionValues', 'variants.image',
         'mainImage', 'gallery', 'links',
     ];
 
@@ -55,7 +55,7 @@ class ProductController extends Controller
     {
         $query = Product::query()
             ->with(['brand:id,name', 'category:id,name', 'mainImage', 'defaultVariant:id,product_id,sku'])
-            ->withCount('variants')
+            ->withCount(['variants', 'additionalCategories'])
             ->withSum('variants', 'stock');
 
         if ($request->filled('q')) {
@@ -69,7 +69,7 @@ class ProductController extends Controller
         $query->when($request->filled('brand_id'), fn (Builder $query) => $query->where('brand_id', $request->integer('brand_id')));
 
         if ($request->filled('category_id')) {
-            $query->whereIn('category_id', Category::tree()->whereDescendantOrSelf($request->integer('category_id'))->select('id'));
+            $query->listedIn(Category::selfAndDescendantIds($request->integer('category_id')));
         }
 
         match ($request->string('stock')->toString()) {

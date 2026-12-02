@@ -55,14 +55,14 @@ class OrderStatusService
                 throw new InvalidOrderTransitionException($locked->status, $to);
             }
 
-            $order->forceFill(array_filter([
+            $order->forceFill([...array_filter([
                 'status' => $to,
                 // Kept from the first time: coming back off hold is not
                 // being confirmed again.
                 'confirmed_at' => $to === OrderStatus::Confirmed && $order->confirmed_at === null ? now() : null,
                 'delivered_at' => $to === OrderStatus::Delivered ? now() : null,
                 'cancelled_at' => $to === OrderStatus::Cancelled ? now() : null,
-            ], static fn (mixed $value): bool => $value !== null))->save();
+            ], static fn (mixed $value): bool => $value !== null), ...$this->handledFields($order, $actor)])->save();
 
             if ($to->releasesStock()) {
                 $this->releaseStock($order, $to, $actor);
@@ -131,7 +131,7 @@ class OrderStatusService
      */
     public function changePaymentStatus(Order $order, PaymentStatus $to, ?User $actor = null, ?string $note = null, ?int $amount = null): Order
     {
-        $change = DB::transaction(function () use ($order, $to, $amount): ?array {
+        $change = DB::transaction(function () use ($order, $to, $amount, $actor): ?array {
             // Locked so the gateway confirming a payment and somebody editing
             // the order at the same moment cannot each overwrite the other.
             $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
@@ -145,7 +145,7 @@ class OrderStatusService
                 return null;
             }
 
-            $order->forceFill(['payment_status' => $to, 'amount_paid' => $paidAfter])->save();
+            $order->forceFill(['payment_status' => $to, 'amount_paid' => $paidAfter, ...$this->handledFields($order, $actor)])->save();
 
             return ['status' => $from, 'paid' => $paidBefore];
         });
@@ -178,6 +178,22 @@ class OrderStatusService
         );
 
         return $order;
+    }
+
+    /**
+     * Who last handled the order, for the orders list: set when a member of
+     * staff makes the change, never by the customer on their own order or by
+     * the system (the gateway, the courier, an expiry).
+     *
+     * @return array{handled_by?: int, handled_at?: \Illuminate\Support\Carbon}
+     */
+    protected function handledFields(Order $order, ?User $actor): array
+    {
+        if ($actor === null || $actor->id === $order->user_id) {
+            return [];
+        }
+
+        return ['handled_by' => $actor->id, 'handled_at' => now()];
     }
 
     /**

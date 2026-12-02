@@ -16,6 +16,7 @@ use App\Models\Media;
 use App\Models\OptionType;
 use App\Models\Product;
 use App\Models\ProductImport;
+use App\Models\ProductOptionValue;
 use App\Models\ProductVariant;
 use App\Models\PurchaseEntry;
 use App\Models\Review;
@@ -128,6 +129,7 @@ class AppServiceProvider extends ServiceProvider
             'media' => Media::class,
             'option_type' => OptionType::class,
             'product' => Product::class,
+            'product_option_value' => ProductOptionValue::class,
             'product_variant' => ProductVariant::class,
             'product_import' => ProductImport::class,
             'purchase_entry' => PurchaseEntry::class,
@@ -260,11 +262,20 @@ class AppServiceProvider extends ServiceProvider
             (int) config('security.rate_limits.google')
         )->by('google:'.$request->ip()));
 
-        // Buy Now is the one way to order without an account, so it is capped
-        // both per mobile number and per host: a number cannot be used to
-        // place order after order, and one host cannot work through numbers.
+        // Ordering without an account (Buy Now, and the cart since 2026-11-30)
+        // is capped both per mobile number and per host: a number cannot be
+        // used to place order after order, and one host cannot work through
+        // numbers. A signed-in customer is counted as themselves - a cart
+        // checkout carries no phone number, and grouping them by an empty one
+        // would put every customer in one bucket.
         RateLimiter::for('guest-order', function (Request $request): array {
             $perMinute = (int) config('security.rate_limits.guest_order');
+            $user = $request->user();
+
+            if ($user !== null) {
+                return [Limit::perMinute($perMinute)->by('order-account:'.$user->getAuthIdentifier())];
+            }
+
             $phone = (string) $request->input('phone');
 
             return [

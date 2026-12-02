@@ -39,7 +39,7 @@ class DraftBuilder
      *
      * @throws EmptyCartException|VariantUnavailableException
      */
-    public function fromCart(Request $request, Cart $cart, User $customer, array $data): OrderDraft
+    public function fromCart(Request $request, Cart $cart, ?User $customer, array $data): OrderDraft
     {
         return $this->draft($request, $customer, $data, $this->cartLines($cart), OrderSource::Cart, $cart->coupon_code, $cart);
     }
@@ -208,7 +208,7 @@ class DraftBuilder
      * @param  array<string, mixed>  $typed
      * @return array<string, mixed>
      */
-    protected function snapshot(array $typed): array
+    public function snapshot(array $typed): array
     {
         $districtId = is_numeric($typed['district_id'] ?? null) ? (int) $typed['district_id'] : null;
         $district = $districtId === null ? null : Location::query()->with('parent')->find($districtId);

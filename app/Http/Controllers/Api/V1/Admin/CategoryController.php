@@ -33,7 +33,7 @@ class CategoryController extends Controller
             ->withDepth()
             ->defaultOrder()
             ->with('icon')
-            ->withCount('products')
+            ->withCount(['products', 'linkedProducts'])
             ->get();
 
         return CategoryResource::collection($categories);

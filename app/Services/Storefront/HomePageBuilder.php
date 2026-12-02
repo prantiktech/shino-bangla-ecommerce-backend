@@ -152,7 +152,7 @@ class HomePageBuilder
                 return [];
             }
 
-            $query->whereIn('category_id', $this->index->descendantIds((int) $categoryId));
+            $query->listedIn($this->index->descendantIds((int) $categoryId));
         }
 
         $flag = $section->type->productFlag();

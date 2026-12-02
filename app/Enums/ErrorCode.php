@@ -141,6 +141,9 @@ enum ErrorCode: string
     /** There is nothing to refund, or not that much. */
     case RefundNotPossible = 'REFUND_NOT_POSSIBLE';
 
+    /** The incomplete order has already become an order; it cannot be completed again. */
+    case IncompleteOrderConverted = 'INCOMPLETE_ORDER_CONVERTED';
+
     /** Not enough stock for the quantity asked for. `errors` lists what is available. */
     case InsufficientStock = 'INSUFFICIENT_STOCK';
 

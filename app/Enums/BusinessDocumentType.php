@@ -3,14 +3,16 @@
 namespace App\Enums;
 
 /**
- * The papers a business application carries. A trade licence may run to
- * several pages; each side of the national ID card is one file.
+ * The files a business application carries. B2B requests carry attachments
+ * (an item list, a drawing, photos); applications from the old wholesale form
+ * carried a trade licence and both sides of the national ID card.
  */
 enum BusinessDocumentType: string
 {
     case TradeLicense = 'trade_license';
     case NidFront = 'nid_front';
     case NidBack = 'nid_back';
+    case Attachment = 'attachment';
 
     public function label(): string
     {
@@ -18,6 +20,7 @@ enum BusinessDocumentType: string
             self::TradeLicense => 'Trade licence',
             self::NidFront => 'NID (front)',
             self::NidBack => 'NID (back)',
+            self::Attachment => 'Attachment',
         };
     }
 }

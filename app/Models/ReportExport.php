@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Enums\ExportStatus;
+use App\Enums\ReportType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -51,6 +53,39 @@ class ReportExport extends Model
     public function requestedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id')->withTrashed();
+    }
+
+    /**
+     * Whether the file carries a profit column. `filters.profit` records
+     * whether the person who asked held `profit.view`; files made before that
+     * flag existed were built with profit, so a missing flag counts as yes.
+     */
+    public function includesProfit(): bool
+    {
+        $type = ReportType::tryFrom($this->type);
+
+        return $type !== null && $type->showsProfit() && ($this->filters['profit'] ?? true) !== false;
+    }
+
+    /**
+     * Files without a profit column: what a reader lacking `profit.view` may
+     * list and download. Mirrors {@see includesProfit()}.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWithoutProfit(Builder $query): void
+    {
+        $profitTypes = array_values(array_map(
+            static fn (ReportType $type): string => $type->value,
+            array_filter(ReportType::cases(), static fn (ReportType $type): bool => $type->showsProfit()),
+        ));
+
+        // The JSON path goes on the underlying query: Larastan only knows the
+        // model's own columns, and `filters->profit` is a key inside one.
+        $query->where(static function (Builder $query) use ($profitTypes): void {
+            $query->whereNotIn('type', $profitTypes);
+            $query->getQuery()->orWhere('filters->profit', false);
+        });
     }
 
     public function isDownloadable(): bool

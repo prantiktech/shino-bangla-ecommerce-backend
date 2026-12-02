@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Http\Requests\Api\V1\Admin;
+
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class BulkInvoiceRequest extends FormRequest
+{
+    /**
+     * The most orders one PDF may hold.
+     */
+    public const MAX_ORDERS = 100;
+
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * `ids` is a JSON array of order ids in the body: `{"ids": [12, 15, 18]}`.
+     *
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        return [
+            'ids' => ['required', 'array', 'min:1', 'max:'.self::MAX_ORDERS],
+            'ids.*' => ['integer', 'distinct', Rule::exists('orders', 'id')],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'ids.required' => 'Select at least one order.',
+            'ids.array' => 'Send the order ids as a list.',
+            'ids.max' => 'Print at most '.self::MAX_ORDERS.' orders at a time.',
+            'ids.*.integer' => 'Each order id must be a number.',
+            'ids.*.distinct' => 'An order is listed more than once.',
+            'ids.*.exists' => 'Order :input does not exist.',
+        ];
+    }
+
+    /**
+     * The order ids, in the order they were sent.
+     *
+     * @return list<int>
+     */
+    public function orderIds(): array
+    {
+        /** @var list<int|string> $ids */
+        $ids = $this->validated('ids');
+
+        return array_map(intval(...), $ids);
+    }
+}

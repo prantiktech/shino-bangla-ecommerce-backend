@@ -29,7 +29,7 @@ class ProductExporter
         $writer->addRow(Row::fromValues(ProductColumns::HEADERS));
 
         $products
-            ->with(['category:id,slug', 'brand:id,slug', 'tags:id,name', 'option.optionType', 'variants.optionValues'])
+            ->with(['category:id,slug', 'additionalCategories', 'brand:id,slug', 'tags:id,name', 'options.optionType', 'variants.optionValues'])
             ->orderBy('id')
             ->chunkById(500, function ($chunk) use ($writer): void {
                 /** @var iterable<Product> $chunk */
@@ -86,7 +86,8 @@ class ProductExporter
      */
     protected function row(Product $product, ProductVariant $variant): array
     {
-        $value = $variant->optionValues->first();
+        $values = $variant->optionValues->values();
+        $value = $values->get(0);
 
         $cells = [
             'name' => $product->name,
@@ -94,7 +95,7 @@ class ProductExporter
             'category' => $product->category->slug ?? '',
             'brand' => $product->brand->slug ?? '',
             'status' => $product->status->value,
-            'option' => $product->option->optionType->name ?? '',
+            'option' => $product->options->get(0)?->optionType->name ?? '',
             'value' => $value->value ?? '',
             'unit' => $value->unit ?? '',
             'sku' => $variant->sku,
@@ -109,6 +110,7 @@ class ProductExporter
             'short_description' => $product->short_description ?? '',
             'description' => $product->description ?? '',
             'tags' => $product->tags->pluck('name')->implode(', '),
+            'also_in' => $product->additionalCategories->pluck('slug')->implode(', '),
             'video_url' => $product->video_url ?? '',
             'featured' => $product->is_featured ? 'yes' : 'no',
             'trending' => $product->is_trending ? 'yes' : 'no',
@@ -117,6 +119,12 @@ class ProductExporter
             'seo_title' => $product->seo_title ?? '',
             'seo_description' => $product->seo_description ?? '',
             'seo_keywords' => $product->seo_keywords ?? '',
+            'option_2' => $product->options->get(1)?->optionType->name ?? '',
+            'value_2' => $values->get(1)->value ?? '',
+            'unit_2' => $values->get(1)->unit ?? '',
+            'option_3' => $product->options->get(2)?->optionType->name ?? '',
+            'value_3' => $values->get(2)->value ?? '',
+            'unit_3' => $values->get(2)->unit ?? '',
         ];
 
         return array_map(static fn (string $header): string => $cells[$header], ProductColumns::HEADERS);

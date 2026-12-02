@@ -40,6 +40,7 @@ class ProductListResource extends JsonResource
             'is_best_seller' => $this->is_best_seller,
             'brand' => $this->whenLoaded('brand', fn () => $this->brand === null ? null : ['id' => $this->brand->id, 'name' => $this->brand->name]),
             'category' => $this->whenLoaded('category', fn () => $this->category === null ? null : ['id' => $this->category->id, 'name' => $this->category->name]),
+            'additional_categories_count' => $this->whenCounted('additionalCategories'),
             'image' => ImageResource::make($this->whenLoaded('mainImage')),
             'updated_at' => $this->updated_at?->toAtomString(),
         ];

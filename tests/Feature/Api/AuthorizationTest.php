@@ -115,7 +115,7 @@ class AuthorizationTest extends ApiTestCase
             // every permission on exactly one page, and none invented.
             ->assertJsonPath('data.*.permissions.*.name', PermissionName::values())
             ->assertJsonPath("data.{$ordersIndex}.label", 'Orders')
-            ->assertJsonPath("data.{$ordersIndex}.permissions.4", [
+            ->assertJsonPath("data.{$ordersIndex}.permissions.5", [
                 'name' => PermissionName::OrdersRefund->value,
                 'action' => 'refund',
                 'label' => 'Refund',

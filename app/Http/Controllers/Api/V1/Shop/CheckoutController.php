@@ -23,8 +23,9 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Turning the cart into an order. Signing in is required: only Buy Now takes
- * an order without an account.
+ * Turning the cart into an order, signed in or not. A visitor's cart is the
+ * one in `X-Cart-Token`; like Buy Now, they give a name, a mobile number and
+ * the address (owner's decision, 2026-11-30).
  *
  * Send an `Idempotency-Key` header with the order: if the connection drops and
  * the app retries, the same key returns the order already placed instead of
@@ -47,7 +48,7 @@ class CheckoutController extends Controller
      */
     public function quote(CheckoutQuoteRequest $request): CatalogArrayResource
     {
-        $customer = $this->authenticatedUser($request);
+        $customer = $this->customer($request);
         $cart = $this->cart($request, $customer);
 
         return new CatalogArrayResource($this->quotes->present(
@@ -72,7 +73,7 @@ class CheckoutController extends Controller
      */
     public function store(CheckoutRequest $request): JsonResponse
     {
-        $customer = $this->authenticatedUser($request);
+        $customer = $this->customer($request);
 
         // A retry is answered before the cart is looked at: the first request
         // emptied the cart, so resolving it again would fail with "no cart"
@@ -106,9 +107,12 @@ class CheckoutController extends Controller
      * on the client's side worth saying out loud rather than answering with
      * somebody's earlier order.
      *
+     * A visitor's retry must carry the same mobile number as well as the key:
+     * a key alone would hand anybody who learnt it that guest's order.
+     *
      * @throws IdempotencyConflictException
      */
-    protected function alreadyPlaced(Request $request, User $customer): ?Order
+    protected function alreadyPlaced(Request $request, ?User $customer): ?Order
     {
         $key = trim((string) $request->header('Idempotency-Key', ''));
 
@@ -116,10 +120,15 @@ class CheckoutController extends Controller
             return null;
         }
 
-        $order = Order::query()
-            ->where('idempotency_key', mb_substr($key, 0, 64))
-            ->forCustomer($customer)
-            ->first();
+        $query = Order::query()->where('idempotency_key', mb_substr($key, 0, 64));
+
+        if ($customer !== null) {
+            $query->forCustomer($customer);
+        } else {
+            $query->whereNull('user_id')->where('contact_phone', $request->string('phone')->toString());
+        }
+
+        $order = $query->first();
 
         if ($order !== null && $order->payment_method->value !== $request->input('payment_method')) {
             throw new IdempotencyConflictException;
@@ -132,13 +141,13 @@ class CheckoutController extends Controller
      * The district the delivery charge is worked out from: the one given, or
      * the one on the chosen address.
      */
-    protected function districtId(CheckoutQuoteRequest $request, User $customer): ?int
+    protected function districtId(CheckoutQuoteRequest $request, ?User $customer): ?int
     {
         if ($request->filled('district_id')) {
             return $request->integer('district_id');
         }
 
-        if ($request->filled('address_id')) {
+        if ($customer !== null && $request->filled('address_id')) {
             return $customer->addresses()->whereKey($request->integer('address_id'))->value('district_id');
         }
 
@@ -148,8 +157,15 @@ class CheckoutController extends Controller
     /**
      * @throws EmptyCartException
      */
-    protected function cart(Request $request, User $customer): Cart
+    protected function cart(Request $request, ?User $customer): Cart
     {
         return $this->carts->find($request, $customer) ?? throw new EmptyCartException;
+    }
+
+    protected function customer(Request $request): ?User
+    {
+        $user = $request->user();
+
+        return $user instanceof User ? $user : null;
     }
 }

@@ -41,6 +41,7 @@ use App\Http\Controllers\Api\V1\Admin\SettingController;
 use App\Http\Controllers\Api\V1\Admin\ShipmentController;
 use App\Http\Controllers\Api\V1\Admin\ShipmentScanController;
 use App\Http\Controllers\Api\V1\Admin\ShippingZoneController;
+use App\Http\Controllers\Api\V1\Admin\StaffOrderController;
 use App\Http\Controllers\Api\V1\Auth\AccessTokenController;
 use App\Http\Controllers\Api\V1\Auth\GoogleLoginController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
@@ -234,6 +235,21 @@ Route::prefix('buy-now')->name('buy-now.')->middleware('optional.auth')->group(f
 });
 
 /*
+ * Checkout: the cart as an order, signed in or not (owner's decision,
+ * 2026-11-30 - until then only Buy Now took guest orders). A visitor's cart is
+ * the one in `X-Cart-Token`, and they give a name, mobile number and address
+ * as for Buy Now. `Idempotency-Key` on the order makes a retried request
+ * return the order already placed instead of placing a second one.
+ */
+Route::middleware('optional.auth')->group(function (): void {
+    Route::post('checkout/quote', [CheckoutController::class, 'quote'])->name('checkout.quote');
+
+    Route::post('checkout', [CheckoutController::class, 'store'])
+        ->middleware('throttle:guest-order')
+        ->name('checkout.store');
+});
+
+/*
  * A cart or Buy Now form the customer has not ordered yet, so the shop can
  * ring them if they never do. Signed in or not; who they are comes from the
  * token.
@@ -378,13 +394,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
     Route::post('me/addresses', [AddressController::class, 'store'])->name('me.addresses.store');
     Route::put('me/addresses/{address}', [AddressController::class, 'update'])->whereNumber('address')->name('me.addresses.update');
     Route::delete('me/addresses/{address}', [AddressController::class, 'destroy'])->whereNumber('address')->name('me.addresses.destroy');
-
-    /*
-     * Checkout. `Idempotency-Key` on the order makes a retried request return
-     * the order already placed instead of placing a second one.
-     */
-    Route::post('checkout/quote', [CheckoutController::class, 'quote'])->name('checkout.quote');
-    Route::post('checkout', [CheckoutController::class, 'store'])->name('checkout.store');
 
     Route::get('me/orders', [OrderController::class, 'index'])->name('me.orders.index');
     Route::get('me/orders/{number}', [OrderController::class, 'show'])->name('me.orders.show');
@@ -813,6 +822,20 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:orders.view')
         ->name('orders.summary');
 
+    // Orders staff take by phone, Facebook or WhatsApp, placed for the
+    // customer. Before orders/{order}, which would otherwise take "variants".
+    Route::get('orders/variants', [StaffOrderController::class, 'variants'])
+        ->middleware('permission:orders.create')
+        ->name('orders.variants');
+
+    Route::post('orders/quote', [StaffOrderController::class, 'quote'])
+        ->middleware('permission:orders.create')
+        ->name('orders.quote');
+
+    Route::post('orders', [StaffOrderController::class, 'store'])
+        ->middleware('permission:orders.create')
+        ->name('orders.store');
+
     Route::get('orders/{order}', [AdminOrderController::class, 'show'])
         ->middleware('permission:orders.view')
         ->whereNumber('order')
@@ -827,6 +850,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:orders.update')
         ->whereNumber('order')
         ->name('orders.payment');
+
+    // Where it goes, when the customer rings with a new address.
+    Route::patch('orders/{order}/address', [AdminOrderController::class, 'updateAddress'])
+        ->middleware('permission:orders.update')
+        ->whereNumber('order')
+        ->name('orders.address');
 
     /*
      * The shipment screen's scanners: the invoice barcode carries the order
@@ -860,6 +889,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:fraud.view')
         ->whereNumber('order')
         ->name('orders.fraud-check.provider');
+
+    Route::post('orders/invoices', [AdminOrderController::class, 'invoices'])
+        ->middleware('permission:orders.view')
+        ->name('orders.invoices');
 
     Route::get('orders/{order}/invoice', [AdminOrderController::class, 'invoice'])
         ->middleware('permission:orders.view')
@@ -1255,6 +1288,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->middleware('permission:incomplete-orders.update')
         ->whereNumber('incompleteOrder')
         ->name('incomplete-orders.update');
+
+    Route::post('incomplete-orders/{incompleteOrder}/complete', [AdminIncompleteOrderController::class, 'complete'])
+        ->middleware('permission:incomplete-orders.update')
+        ->whereNumber('incompleteOrder')
+        ->name('incomplete-orders.complete');
 
     Route::get('activity-log', [ActivityLogController::class, 'index'])
         ->middleware('permission:activity-log.view')

@@ -77,7 +77,7 @@ class ProductCatalog
             $category = $this->index->categoryBySlug($filters->category);
             $category === null
                 ? $query->whereRaw('1 = 0')
-                : $query->whereIn('category_id', $this->index->descendantIds((int) $category['id']));
+                : $query->listedIn($this->index->descendantIds((int) $category['id']));
         }
 
         if ($filters->brands !== []) {

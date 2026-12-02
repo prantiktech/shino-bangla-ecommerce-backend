@@ -75,6 +75,7 @@ class PlaceOrder
                 $draft->districtId,
                 $draft->contactPhone,
                 strictCoupon: true,
+                shippingOverride: $draft->shippingCharge,
             );
 
             $order = $this->write($draft, $quote);
@@ -111,6 +112,7 @@ class PlaceOrder
         $order->forceFill([
             'number' => $this->numbers->next(),
             'user_id' => $draft->customer?->id,
+            'placed_by' => $draft->placedBy?->id,
             'is_guest' => $draft->customer === null,
             'account_type' => $draft->customer->account_type ?? AccountType::Retail,
             'customer_group_id' => $group->id,
@@ -158,13 +160,14 @@ class PlaceOrder
         foreach ($quote['items'] as $item) {
             $variant = $variants[$item['variant_id']];
             $product = $variant->product;
-            $value = $variant->relationLoaded('optionValues') ? $variant->optionValues->first() : null;
+            // "Red / 6 mm": every option the variant is made of, copied onto the order.
+            $label = $variant->relationLoaded('optionValues') ? $variant->optionLabel() : null;
 
             $order->items()->save(new OrderItem([
                 'product_id' => $product?->id,
                 'product_variant_id' => $variant->id,
                 'product_name' => $product->name ?? $variant->sku,
-                'variant_label' => $value?->label(),
+                'variant_label' => $label,
                 'sku' => $variant->sku,
                 'image_url' => $product?->mainImage?->url,
                 'quantity' => $item['quantity'],
@@ -182,8 +185,8 @@ class PlaceOrder
         $order->history()->create([
             'from_status' => null,
             'to_status' => OrderStatus::Pending,
-            'note' => 'Order placed',
-            'user_id' => $draft->customer?->id,
+            'note' => $draft->historyNote ?? 'Order placed',
+            'user_id' => $draft->placedBy->id ?? $draft->customer?->id,
         ]);
 
         return $order->refresh();

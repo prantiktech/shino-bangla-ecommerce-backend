@@ -49,7 +49,7 @@ class RecordIncompleteOrderRequest extends FormRequest
         $signedIn = $this->user() !== null;
 
         return [
-            'source' => ['required', Rule::enum(OrderSource::class)],
+            'source' => ['required', Rule::enum(OrderSource::class)->only([OrderSource::Cart, OrderSource::BuyNow])],
 
             'items' => ['present', 'array', 'max:50'],
             'items.*' => ['array:variant_id,quantity'],

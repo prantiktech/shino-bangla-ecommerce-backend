@@ -19,17 +19,18 @@ class CheckoutQuoteRequest extends FormRequest
 
     /**
      * Either `address_id` or `district_id` fixes the delivery charge; without
-     * one, the quote comes back with no delivery line.
+     * one, the quote comes back with no delivery line. Visitors have no saved
+     * addresses, so they send `district_id`.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
-            'address_id' => [
+            'address_id' => $this->user() === null ? ['prohibited'] : [
                 'sometimes',
                 'integer',
-                Rule::exists('addresses', 'id')->where('user_id', $this->user()?->id)->whereNull('deleted_at'),
+                Rule::exists('addresses', 'id')->where('user_id', $this->user()->id)->whereNull('deleted_at'),
             ],
             'district_id' => ['sometimes', 'integer', Rule::exists('locations', 'id')->where('level', 'district')],
         ];

@@ -11,13 +11,16 @@ use App\Models\IncompleteOrder;
 use App\Models\User;
 use App\Services\IncompleteOrders\IncompleteOrderService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Carts and Buy Now forms customers filled in but never ordered, for staff to
  * ring and make the sale. Reading needs `incomplete-orders.view`; marking one
- * as called, or writing a note, `incomplete-orders.update`.
+ * as called, writing a note, correcting the customer's details or completing
+ * it as an order, `incomplete-orders.update`.
  */
 class IncompleteOrderController extends Controller
 {
@@ -88,8 +91,9 @@ class IncompleteOrderController extends Controller
     }
 
     /**
-     * Mark it `contacted` (or back to `open`), write a note, or both. An
-     * empty note clears it. A converted one keeps its status.
+     * Mark it `contacted` (or back to `open`), write a note, correct the
+     * customer's `name`, `phone`, `email`, `address` or `note` - any of them.
+     * An empty note clears it. A converted one keeps its status and details.
      */
     public function update(UpdateIncompleteOrderRequest $request, IncompleteOrder $incompleteOrder): IncompleteOrderResource
     {
@@ -99,9 +103,29 @@ class IncompleteOrderController extends Controller
             IncompleteOrderStatus::tryFrom($request->string('status')->toString()),
             $request->filled('admin_note') ? $request->string('admin_note')->toString() : null,
             $request->has('admin_note'),
+            $request->details(),
         );
 
         return new IncompleteOrderResource($incompleteOrder->refresh()->load($this->relations()));
+    }
+
+    /**
+     * Place the order for the customer after speaking to them: cash on
+     * delivery, today's prices, the delivery charge for their district. It
+     * then appears in the order list as Pending, like any other order.
+     *
+     * Needs a name, mobile number, address and district on the record. A
+     * blocked number is refused (`CUSTOMER_BLOCKED`), a product gone off sale
+     * too (`VARIANT_UNAVAILABLE`), and completing one that is already an order
+     * gives `INCOMPLETE_ORDER_CONVERTED`.
+     */
+    public function complete(Request $request, IncompleteOrder $incompleteOrder): JsonResponse
+    {
+        $this->service->complete($incompleteOrder, $this->authenticatedUser($request));
+
+        return (new IncompleteOrderResource($incompleteOrder->refresh()->load($this->relations())))
+            ->response()
+            ->setStatusCode(Response::HTTP_CREATED);
     }
 
     /**

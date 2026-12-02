@@ -23,14 +23,20 @@ use Illuminate\Support\Facades\DB;
  *
  * Each report comes back as columns plus rows, so the JSON endpoint and the
  * spreadsheet writer share one definition and cannot disagree.
+ *
+ * Profit columns are dropped for readers without `profit.view`: from the
+ * columns, every row and the totals, so a file cannot carry them either.
  */
 class ReportBuilder
 {
+    /** Columns that state profit; see {@see ReportType::showsProfit()}. */
+    public const array PROFIT_COLUMNS = ['margin'];
+
     /**
      * @param  array<string, mixed>  $filters
      * @return array{type: string, label: string, columns: list<array{key: string, label: string, type: string}>, rows: list<array<string, mixed>>, totals: array<string, mixed>, range: array<string, string|null>}
      */
-    public function build(ReportType $type, Carbon $from, Carbon $to, array $filters = []): array
+    public function build(ReportType $type, Carbon $from, Carbon $to, array $filters = [], bool $withProfit = true): array
     {
         [$columns, $rows, $totals] = match ($type) {
             ReportType::Sales => $this->sales($from, $to),
@@ -42,6 +48,15 @@ class ReportBuilder
             ReportType::Tax => $this->tax($from, $to),
             ReportType::Revenue => $this->revenue($from, $to),
         };
+
+        if (! $withProfit) {
+            $columns = array_values(array_filter(
+                $columns,
+                static fn (array $column): bool => ! in_array($column['key'], self::PROFIT_COLUMNS, true),
+            ));
+            $rows = array_map(static fn (array $row): array => array_diff_key($row, array_flip(self::PROFIT_COLUMNS)), $rows);
+            $totals = array_diff_key($totals, array_flip(self::PROFIT_COLUMNS));
+        }
 
         return [
             'type' => $type->value,

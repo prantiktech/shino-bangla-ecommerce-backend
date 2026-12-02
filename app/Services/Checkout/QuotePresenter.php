@@ -22,6 +22,7 @@ class QuotePresenter
 
     /**
      * @param  list<array{variant: ProductVariant, quantity: int}>  $lines
+     * @param  int|null  $shippingOverride  a delivery charge staff agreed, in place of the zone's rate
      * @return array<string, mixed>
      */
     public function present(
@@ -30,8 +31,16 @@ class QuotePresenter
         ?string $couponCode = null,
         ?int $districtId = null,
         ?string $phone = null,
+        ?int $shippingOverride = null,
     ): array {
-        $quote = $this->quotes->build($lines, $customer, $couponCode, $districtId, $phone ?? $customer?->phone);
+        $quote = $this->quotes->build(
+            $lines,
+            $customer,
+            $couponCode,
+            $districtId,
+            $phone ?? $customer?->phone,
+            shippingOverride: $shippingOverride,
+        );
 
         $variants = [];
 
@@ -50,7 +59,7 @@ class QuotePresenter
                 'product_id' => $product?->id,
                 'name' => $product->name ?? $variant->sku,
                 'slug' => $product?->slug,
-                'label' => $variant->relationLoaded('optionValues') ? $variant->optionValues->first()?->label() : null,
+                'label' => $variant->relationLoaded('optionValues') ? $variant->optionLabel() : null,
                 'sku' => $variant->sku,
                 'quantity' => $item['quantity'],
                 'unit_price' => $item['unit_price'],

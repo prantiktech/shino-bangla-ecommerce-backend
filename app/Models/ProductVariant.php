@@ -89,13 +89,32 @@ class ProductVariant extends Model
     }
 
     /**
-     * The option values that make this variant what it is. At most one today.
+     * The option values that make this variant what it is: one per option the
+     * product offers (none for a product sold in one form), in the order the
+     * product lists its options - Color before Size.
      *
      * @return BelongsToMany<ProductOptionValue, $this>
      */
     public function optionValues(): BelongsToMany
     {
-        return $this->belongsToMany(ProductOptionValue::class, 'variant_option_values');
+        return $this->belongsToMany(ProductOptionValue::class, 'variant_option_values')
+            ->orderBy(
+                ProductOption::query()
+                    ->select('position')
+                    ->whereColumn('product_options.id', 'product_option_values.product_option_id'),
+            )
+            ->orderBy('product_option_values.id');
+    }
+
+    /**
+     * What the variant is, as a shopper reads it: "Red / 6 mm", "5 kg". Null
+     * for a product sold in one form. Loads the values if they are not.
+     */
+    public function optionLabel(): ?string
+    {
+        $labels = $this->optionValues->map(static fn (ProductOptionValue $value): string => $value->label())->filter()->values();
+
+        return $labels->isEmpty() ? null : $labels->implode(' / ');
     }
 
     /**

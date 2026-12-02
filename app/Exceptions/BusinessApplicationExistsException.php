@@ -14,7 +14,7 @@ class BusinessApplicationExistsException extends ApiException
     public function __construct()
     {
         parent::__construct(
-            'An application from this mobile number is already being reviewed. We will be in touch.',
+            'A request from this mobile number is already being reviewed. We will be in touch.',
             ErrorCode::BusinessApplicationExists,
             Response::HTTP_CONFLICT,
         );

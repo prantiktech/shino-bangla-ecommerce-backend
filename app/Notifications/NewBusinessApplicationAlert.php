@@ -9,8 +9,8 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Tells staff a business has applied. The documents are not attached: an
- * identity card has no business sitting in a mailbox.
+ * Tells staff a B2B request has come in. The files are not attached: they
+ * stay on the private disk, opened through the back office.
  */
 class NewBusinessApplicationAlert extends Notification implements ShouldQueue
 {
@@ -32,11 +32,25 @@ class NewBusinessApplicationAlert extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         $application = $this->application;
+        $who = $application->business_name !== null
+            ? "{$application->contact_name} ({$application->business_name})"
+            : $application->contact_name;
 
-        return (new MailMessage)
-            ->subject("New business application: {$application->business_name}")
-            ->line("{$application->business_name} ({$application->business_type->label()}) has applied to buy wholesale.")
-            ->line("Contact: {$application->contact_name}, {$application->phone}".($application->email !== null ? ", {$application->email}" : '').'.')
-            ->line('Review it and its documents under Business applications in the back office.');
+        $mail = (new MailMessage)
+            ->subject('New B2B request: '.($application->business_name ?? $application->contact_name))
+            ->line("{$who} has asked for a quotation.")
+            ->line("Contact: {$application->phone}".($application->email !== null ? ", {$application->email}" : '').'.');
+
+        $picked = $application->products()->pluck('product_name')->all();
+
+        if ($picked !== []) {
+            $mail->line('Products: '.mb_strimwidth(implode(', ', $picked), 0, 300, '...'));
+        }
+
+        if ($application->interested_in !== null) {
+            $mail->line('Details: '.mb_strimwidth($application->interested_in, 0, 300, '...'));
+        }
+
+        return $mail->line('Review it and its files under Business applications in the back office.');
     }
 }

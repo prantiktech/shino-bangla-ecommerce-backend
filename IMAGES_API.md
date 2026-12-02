@@ -5,7 +5,7 @@ brand images, home page banners, review photos, and the store logo and
 favicon. It explains how to set up the server so they are served, how the back
 office uploads them, and what the shop receives when it loads a product.
 [Section 9](#9-other-uploads) covers the two uploads that are not images: the
-product spreadsheet import and the wholesale application documents.
+product spreadsheet import and the B2B Request form's attachments.
 
 `API.md` has the generated reference for every endpoint mentioned here.
 
@@ -265,6 +265,7 @@ A file that is not really an image (renamed, corrupt) is refused with `422`.
 | Product main image | `POST/PUT /admin/products` | `main_image_id` | one id |
 | Product gallery | same | `gallery_image_ids` | ordered array of ids, max 50 |
 | Variant image | same, inside `variants[]` | `variants.*.image_id` | one id |
+| Option value picture (e.g. Red) | same, inside `options[0].values[]` | `options.0.values.*.image_id` | one id; first option only |
 | Category icon | `POST/PUT /admin/categories` | `icon_image_id` | one id |
 | Category banner | same | `banner_image_id` | one id |
 | Brand logo | `POST/PUT /admin/brands` | `logo_image_id` | one id |
@@ -281,6 +282,17 @@ When saving:
 - **One image belongs to one record.** Sending an id already used by another
   product is refused with `422`: *"That image does not exist or is already used
   elsewhere. Upload it again."* To use the same picture twice, upload it twice.
+
+**Pictures inside a product's description** (since 2026-12-01). Upload the
+picture, then write it into the `description` HTML as `<img src="{url}">` with
+the `url` the upload returned. There is no id field: when the product is saved,
+every upload its description shows is attached to it (collection
+`description`), so it is never cleaned up as unused. Take it out of the text and
+save, and it is released and cleaned up a day later. Pictures from other
+websites stay in the text untouched; an upload that already belongs to another
+record stays with that record. Image addresses must be `https` on the live site.
+This applies to products only: pages, FAQs and newsletters do not keep pictures
+placed in their text yet.
 
 ### 3.3 Delete
 
@@ -595,7 +607,7 @@ expenses.
 | What | Endpoint | Who | File types | Limit |
 |---|---|---|---|---|
 | Product import | `POST /api/v1/admin/product-imports` | staff with `products.import` | `.xlsx`, or `.csv` in UTF-8 | 20 MB, 20,000 rows |
-| Wholesale application | `POST /api/v1/business-applications` | anyone, signed in or not | JPG, PNG, WebP or PDF | 4 MB per file, 5 files |
+| B2B Request (quotation) | `POST /api/v1/business-applications` | anyone, signed in or not | PDF, DOC, DOCX, JPG, PNG or WebP | 10 MB per file, 5 files |
 
 Neither gets a public link, and neither goes through the image pipeline: the
 files are kept exactly as uploaded, on the API's private storage
@@ -704,43 +716,43 @@ That is the first thing to check when an import never finishes.
 Product images are not part of the spreadsheet. Upload them afterwards with
 the bulk upload by SKU ([section 3.4](#34-bulk-upload-by-sku)).
 
-### 9.2 Wholesale (business) application (shop)
+### 9.2 B2B Request (quotation) form (shop)
 
-A public form where a business applies to buy wholesale. The details and the
-documents are sent **together, in one multipart request**. There is no
+The storefront's **B2B Request** form (`/wholesale`; until 2026-11-30 a
+wholesale application with trade licence and NID). The details and any
+attachments are sent **together, in one multipart request**. There is no
 separate upload step and no media id.
 
 ```
 POST /api/v1/business-applications
 Content-Type: multipart/form-data
-Authorization: optional (a signed-in customer's application is linked to their account)
+Authorization: optional (a signed-in customer's request is linked to their account)
 ```
 
-| Document field | Rules |
+| File field | Rules |
 |---|---|
-| `trade_license[]` | required, 1 to 3 files. A single `trade_license` file is accepted too. |
-| `nid_front` | required, one file: front of the national ID card |
-| `nid_back` | required, one file: back of the national ID card |
+| `attachments[]` | optional, up to 5 files (an item list, BOQ, drawing, photos). A single `attachments` file is accepted too. |
 
-Each file: JPG, PNG, WebP or PDF, max 4 MB. Five files at 4 MB fit inside the
-server's 25 MB request limit.
+Each file: PDF, Word (DOC, DOCX) or an image (JPG, PNG, WebP), max 10 MB.
+Five files at 10 MB fit inside the server's 55 MB request limit
+(`DEPLOYMENT.md`: `post_max_size` and nginx `client_max_body_size`).
 
 The text fields go in the same `FormData`:
 
-- **Required:** `business_name`, `business_type`, `trade_license_number`,
-  `business_address`, `district_id`, `contact_name`, `phone`.
-- **Optional:** `bin_tin`, `interested_in`, `designation`, `email`,
-  `alternate_phone`, `message`.
+- **Required:** `contact_name`, `phone`, and what they want: `product_ids[]`
+  (up to 20 products picked from the shop) and/or `interested_in` (written
+  details).
+- **Optional:** `business_name` (company), `email`, `message`.
 - **`website`** is a hidden trap for bots. Render it hidden, or not at all,
   and never fill it; a request where it has a value is refused.
 
 ```ts
 const body = new FormData();
-body.append('business_name', form.businessName);
+body.append('contact_name', form.name);
+body.append('phone', form.phone);
+form.products.forEach((p) => body.append('product_ids[]', String(p.id)));
 // ...the other text fields
-form.tradeLicense.forEach((file) => body.append('trade_license[]', file));
-body.append('nid_front', form.nidFront);
-body.append('nid_back', form.nidBack);
+form.attachments.forEach((file) => body.append('attachments[]', file));
 
 const res = await fetch(`${API}/api/v1/business-applications`, {
   method: 'POST', headers: { Accept: 'application/json' }, body,
@@ -750,26 +762,30 @@ const res = await fetch(`${API}/api/v1/business-applications`, {
 Response `201`:
 
 ```json
-{ "data": { "id": 8, "message": "Thank you. We have received your application and will be in touch." } }
+{ "data": { "id": 8, "message": "Thank you. We have received your request and will be in touch." } }
 ```
 
+- `422`: a field or file is wrong; file errors are keyed `attachments.<n>`
+  ("Use a PDF, Word (DOC, DOCX) or image (JPG, PNG, WebP) file.", "Each file
+  must be 10 MB or smaller."), and "Attach at most 5 files." on `attachments`.
 - `409` with code `BUSINESS_APPLICATION_EXISTS`: this mobile number already
-  has an application being dealt with.
-- `429`: rate limited, 5 applications per hour per IP.
-- Check the file types and sizes in the browser before sending, so a customer
-  is not told a file is too big only after uploading 20 MB.
+  has a request being dealt with.
+- `429`: rate limited, 5 requests per hour per IP.
+- Check the file types, sizes and count in the browser before sending, so a
+  customer is not told a file is too big only after uploading 50 MB. Check
+  Word files by extension: browsers often give them an empty type.
 
-**Opening the documents in the back office.**
+**Opening the files in the back office.**
 `GET /api/v1/admin/business-applications/{id}` (permission
-`business-applications.view`) lists the application's `documents`:
+`business-applications.view`) lists the request's `documents`:
 
 ```json
 "documents": [
   {
     "id": 21,
-    "type": "trade_license",
-    "label": "Trade licence",
-    "original_name": "licence.pdf",
+    "type": "attachment",
+    "label": "Attachment",
+    "original_name": "boq.pdf",
     "mime_type": "application/pdf",
     "size_bytes": 812345,
     "url": "https://api.yourdomain.com/api/v1/admin/business-applications/8/documents/21"
@@ -777,15 +793,16 @@ Response `201`:
 ]
 ```
 
-That `url` is an API endpoint, not a public file. It **needs the bearer
-token**, so it cannot be put straight into `<img src>`, `<iframe>` or
-`<a href>`. Fetch it with the token and show the result (9.3). Every opening
-is recorded in the activity log, and deleting the application erases the
-files.
+Older applications carry `trade_license`, `nid_front` and `nid_back`
+documents instead. That `url` is an API endpoint, not a public file. It
+**needs the bearer token**, so it cannot be put straight into `<img src>`,
+`<iframe>` or `<a href>`. Fetch it with the token and show the result (9.3);
+a Word file downloads rather than opening in the browser. Every opening is
+recorded in the activity log, and deleting the request erases the files.
 
 ### 9.3 Showing or saving a file that needs the token
 
-The import template, the product export and the application documents are all
+The import template, the product export and the B2B Request files are all
 behind the bearer token. Fetch them, then hand the browser a temporary link:
 
 ```ts

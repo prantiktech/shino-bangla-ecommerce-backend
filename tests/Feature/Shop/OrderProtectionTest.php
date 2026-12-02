@@ -216,6 +216,71 @@ class OrderProtectionTest extends ApiTestCase
         $this->assertSame(0, Order::query()->count());
     }
 
+    public function test_blocking_a_customer_also_refuses_guest_orders_from_their_number(): void
+    {
+        $customer = User::factory()->customer()->withPhone(self::PHONE)->create();
+        $token = $this->staff(PermissionName::CustomersUpdate);
+
+        $this->withToken($token)
+            ->putJson(route('api.v1.admin.customers.update', $customer->id), ['is_active' => false])
+            ->assertOk()
+            ->assertJsonPath('data.is_active', false);
+
+        $this->asFreshRequest()->withoutToken()
+            ->postJson(route('api.v1.buy-now.store'), $this->buyNow())
+            ->assertForbidden()
+            ->assertJsonPath('code', 'CUSTOMER_BLOCKED');
+
+        // A number staff had vouched for does not outweigh the blocked account.
+        ContactRule::query()->forceCreate(['type' => ContactRuleType::Phone, 'value' => self::PHONE, 'rule' => ContactRuleKind::Trusted]);
+
+        $this->postJson(route('api.v1.buy-now.store'), $this->buyNow())
+            ->assertForbidden()
+            ->assertJsonPath('code', 'CUSTOMER_BLOCKED');
+
+        $this->assertSame(2, Activity::query()->where('event', 'order_refused')->count());
+
+        // Anyone else still orders.
+        $this->postJson(route('api.v1.buy-now.store'), $this->buyNow(['phone' => '01812345678']))->assertCreated();
+
+        // Unblocking lets the number order again, and leaves staff's own rule alone.
+        $this->withToken($token)
+            ->putJson(route('api.v1.admin.customers.update', $customer->id), ['is_active' => true])
+            ->assertOk();
+
+        $this->asFreshRequest()->withoutToken()
+            ->postJson(route('api.v1.buy-now.store'), $this->buyNow())
+            ->assertCreated();
+
+        $this->assertSame(1, ContactRule::query()->count());
+    }
+
+    public function test_a_number_from_a_blocked_customers_own_orders_is_refused_too(): void
+    {
+        // Signed up by email, so the account itself has no mobile number.
+        $customer = User::factory()->customer()->create();
+
+        $this->withToken($this->tokenFor($customer))
+            ->postJson(route('api.v1.buy-now.store'), $this->buyNow())
+            ->assertCreated();
+
+        $customer->forceFill(['is_active' => false])->save();
+
+        $this->asFreshRequest()->withoutToken()
+            ->postJson(route('api.v1.buy-now.store'), $this->buyNow())
+            ->assertForbidden()
+            ->assertJsonPath('code', 'CUSTOMER_BLOCKED');
+
+        $this->assertSame(1, Order::query()->count());
+    }
+
+    public function test_a_deactivated_staff_members_number_is_not_blocked(): void
+    {
+        User::factory()->withPermissions(PermissionName::OrdersView)->withPhone(self::PHONE)->inactive()->create();
+
+        $this->postJson(route('api.v1.buy-now.store'), $this->buyNow())->assertCreated();
+    }
+
     public function test_staff_manage_blocked_and_trusted_numbers(): void
     {
         $token = $this->staff(PermissionName::FraudView, PermissionName::FraudUpdate);

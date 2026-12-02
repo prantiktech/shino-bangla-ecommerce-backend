@@ -8,15 +8,19 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Admin\BulkInvoiceRequest;
 use App\Http\Requests\Api\V1\Admin\MarkOrderPaidRequest;
 use App\Http\Requests\Api\V1\Admin\OrderSummaryRequest;
+use App\Http\Requests\Api\V1\Admin\UpdateOrderAddressRequest;
 use App\Http\Requests\Api\V1\Admin\UpdateOrderStatusRequest;
 use App\Http\Resources\Api\V1\Admin\OrderListResource;
 use App\Http\Resources\Api\V1\Admin\OrderResource;
 use App\Http\Resources\Api\V1\Admin\OrderSummaryResource;
 use App\Models\Order;
 use App\Services\Analytics\OrderSummary;
+use App\Services\Orders\BulkInvoiceRenderer;
 use App\Services\Orders\InvoiceRenderer;
+use App\Services\Orders\OrderAddressService;
 use App\Services\Orders\OrderStatusService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -39,20 +43,24 @@ class OrderController extends Controller
         protected OrderStatusService $statuses,
         protected InvoiceRenderer $invoices,
         protected OrderSummary $summary,
+        protected BulkInvoiceRenderer $bulkInvoices,
+        protected OrderAddressService $addresses,
     ) {}
 
     /**
      * The order list, newest first. Requires `orders.view`.
      *
-     * Filters: `status`, `payment_status`, `payment_method`, `source`,
-     * `customer_id`, `zone_id` (delivery zone), `from` and `to` (dates),
+     * Filters: `status`, `payment_status`, `payment_method`, `source`
+     * (`staff` = placed from the admin panel), `placed_by` (the staff member
+     * who placed it), `handled_by` (the staff member who last changed its
+     * status or payment), `customer_id`, `zone_id` (delivery zone), `from` and `to` (dates),
      * `product` (a product name or SKU on the order), `courier` (the courier
      * it was sent with), and `q` - an order number, a mobile number or a
      * customer's name.
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Order::query()->withCount('items')->with('shipment');
+        $query = Order::query()->withCount('items')->with(['shipment', 'placedBy:id,name', 'handledBy:id,name']);
 
         if ($request->filled('q')) {
             $term = '%'.addcslashes($request->string('q')->toString(), '%_\\').'%';
@@ -95,6 +103,14 @@ class OrderController extends Controller
 
         if ($request->filled('customer_id')) {
             $query->where('user_id', $request->integer('customer_id'));
+        }
+
+        if ($request->filled('placed_by')) {
+            $query->where('placed_by', $request->integer('placed_by'));
+        }
+
+        if ($request->filled('handled_by')) {
+            $query->where('handled_by', $request->integer('handled_by'));
         }
 
         if ($request->filled('zone_id')) {
@@ -198,6 +214,31 @@ class OrderController extends Controller
     }
 
     /**
+     * Change where the order goes, when the customer rings with a new address.
+     * Requires `orders.update`, and works at any point in the order's life.
+     *
+     * The receiver's name, mobile number and address are replaced; the
+     * customer's own contact details stay. When the new district is in
+     * another delivery zone the delivery charge, its VAT and the total are
+     * worked out again, unless `keep_delivery_charge` is sent or the charge
+     * is locked - booked with a courier, shipped or finished with, or paid
+     * for (`delivery.charge_locked`). Every change is in the activity log.
+     */
+    public function updateAddress(UpdateOrderAddressRequest $request, Order $order): OrderResource
+    {
+        $this->addresses->update(
+            $order,
+            $request->string('name')->toString(),
+            $request->string('phone')->toString(),
+            $request->address(),
+            $request->boolean('keep_delivery_charge'),
+            $this->authenticatedUser($request),
+        );
+
+        return new OrderResource($order->refresh()->load(['items', 'history.user:id,name', 'payments', 'shipment.bookedBy:id,name']));
+    }
+
+    /**
      * The order's invoice, as a PDF. Requires `orders.view`.
      */
     public function invoice(Order $order): Response
@@ -205,6 +246,29 @@ class OrderController extends Controller
         return new Response($this->invoices->render($order), Response::HTTP_OK, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.$this->invoices->filename($order).'"',
+        ]);
+    }
+
+    /**
+     * Several orders' invoices in one PDF, packed onto A4 pages and split by
+     * dashed cutting lines, for printing a batch at once. Requires
+     * `orders.view`.
+     *
+     * The body's `ids` is an array of up to 100 order ids; the invoices
+     * follow the order of that array. An invoice is never split across pages:
+     * one that does not fit in the space left starts the next page.
+     */
+    public function invoices(BulkInvoiceRequest $request): Response
+    {
+        $ids = $request->orderIds();
+        $orders = Order::query()->with('items')->findMany($ids)
+            ->sortBy(static fn (Order $order): int|false => array_search($order->id, $ids, true))
+            ->values()
+            ->all();
+
+        return new Response($this->bulkInvoices->renderMany($orders), Response::HTTP_OK, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$this->bulkInvoices->filenameFor(count($orders)).'"',
         ]);
     }
 }

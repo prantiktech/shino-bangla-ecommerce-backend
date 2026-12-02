@@ -4,6 +4,7 @@ namespace App\Http\Resources\Api\V1\Admin;
 
 use App\Models\BusinessApplication;
 use App\Models\BusinessApplicationDocument;
+use App\Models\BusinessApplicationProduct;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -28,13 +29,16 @@ class BusinessApplicationResource extends JsonResource
             'business' => [
                 'name' => $this->business_name,
                 'type' => $this->business_type,
-                'type_label' => $this->business_type->label(),
+                'type_label' => $this->business_type?->label(),
                 'trade_license_number' => $this->trade_license_number,
                 'bin_tin' => $this->bin_tin,
                 'address' => $this->business_address,
                 'district_id' => $this->district_id,
                 'district' => $this->whenLoaded('district', fn () => $this->district?->name),
                 'interested_in' => $this->interested_in,
+                'brand_id' => $this->brand_id,
+                // Null: any suitable brand.
+                'brand_preference' => $this->whenLoaded('brand', fn () => $this->brand?->name),
             ],
             'contact' => [
                 'name' => $this->contact_name,
@@ -43,6 +47,13 @@ class BusinessApplicationResource extends JsonResource
                 'email' => $this->email,
                 'alternate_phone' => $this->alternate_phone,
             ],
+            // Picked from the shop. `slug` is null once the product is deleted.
+            'products_count' => $this->whenCounted('products'),
+            'products' => $this->whenLoaded('products', fn () => $this->products->map(fn (BusinessApplicationProduct $row): array => [
+                'id' => $row->product_id,
+                'name' => $row->product_name,
+                'slug' => $row->relationLoaded('product') && $row->product !== null && ! $row->product->trashed() ? $row->product->slug : null,
+            ])->all()),
             'message' => $this->message,
             'documents_count' => $this->whenCounted('documents'),
             'documents' => $this->whenLoaded('documents', fn () => $this->documents->map(fn (BusinessApplicationDocument $document): array => [

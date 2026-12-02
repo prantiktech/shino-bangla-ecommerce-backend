@@ -270,7 +270,7 @@ class AnalyticsTest extends ApiTestCase
         // The shop puts its prices up afterwards.
         $variant->forceFill(['price' => 500_000, 'cost_price' => 400_000])->save();
 
-        $this->withToken($this->analyst())
+        $this->withToken($this->analyst(PermissionName::ProfitView))
             ->getJson(route('api.v1.admin.reports.show', 'product'))
             ->assertOk()
             ->assertJsonPath('data.totals.revenue', 100_000)
@@ -313,6 +313,75 @@ class AnalyticsTest extends ApiTestCase
 
         $this->assertFalse(Storage::disk('local')->exists((string) $export->path));
         $this->assertSame(0, ReportExport::query()->count());
+    }
+
+    public function test_profit_columns_are_shown_only_to_staff_who_may_see_profit(): void
+    {
+        $this->order($this->variant(100_000, cost: 60_000));
+
+        foreach (['product', 'revenue'] as $type) {
+            $report = $this->asFreshRequest()->withToken($this->analyst())
+                ->getJson(route('api.v1.admin.reports.show', $type))
+                ->assertOk()
+                ->assertJsonPath('data.totals.cost', 60_000)
+                ->assertJsonMissingPath('data.totals.margin')
+                ->assertJsonMissingPath('data.rows.0.margin')
+                ->json('data.columns');
+
+            $this->assertNotContains('margin', array_column($report, 'key'), "The {$type} report hides its margin column.");
+            $this->assertContains('cost', array_column($report, 'key'), "The {$type} report still shows cost.");
+
+            $this->asFreshRequest()->withToken($this->analyst(PermissionName::ProfitView))
+                ->getJson(route('api.v1.admin.reports.show', $type))
+                ->assertOk()
+                ->assertJsonPath('data.totals.margin', 40_000)
+                ->assertJsonPath('data.rows.0.margin', 40_000);
+        }
+    }
+
+    public function test_a_file_with_profit_is_kept_from_staff_who_may_not_see_profit(): void
+    {
+        $this->order($this->variant(100_000, cost: 60_000));
+
+        $owner = $this->analyst(PermissionName::ReportsExport, PermissionName::ProfitView);
+        $clerk = $this->analyst(PermissionName::ReportsExport);
+
+        $withProfit = $this->withToken($owner)
+            ->postJson(route('api.v1.admin.reports.exports.store', 'product'), ['format' => 'csv'])
+            ->assertAccepted()
+            ->json('data.id');
+        $sales = $this->asFreshRequest()->withToken($owner)
+            ->postJson(route('api.v1.admin.reports.exports.store', 'sales'), ['format' => 'csv'])
+            ->json('data.id');
+
+        $this->assertStringContainsString('Margin', $this->asFreshRequest()->withToken($owner)
+            ->get(route('api.v1.admin.reports.exports.download', $withProfit))
+            ->assertOk()
+            ->streamedContent());
+
+        // The clerk can neither see nor fetch the owner's file with profit in it.
+        $listed = $this->asFreshRequest()->withToken($clerk)
+            ->getJson(route('api.v1.admin.reports.exports.index'))
+            ->assertOk()
+            ->json('data.*.id');
+        $this->assertSame([$sales], $listed);
+
+        $this->asFreshRequest()->withToken($clerk)
+            ->get(route('api.v1.admin.reports.exports.download', $withProfit))
+            ->assertForbidden();
+
+        // The clerk's own copy of the same report leaves the margin out, and
+        // is no secret from anyone.
+        $withoutProfit = $this->asFreshRequest()->withToken($clerk)
+            ->postJson(route('api.v1.admin.reports.exports.store', 'product'), ['format' => 'csv'])
+            ->json('data.id');
+
+        $content = $this->asFreshRequest()->withToken($clerk)
+            ->get(route('api.v1.admin.reports.exports.download', $withoutProfit))
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringNotContainsString('Margin', $content);
+        $this->assertStringContainsString('Cost', $content);
     }
 
     public function test_exporting_is_a_separate_permission_from_reading(): void

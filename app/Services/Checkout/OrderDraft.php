@@ -37,5 +37,12 @@ final readonly class OrderDraft
         public ?string $ipHash = null,
         public ?string $ipAddress = null,
         public ?string $customerIp = null,
+        // Set when staff place the order for the customer: the first history
+        // line then names them and says where it came from.
+        public ?User $placedBy = null,
+        public ?string $historyNote = null,
+        // A delivery charge staff agreed with the customer, in place of the
+        // zone's rate (0 = free delivery); null charges the zone's rate.
+        public ?int $shippingCharge = null,
     ) {}
 }

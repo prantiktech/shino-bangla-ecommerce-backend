@@ -144,6 +144,9 @@ class CategoryManager
      * Mark a category deleted. Only an empty one: its subcategories and
      * products would otherwise be left with nowhere to live.
      *
+     * Products only "also shown" here do not count: they keep their main
+     * category, and just stop being listed here.
+     *
      * @throws CategoryNotEmptyException
      */
     public function delete(Category $category): void
@@ -152,7 +155,10 @@ class CategoryManager
             throw new CategoryNotEmptyException;
         }
 
-        $category->delete();
+        DB::transaction(static function () use ($category): void {
+            $category->linkedProducts()->detach();
+            $category->delete();
+        });
     }
 
     /**

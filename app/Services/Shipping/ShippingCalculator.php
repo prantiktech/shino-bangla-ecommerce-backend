@@ -3,6 +3,7 @@
 namespace App\Services\Shipping;
 
 use App\Enums\ShippingRateBasis;
+use App\Models\ProductShippingCharge;
 use App\Models\ShippingRate;
 use App\Models\ShippingZone;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +14,8 @@ use Illuminate\Support\Facades\DB;
  * The address's district decides the zone; a store that has not divided the
  * country up yet can mark one zone as the default, which then covers
  * everywhere. A zone charges a flat rate, by total weight, or by order value.
- * `free_above` waives the charge on large enough orders.
+ * `free_above` waives the charge on large enough orders. A product can carry
+ * its own charge for a zone (heavy items), which is added on top.
  *
  * Money in poisha, weight in grams.
  */
@@ -37,21 +39,84 @@ class ShippingCalculator
     /**
      * What delivery costs, and how long it takes.
      *
-     * @return array{zone_id: int, zone_name: string, charge: int, free_applied: bool, delivery_days_min: int|null, delivery_days_max: int|null}
+     * A product with its own charge for this zone pays that charge - times
+     * the quantity, or once, as set on the product - and is left out of the
+     * zone's normal rate. The rest of the cart pays the normal rate as usual;
+     * the two are added. `free_above` is judged on the whole order and waives
+     * only the normal part: a product's own charge always applies.
+     *
+     * @param  list<array{product_id: int, quantity: int, weight_grams: int, value: int}>  $lines  `value` is the line's worth after its share of any discount
+     * @return array{zone_id: int, zone_name: string, charge: int, free_applied: bool, delivery_days_min: int|null, delivery_days_max: int|null, standard_charge: int, product_charges: list<array{product_id: int, name: string, quantity: int, charge: int}>}
      */
-    public function quote(ShippingZone $zone, int $subtotal, int $weightGrams): array
+    public function quote(ShippingZone $zone, array $lines): array
     {
-        $charge = $this->rateCharge($zone, $subtotal, $weightGrams);
-        $free = $zone->free_above !== null && $subtotal >= $zone->free_above;
+        $own = $this->ownCharges($zone, array_values(array_unique(array_column($lines, 'product_id'))));
+
+        $productCharges = [];
+        $orderValue = 0;
+        $standardValue = 0;
+        $standardWeight = 0;
+        $hasStandardLines = false;
+
+        foreach ($lines as $line) {
+            $orderValue += $line['value'];
+            $charge = $own[$line['product_id']] ?? null;
+
+            if ($charge === null) {
+                $hasStandardLines = true;
+                $standardValue += $line['value'];
+                $standardWeight += $line['weight_grams'];
+
+                continue;
+            }
+
+            $key = $line['product_id'];
+            $productCharges[$key] ??= ['product_id' => $key, 'name' => $charge->product->name ?? '', 'quantity' => 0, 'charge' => 0];
+            $productCharges[$key]['quantity'] += $line['quantity'];
+        }
+
+        foreach ($productCharges as $key => $entry) {
+            $charge = $own[$key];
+            $perPiece = $charge->product === null || $charge->product->shipping_charge_per_piece;
+            $productCharges[$key]['charge'] = $perPiece ? $charge->charge * $entry['quantity'] : $charge->charge;
+        }
+
+        $standard = $hasStandardLines ? $this->rateCharge($zone, $standardValue, $standardWeight) : 0;
+        $free = $zone->free_above !== null && $orderValue >= $zone->free_above;
+        $standardCharge = $free ? 0 : $standard;
+        $productCharges = array_values($productCharges);
 
         return [
             'zone_id' => $zone->id,
             'zone_name' => $zone->name,
-            'charge' => $free ? 0 : $charge,
-            'free_applied' => $free && $charge > 0,
+            'charge' => $standardCharge + array_sum(array_column($productCharges, 'charge')),
+            'free_applied' => $free && $standard > 0,
             'delivery_days_min' => $zone->delivery_days_min,
             'delivery_days_max' => $zone->delivery_days_max,
+            'standard_charge' => $standardCharge,
+            'product_charges' => $productCharges,
         ];
+    }
+
+    /**
+     * This zone's own charges for the given products, keyed by product id.
+     *
+     * @param  list<int>  $productIds
+     * @return array<int, ProductShippingCharge>
+     */
+    protected function ownCharges(ShippingZone $zone, array $productIds): array
+    {
+        if ($productIds === []) {
+            return [];
+        }
+
+        return ProductShippingCharge::query()
+            ->where('shipping_zone_id', $zone->id)
+            ->whereIn('product_id', $productIds)
+            ->with('product:id,name,shipping_charge_per_piece')
+            ->get()
+            ->keyBy('product_id')
+            ->all();
     }
 
     /**

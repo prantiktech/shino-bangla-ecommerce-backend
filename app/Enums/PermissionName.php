@@ -40,6 +40,7 @@ enum PermissionName: string
     case ShippingUpdate = 'shipping.update';
 
     case OrdersView = 'orders.view';
+    case OrdersCreate = 'orders.create';
     case OrdersUpdate = 'orders.update';
     case OrdersFulfil = 'orders.fulfil';
     case OrdersCancel = 'orders.cancel';
@@ -113,6 +114,14 @@ enum PermissionName: string
     case AccountingDelete = 'accounting.delete';
 
     /**
+     * Seeing what the shop earned on a sale: the estimated gross profit on an
+     * order and the margin columns of the reports. Without it the cost and
+     * price stay visible but the profit is not worked out for the reader. The
+     * accounting page is governed by `accounting.*` alone and ignores this.
+     */
+    case ProfitView = 'profit.view';
+
+    /**
      * Every permission name, in declaration order.
      *
      * @return list<string>
@@ -154,6 +163,10 @@ enum PermissionName: string
      */
     public function label(): string
     {
+        if ($this === self::ProfitView) {
+            return 'See profit on orders and reports';
+        }
+
         return match ($this->action()) {
             'view' => 'View',
             'create' => 'Create',

@@ -98,9 +98,8 @@ class ProductTransferController extends Controller
         $products = Product::query()
             ->when($status !== null, static fn ($query) => $query->where('status', $status))
             ->when($request->filled('brand_id'), fn ($query) => $query->where('brand_id', $request->integer('brand_id')))
-            ->when($request->filled('category_id'), fn ($query) => $query->whereIn(
-                'category_id',
-                Category::tree()->whereDescendantOrSelf($request->integer('category_id'))->select('id'),
+            ->when($request->filled('category_id'), fn ($query) => $query->listedIn(
+                Category::selfAndDescendantIds($request->integer('category_id')),
             ));
 
         $path = $this->exporter->export($products, $format, $this->temporaryPath($format));

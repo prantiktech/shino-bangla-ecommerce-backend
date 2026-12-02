@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -83,6 +84,31 @@ class Category extends Model
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);
+    }
+
+    /**
+     * The ids of a category and every category below it, hidden ones
+     * included - for back office filters, which show everything.
+     *
+     * @return list<int>
+     */
+    public static function selfAndDescendantIds(int $categoryId): array
+    {
+        return array_values(array_map(
+            'intval',
+            self::tree()->whereDescendantOrSelf($categoryId)->toBase()->pluck('id')->all(),
+        ));
+    }
+
+    /**
+     * Products whose main category is elsewhere but which are also listed
+     * here ("Also show in"). They do not stop the category being deleted.
+     *
+     * @return BelongsToMany<Product, $this>
+     */
+    public function linkedProducts(): BelongsToMany
+    {
+        return $this->belongsToMany(Product::class, 'category_product')->withTimestamps();
     }
 
     /**

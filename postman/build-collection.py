@@ -286,7 +286,7 @@ items.append(folder("06 · Checkout · cash on delivery", [
         token=CUSTOMER, tests=ok(),
         desc="What the cart comes to, with the payment methods on offer. Nothing is written. "
              "Send `district_id` instead of `address_id` to price delivery without choosing "
-             "an address."),
+             "an address. A visitor (no token) sends `X-Cart-Token` and `district_id`."),
     req("Place the order (COD)", "POST", "api/v1/checkout",
         body={"address_id": "{{address_id}}", "payment_method": "cod",
               "note": "Ring the bell"},
@@ -299,7 +299,10 @@ items.append(folder("06 · Checkout · cash on delivery", [
              "orders themselves.\n\nInstead of `address_id` you can type an address:\n"
              '```\n"address": {"name":"Rafi Ahmed","phone":"01712345678",\n'
              '  "line1":"House 12, Road 4","area":"Dhanmondi","district_id":{{district_id}}}\n```\n'
-             "`payment_method`: `cod`, `bank_transfer`, or `sslcommerz` once it is configured."),
+             "`payment_method`: `cod`, `bank_transfer`, or `sslcommerz` once it is configured.\n\n"
+             "**Visitors** (no token, cart in `X-Cart-Token`) may check out too: they send `name`, "
+             "`phone` (mobile), optional `email`, and a typed `address`; `address_id` is refused. "
+             "Limited like Buy Now (per number and per address; a signed-in customer per account)."),
     req("Retry with the same key", "POST", "api/v1/checkout",
         body={"address_id": "{{address_id}}", "payment_method": "cod", "note": "Ring the bell"},
         token=CUSTOMER, headers={"Idempotency-Key": "{{checkout_key}}"},
@@ -401,27 +404,22 @@ items.append(folder("10 · Contact & newsletter", [
         tests=ok(201),
         desc="Needs an email address or a mobile number - a message nobody can answer helps "
              "nobody. `website` is a honeypot and must stay empty."),
-    req("Apply for a business account", "POST", "api/v1/business-applications",
-        formdata=[{"key": "business_name", "value": "Rahman Safety Traders", "type": "text"},
-                  {"key": "business_type", "value": "proprietorship", "type": "text"},
-                  {"key": "trade_license_number", "value": "TRAD/DNCC/012345/2026", "type": "text"},
-                  {"key": "bin_tin", "value": "000123456-0101", "type": "text"},
-                  {"key": "business_address", "value": "Shop 14, Nawabpur Road", "type": "text"},
-                  {"key": "district_id", "value": "{{district_id}}", "type": "text"},
-                  {"key": "interested_in", "value": "Fire extinguishers, about 50 a month", "type": "text"},
-                  {"key": "contact_name", "value": "Abdur Rahman", "type": "text"},
-                  {"key": "designation", "value": "Proprietor", "type": "text"},
-                  {"key": "phone", "value": "01712345678", "type": "text"},
+    req("Send a B2B request (quotation)", "POST", "api/v1/business-applications",
+        formdata=[{"key": "contact_name", "value": "Abdur Rahman", "type": "text"},
+                  {"key": "business_name", "value": "Rahman Safety Traders", "type": "text"},
                   {"key": "email", "value": "rahman@example.com", "type": "text"},
-                  {"key": "message", "value": "We supply offices in Old Dhaka.", "type": "text"}]
-                 + file_field("trade_license[]") + file_field("nid_front") + file_field("nid_back"),
+                  {"key": "phone", "value": "01712345678", "type": "text"},
+                  {"key": "product_ids[]", "value": "{{product_id}}", "type": "text"},
+                  {"key": "interested_in", "value": "Also 100 M10 nuts; delivery to Gazipur", "type": "text"},
+                  {"key": "message", "value": "Needed before the end of December.", "type": "text"}]
+                 + file_field("attachments[]"),
         tests=ok(201),
-        desc="Anybody, signed in or not (a signed-in customer's application is linked to their "
-             "account). One multipart form: business and contact details plus the trade licence "
-             "(1-3 files as `trade_license[]`, or one as `trade_license`) and both sides of the "
-             "NID. JPG, PNG, WebP or PDF, 4 MB each. `business_type`: proprietorship, partnership, "
-             "limited_company or other. A second application from a mobile number whose first is "
-             "still open is 409 BUSINESS_APPLICATION_EXISTS. `website` is a honeypot. Five an "
+        desc="Anybody, signed in or not (a signed-in customer's request is linked to their "
+             "account). One multipart form. Required: `contact_name`, `phone`, and `product_ids[]` "
+             "(up to 20 shop products) and/or `interested_in`. Optional: `business_name` (company), "
+             "`email`, `brand_id` (no longer on the form), `message`, and up to 5 files as `attachments[]` - PDF, DOC, "
+             "DOCX, JPG, PNG or WebP, 10 MB each. A second request from a mobile number whose first "
+             "is still open is 409 BUSINESS_APPLICATION_EXISTS. `website` is a honeypot. Five an "
              "hour per address."),
     req("Join the mailing list", "POST", "api/v1/newsletter/subscribe",
         body={"email": "reader@example.com"},
@@ -558,7 +556,7 @@ items.append(folder("13 · Back office · catalogue", [
 
     req("Products", "GET", "api/v1/admin/products", token=ADMIN, tests=ok(),
         desc="Includes drafts and hidden products, unlike the storefront. Filters: q, status, "
-             "category_id, brand_id, stock, flag."),
+             "category_id (main or \"also show in\", subcategories included), brand_id, stock, flag."),
     req("Create a product (sold in sizes)", "POST", "api/v1/admin/products", token=ADMIN,
         body={"name": "Fire Blanket", "category_id": "{{category_id}}",
               "short_description": "Glass fibre, for kitchen fires.",
@@ -571,7 +569,11 @@ items.append(folder("13 · Back office · catalogue", [
                    "cost_price": 130000, "stock": 18, "weight_grams": 1500}]},
         tests=save("new_product_id", "['data']['id']", 201),
         desc="For a product sold in one form: leave out `option_type_id` and send a single "
-             "variant with no `value`. Prices are poisha and **exclude VAT**."),
+             "variant with no `value`. Prices are poisha and **exclude VAT**. `category_id` is the "
+             "main category (VAT, breadcrumb, reports); optional `additional_category_ids` (up to 10) "
+             "also lists the product under those categories. Several options (Color x Size, up to 3): send "
+             "`options` [{option_type_id, values:[{value, unit, image_id}]}] instead of `option_type_id`, and give "
+             "each variant `values` (one per option, in order) instead of `value`/`unit`."),
     req("One product", "GET", "api/v1/admin/products/{{new_product_id}}", token=ADMIN, tests=ok(),
         desc="Returns the same shape PUT accepts, so an edit form fills from one and posts to "
              "the other."),
@@ -646,10 +648,35 @@ items.append(folder("14 · Back office · inventory", [
 items.append(folder("15 · Back office · orders", [
     req("Orders", "GET", "api/v1/admin/orders", token=ADMIN,
         tests=save("order_id", "['data'][0]['id']"),
-        desc="Filters: status, payment_status, payment_method, source, customer_id, zone_id, "
+        desc="Filters: status, payment_status, payment_method, source (`staff` = placed from the "
+             "admin panel), placed_by (staff id), handled_by (staff id), customer_id, zone_id, "
              "from, to, `product` (name or SKU on the order), `courier`, and `q` (order number, "
              "mobile number or name). Each row carries its `shipment` (courier, consignment, "
              "tracking code, state) once it has one."),
+    req("Create Order · search products", "GET", "api/v1/admin/orders/variants", query={"q": "extinguisher"},
+        token=ADMIN, tests=ok(),
+        desc="Needs `orders.create`. Up to 20 options on sale whose product name or SKU matches `q`, "
+             "with today's price, stock and the quantities allowed."),
+    req("Create Order · totals", "POST", "api/v1/admin/orders/quote",
+        body={"items": [{"variant_id": "{{variant_id}}", "quantity": 2}], "phone": "01712345678",
+              "district_id": "{{district_id}}", "shipping_charge": 0},
+        token=ADMIN, tests=ok(),
+        desc="The totals as the order takes shape, and `customer`: the registered account the "
+             "mobile number (or email) belongs to, or null for a guest order. `shipping_charge` "
+             "replaces the zone's delivery charge (0 = free)."),
+    req("Create Order · place it", "POST", "api/v1/admin/orders",
+        body={"items": [{"variant_id": "{{variant_id}}", "quantity": 1}], "name": "Rafi Ahmed",
+              "phone": "01712345678",
+              "address": {"line1": "House 12, Road 4", "area": "Dhanmondi", "district_id": "{{district_id}}"},
+              "payment_method": "cod", "note": "Ordered on WhatsApp"},
+        headers={"Idempotency-Key": "{{$guid}}"}, token=ADMIN,
+        tests=save("staff_order_id", "['data']['id']", 201),
+        desc="An order taken by phone, Facebook or WhatsApp, placed for the customer: on their "
+             "account when the number or email is theirs, a guest order otherwise. `source` is "
+             "`staff` and `placed_by` names who placed it. Send `payment_status` `paid`, or "
+             "`partially_paid` with `amount`, when the customer has already paid (that confirms it)."),
+    req("Orders placed by staff", "GET", "api/v1/admin/orders",
+        query={"source": "staff"}, token=ADMIN, tests=ok()),
     req("Only the ones waiting", "GET", "api/v1/admin/orders", query={"status": "pending"},
         token=ADMIN, tests=ok()),
     req("Order summary", "GET", "api/v1/admin/orders/summary",
@@ -682,6 +709,17 @@ items.append(folder("15 · Back office · orders", [
         body={"payment_status": "unpaid", "note": "Recorded on the wrong order"}, token=ADMIN, tests=ok(),
         desc="A payment recorded by mistake can be undone at any time. The order keeps its "
              "status; the change and the note go in the activity log."),
+    req("Change the delivery address", "PATCH", "api/v1/admin/orders/{{order_id}}/address",
+        body={"name": "Rafi Ahmed", "phone": "01712345678",
+              "address": {"line1": "Flat 3B, Zindabazar Road", "area": "Zindabazar",
+                          "district_id": "{{district_id}}", "postcode": "3100"}},
+        token=ADMIN, tests=ok(),
+        desc="When the customer rings with a new address. Requires `orders.update`; works at "
+             "any point in the order's life. The receiver's name, phone and whole address are "
+             "replaced; the customer's own contact details stay. A district in another delivery "
+             "zone recalculates the delivery charge, its VAT and the total - unless "
+             "`keep_delivery_charge` is true, or `delivery.charge_locked` is (booked with a "
+             "courier, shipped or over, or paid). Logged in the activity log as `order_address`."),
     req("Record it again", "POST", "api/v1/admin/orders/{{order_id}}/payment",
         body={"payment_status": "paid"}, token=ADMIN, tests=ok()),
     req("Processing", "POST", "api/v1/admin/orders/{{order_id}}/status",
@@ -774,6 +812,11 @@ items.append(folder("15 · Back office · orders", [
         body={"status": "pending"}, token=ADMIN, tests=ok(409),
         desc="409 INVALID_ORDER_TRANSITION. An order cannot go backwards."),
     req("Invoice (PDF)", "GET", "api/v1/admin/orders/{{order_id}}/invoice", token=ADMIN, tests=ok()),
+    req("Invoices for several orders (PDF)", "POST", "api/v1/admin/orders/invoices", token=ADMIN,
+        body={"ids": ["{{order_id}}"]}, tests=ok(),
+        desc="Up to 100 order ids in the body (`{\"ids\": [12, 15, 18]}`), one PDF with as many compact "
+             "invoices to an A4 page as fit; an invoice is never split across pages. "
+             "See API_CHANGES_2026-11-29.md."),
     req("Refunds on this order", "GET", "api/v1/admin/orders/{{order_id}}/refunds",
         token=ADMIN, tests=ok(), desc="And what is left that could be refunded."),
     req("Refund some of it", "POST", "api/v1/admin/orders/{{order_id}}/refunds", token=ADMIN,
@@ -817,6 +860,26 @@ items.append(folder("16 · Back office · customers", [
         desc="`contacted` (or back to `open`) and/or an internal note; who called and when are "
              "kept. `converted` is set only by the customer placing the order, and a converted "
              "one's status no longer changes. Needs `incomplete-orders.update`."),
+    req("Correct the customer's details", "PATCH", "api/v1/admin/incomplete-orders/{{incomplete_order_id}}",
+        body={"name": "Nusrat Jahan", "phone": "01912345670", "email": None,
+              "address": {"line1": "Flat 3B, Road 7, Sector 4", "area": "Uttara",
+                          "district_id": "{{district_id}}", "postcode": "1230"},
+              "note": "Call before delivery"},
+        token=ADMIN, tests=ok(),
+        desc="After the call, put right what the customer typed: `name`, `phone`, `email`, "
+             "`address` (`line1`, `line2`, `area`, `district_id`, `postcode`) and their `note`. "
+             "Only fields sent change; `null` clears one. Refused once it is an order. Needs "
+             "`incomplete-orders.update`."),
+    req("Complete it as an order", "POST", "api/v1/admin/incomplete-orders/{{incomplete_order_id}}/complete",
+        token=ADMIN, tests=ok(201),
+        desc="Places the order for the customer: cash on delivery, today's prices, the delivery "
+             "charge for the district, stock held, customer notified - then it is in the order "
+             "list as Pending like any other. Needs a name, mobile number, address line and "
+             "district. Only a blocked number is refused (CUSTOMER_BLOCKED, 403); the repeat-order, "
+             "delivery-history and phone-code checks are skipped. A product off sale gives "
+             "VARIANT_UNAVAILABLE (422); a second call INCOMPLETE_ORDER_CONVERTED (409). Answers "
+             "the incomplete order, now `converted`, with `order` {id, number}. Needs "
+             "`incomplete-orders.update`."),
     req("Business applications", "GET", "api/v1/admin/business-applications", token=ADMIN,
         tests=save("business_application_id", "['data'][0]['id']"),
         desc="From the wholesale form, newest first. `status` (new, contacted, approved, rejected) "
@@ -884,6 +947,15 @@ items.append(folder("18 · Back office · delivery", [
     req("Edit it", "PUT", "api/v1/admin/shipping-zones/{{new_zone_id}}", token=ADMIN,
         body={"rates": [{"range_from": 0, "charge": 10000}]}, tests=ok(),
         desc="Sending `rates` replaces them all."),
+    req("Give a product its own delivery charge", "PUT", "api/v1/admin/products/{{product_id}}", token=ADMIN,
+        body={"shipping_charges": [{"zone_id": "{{new_zone_id}}", "charge": 30000}],
+              "shipping_charge_per_piece": True},
+        tests=ok(),
+        desc="For heavy or bulky items. In each zone listed the product pays its own `charge` (poisha) instead of "
+             "the zone's rate: times the quantity when `shipping_charge_per_piece` is true, otherwise once. The rest "
+             "of the cart still pays the zone's normal rate, and the two are added. A zone's `free_above` waives only "
+             "the normal part. A zone left out uses its normal rate; `[]` removes them all; left out of the "
+             "request, they are kept."),
     req("Delete it", "DELETE", "api/v1/admin/shipping-zones/{{new_zone_id}}", token=ADMIN, tests=ok(204)),
 ]))
 

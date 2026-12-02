@@ -10,10 +10,10 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class VariantUnavailableException extends ApiException
 {
-    public function __construct()
+    public function __construct(?string $message = null)
     {
         parent::__construct(
-            'That item is no longer available.',
+            $message ?? 'That item is no longer available.',
             ErrorCode::VariantUnavailable,
             Response::HTTP_UNPROCESSABLE_ENTITY,
         );

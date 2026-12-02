@@ -180,6 +180,12 @@ REQUIRED_OVERRIDES = {
     ('api/v1/admin/products/bulk', 'value'): 'When `action` is `flag`, `price` or `stock`',
     ('api/v1/admin/orders/{order}/payment', 'amount'): 'When `payment_status` is `partially_paid`; not allowed otherwise',
     ('api/v1/incomplete-orders', 'phone'): 'Yes for a visitor; optional when signed in',
+    ('api/v1/checkout', 'name'): 'Yes for a visitor; optional when signed in',
+    ('api/v1/checkout', 'phone'): 'Yes for a visitor; optional when signed in',
+    ('api/v1/checkout', 'address_id'): 'Signed in only: a saved address, unless `address` is sent. Not allowed for a visitor',
+    ('api/v1/checkout', 'billing_address_id'): 'Signed in only (optional). Not allowed for a visitor',
+    ('api/v1/checkout', 'address'): 'Unless `address_id` is sent (a visitor always sends it)',
+    ('api/v1/checkout/quote', 'address_id'): 'Signed in only (optional). Not allowed for a visitor: send `district_id`',
 }
 RULE_OVERRIDES = {
     ('api/v1/auth/password', 'current_password'): 'String, the current password',
@@ -190,6 +196,9 @@ RULE_OVERRIDES = {
     ('api/v1/admin/products/bulk', 'value'): 'Boolean for `flag`; integer otherwise (poisha for amounts, basis points up to 10000 for percent modes, -1,000,000 to 1,000,000 for stock)',
     ('api/v1/admin/inventory/adjustments', 'quantity'): 'Integer, -1,000,000 to 1,000,000; 0 or more when `mode` is `set`',
     ('api/v1/admin/orders/{order}/payment', 'amount'): 'Integer, poisha: everything received so far, at least 1 and less than the order total (all of it is `paid`). Send again to correct or top it up',
+    ('api/v1/checkout', 'address_id'): 'Integer, an id from the customer\'s address book',
+    ('api/v1/checkout', 'billing_address_id'): 'Integer, an id from the customer\'s address book',
+    ('api/v1/checkout/quote', 'address_id'): 'Integer, an id from the customer\'s address book',
 }
 ENDPOINT_NOTES = {
     ('POST', 'api/v1/incomplete-orders'): 'Who the customer is comes from the bearer token: send no user id or signed-in flag. `items` is everything they have now and replaces what was sent before; an empty list removes the record (`204`). Detail fields left out keep what was sent before. `201` starts a record, `200` updates the customer\'s open one for that `source`.',
@@ -197,7 +206,8 @@ ENDPOINT_NOTES = {
     ('POST', 'api/v1/orders/{number}/pay'): 'A visitor must send the `phone` the order was placed with; a signed-in customer need not. Needs SSLCommerz credentials: until they are set every order answers `409 PAYMENT_NOT_PAYABLE`, as below.',
     ('POST', 'api/v1/auth/google'): 'Needs `GOOGLE_CLIENT_ID` on the server. Until it is set this answers `503 SERVICE_UNAVAILABLE`, as below; once set, the response is the same as `POST /auth/login`.',
     ('POST', 'api/v1/admin/orders/{order}/refunds'): 'Refunds go back through SSLCommerz, so only orders paid online can be refunded. The example is the answer for a cash order.',
-    ('POST', 'api/v1/checkout'): 'Send an `Idempotency-Key` header with a fresh UUID for each order. If the connection drops and the app sends the same request again with the same key, it gets back the order already placed instead of a second order; the same key with a different order answers `409 IDEMPOTENCY_CONFLICT`. Send `address_id` for a saved address, or `address` to type one.',
+    ('POST', 'api/v1/checkout'): 'Signed in or not. A visitor (no token) sends their cart as `X-Cart-Token` and gives `name`, `phone` and a typed `address`; a signed-in customer may leave out `name` and `phone` and send a saved `address_id` instead. Send an `Idempotency-Key` header with a fresh UUID for each order. If the connection drops and the app sends the same request again with the same key, it gets back the order already placed instead of a second order (a visitor\'s retry must carry the same `phone`); the same key with a different order answers `409 IDEMPOTENCY_CONFLICT`.',
+    ('POST', 'api/v1/checkout/quote'): 'Signed in or not. A visitor sends their cart as `X-Cart-Token` and a `district_id` to price delivery.',
     ('POST', 'api/v1/admin/orders/{order}/status'): 'Which steps are allowed, and the permission each needs, is in the README ("Where an order may go next"). `allowed_transitions` on the order detail lists what this member of staff may do now.',
 }
 

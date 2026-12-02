@@ -36,6 +36,8 @@ class CategoryResource extends JsonResource
             'icon' => ImageResource::make($this->whenLoaded('icon')),
             'banner' => ImageResource::make($this->whenLoaded('banner')),
             'products_count' => $this->whenCounted('products'),
+            // Products whose main category is elsewhere but which are also listed here.
+            'linked_products_count' => $this->whenCounted('linkedProducts'),
             'created_at' => $this->created_at?->toAtomString(),
             'updated_at' => $this->updated_at?->toAtomString(),
         ];
