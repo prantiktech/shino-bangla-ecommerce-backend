@@ -6901,6 +6901,61 @@
           ]
         },
         {
+          "name": "Change the delivery address",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/orders/{{order_id}}/address",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders",
+                "{{order_id}}",
+                "address"
+              ]
+            },
+            "description": "When the customer rings with a new address. Requires `orders.update`; works at any point in the order's life. The receiver's name, phone and whole address are replaced; the customer's own contact details stay. A district in another delivery zone recalculates the delivery charge, its VAT and the total - unless `keep_delivery_charge` is true, or `delivery.charge_locked` is (booked with a courier, shipped or over, or paid). Logged in the activity log as `order_address`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rafi Ahmed\",\n  \"phone\": \"01712345678\",\n  \"address\": {\n    \"line1\": \"Flat 3B, Zindabazar Road\",\n    \"area\": \"Zindabazar\",\n    \"district_id\": \"{{district_id}}\",\n    \"postcode\": \"3100\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Record it again",
           "request": {
             "method": "POST",

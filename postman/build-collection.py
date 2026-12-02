@@ -709,6 +709,17 @@ items.append(folder("15 · Back office · orders", [
         body={"payment_status": "unpaid", "note": "Recorded on the wrong order"}, token=ADMIN, tests=ok(),
         desc="A payment recorded by mistake can be undone at any time. The order keeps its "
              "status; the change and the note go in the activity log."),
+    req("Change the delivery address", "PATCH", "api/v1/admin/orders/{{order_id}}/address",
+        body={"name": "Rafi Ahmed", "phone": "01712345678",
+              "address": {"line1": "Flat 3B, Zindabazar Road", "area": "Zindabazar",
+                          "district_id": "{{district_id}}", "postcode": "3100"}},
+        token=ADMIN, tests=ok(),
+        desc="When the customer rings with a new address. Requires `orders.update`; works at "
+             "any point in the order's life. The receiver's name, phone and whole address are "
+             "replaced; the customer's own contact details stay. A district in another delivery "
+             "zone recalculates the delivery charge, its VAT and the total - unless "
+             "`keep_delivery_charge` is true, or `delivery.charge_locked` is (booked with a "
+             "courier, shipped or over, or paid). Logged in the activity log as `order_address`."),
     req("Record it again", "POST", "api/v1/admin/orders/{{order_id}}/payment",
         body={"payment_status": "paid"}, token=ADMIN, tests=ok()),
     req("Processing", "POST", "api/v1/admin/orders/{{order_id}}/status",

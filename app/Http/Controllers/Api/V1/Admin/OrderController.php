@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Admin\BulkInvoiceRequest;
 use App\Http\Requests\Api\V1\Admin\MarkOrderPaidRequest;
 use App\Http\Requests\Api\V1\Admin\OrderSummaryRequest;
+use App\Http\Requests\Api\V1\Admin\UpdateOrderAddressRequest;
 use App\Http\Requests\Api\V1\Admin\UpdateOrderStatusRequest;
 use App\Http\Resources\Api\V1\Admin\OrderListResource;
 use App\Http\Resources\Api\V1\Admin\OrderResource;
@@ -19,6 +20,7 @@ use App\Models\Order;
 use App\Services\Analytics\OrderSummary;
 use App\Services\Orders\BulkInvoiceRenderer;
 use App\Services\Orders\InvoiceRenderer;
+use App\Services\Orders\OrderAddressService;
 use App\Services\Orders\OrderStatusService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -42,6 +44,7 @@ class OrderController extends Controller
         protected InvoiceRenderer $invoices,
         protected OrderSummary $summary,
         protected BulkInvoiceRenderer $bulkInvoices,
+        protected OrderAddressService $addresses,
     ) {}
 
     /**
@@ -206,6 +209,31 @@ class OrderController extends Controller
         } else {
             $this->statuses->markPaid($order, $actor, $note);
         }
+
+        return new OrderResource($order->refresh()->load(['items', 'history.user:id,name', 'payments', 'shipment.bookedBy:id,name']));
+    }
+
+    /**
+     * Change where the order goes, when the customer rings with a new address.
+     * Requires `orders.update`, and works at any point in the order's life.
+     *
+     * The receiver's name, mobile number and address are replaced; the
+     * customer's own contact details stay. When the new district is in
+     * another delivery zone the delivery charge, its VAT and the total are
+     * worked out again, unless `keep_delivery_charge` is sent or the charge
+     * is locked - booked with a courier, shipped or finished with, or paid
+     * for (`delivery.charge_locked`). Every change is in the activity log.
+     */
+    public function updateAddress(UpdateOrderAddressRequest $request, Order $order): OrderResource
+    {
+        $this->addresses->update(
+            $order,
+            $request->string('name')->toString(),
+            $request->string('phone')->toString(),
+            $request->address(),
+            $request->boolean('keep_delivery_charge'),
+            $this->authenticatedUser($request),
+        );
 
         return new OrderResource($order->refresh()->load(['items', 'history.user:id,name', 'payments', 'shipment.bookedBy:id,name']));
     }

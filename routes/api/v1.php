@@ -851,6 +851,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:sanctum', 'active'])->
         ->whereNumber('order')
         ->name('orders.payment');
 
+    // Where it goes, when the customer rings with a new address.
+    Route::patch('orders/{order}/address', [AdminOrderController::class, 'updateAddress'])
+        ->middleware('permission:orders.update')
+        ->whereNumber('order')
+        ->name('orders.address');
+
     /*
      * The shipment screen's scanners: the invoice barcode carries the order
      * number. Shipping needs `orders.fulfil`; a return `orders.refund`, as

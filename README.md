@@ -427,6 +427,7 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/orders/{id}` | `orders.view` | One order, its lines, history and allowed next steps |
 | `POST` | `/api/v1/admin/orders/{id}/status` | depends | Move the order on (see below) |
 | `POST` | `/api/v1/admin/orders/{id}/payment` | `orders.update` | Mark paid, partially paid (with `amount` received so far, in poisha) or unpaid (`payment_status`), at any time; paid or partially paid confirms a pending order |
+| `PATCH` | `/api/v1/admin/orders/{id}/address` | `orders.update` | Change the receiver's name, phone and delivery address at any time; a district in another zone recalculates the delivery charge and total unless `keep_delivery_charge` or the charge is locked (`delivery.charge_locked`: courier booked, shipped or over, or paid) |
 | `POST` | `/api/v1/admin/shipments/scan` | `orders.fulfil` | Scan an invoice barcode to ship a packed order (with a courier or by hand) |
 | `POST` | `/api/v1/admin/returns/scan` | `orders.refund` | Scan an invoice barcode to return a shipped or delivered order |
 | `POST` | `/api/v1/admin/orders/{id}/shipment` | `orders.fulfil` | Book a packed order with a courier; it becomes Shipped |

@@ -16,6 +16,7 @@ Same as `API.md`:
 
 ## Contents
 
+- [`PATCH /api/v1/admin/orders/{order}/address`](#patch-admin-orders-address): **NEW** 2026-12-02 (edit the delivery address; `delivery.charge_locked`)
 - [A product's own delivery charge (heavy items)](#product-shipping-charges): **CHANGED** 2026-12-01 (`shipping_charges`, `shipping_charge_per_piece`; quotes' `shipping.standard_charge` + `product_charges`)
 - [`GET /api/v1/admin/orders`, `/{order}` (who handled it)](#admin-orders-handled-by): **CHANGED** 2026-12-01 (`handled_by`, filter `handled_by`)
 - [`GET /api/v1/admin/orders/variants`](#get-admin-orders-variants): **NEW** 2026-12-01 (Create Order product search)
@@ -33,6 +34,131 @@ Same as `API.md`:
 - [`GET /api/v1/admin/business-applications`, `/{id}`](#get-admin-business-applications): **CHANGED** 2026-11-30 (B2B Request fields)
 - [`PUT /api/v1/admin/customers/{customer}`](#put-admin-customers): **CHANGED** 2026-11-30 (block / unblock)
 - [`POST /api/v1/admin/orders/invoices`](#post-admin-orders-invoices): **NEW** 2026-11-29
+
+---
+
+<a id="patch-admin-orders-address"></a>
+
+### `PATCH /api/v1/admin/orders/{order}/address`
+
+**NEW** · 2026-12-02
+
+Change where an order goes when the customer rings with a new address: the **receiver's name, phone and the whole
+address**, at any point in the order's life. The customer's own contact details (`customer.name/phone/email`, used by
+fraud checks and blocking) stay as placed. Everything is sent in full and replaces what was there.
+
+If the new district is in **another delivery zone**, that zone's delivery charge is worked out from the order's own
+lines and prices (nothing is repriced), and delivery VAT, `grand_total` and `amount_due` follow. The charge stays as it is
+when:
+
+- `keep_delivery_charge` is `true` (for a charge staff agreed by hand, e.g. free delivery in Create Order), or
+- `delivery.charge_locked` is `true`: booked with a courier, shipped/delivered/cancelled/returned/refunded, or the payment
+  is settled (paid, pending at the gateway, refunded), or
+- the order is partially paid and the new total would be no more than what has been paid.
+
+The zone name and delivery days always follow the new district. A billing address that was the same as the old
+delivery address follows it too. Each change is in the activity log (event `order_address`) with before and after.
+
+Auth: token with permission `orders.update`.
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `name` | Yes | Receiver's name, max 255 |
+| `phone` | Yes | Bangladeshi mobile number (`01…` or `+8801…`); stored as `+8801…` |
+| `address.line1` | Yes | Max 255 |
+| `address.line2` | No | Max 255, nullable |
+| `address.area` | No | Max 255, nullable |
+| `address.district_id` | Yes | A district id (`GET /locations`) |
+| `address.postcode` | No | Max 16, nullable |
+| `keep_delivery_charge` | No | Boolean, default `false` |
+
+```http
+PATCH /api/v1/admin/orders/12/address
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "name": "PARTHO SHAHA",
+  "phone": "01717888888",
+  "address": { "line1": "Flat 3B, Zindabazar Road", "area": "Zindabazar", "district_id": 72, "postcode": "3100" }
+}
+```
+
+Response `200`: the full order, as `GET /admin/orders/{order}` (abridged here). Dhaka → Sylhet moved it from Inside Dhaka
+(৳60) to Outside Dhaka (৳120):
+```json
+{
+  "data": {
+    "id": 12,
+    "number": "261201-BBKYY",
+    "shipping_address": {
+      "name": "PARTHO SHAHA",
+      "phone": "+8801717888888",
+      "line1": "Flat 3B, Zindabazar Road",
+      "line2": null,
+      "area": "Zindabazar",
+      "district": "Sylhet",
+      "division": "Sylhet",
+      "postcode": "3100",
+      "district_id": 72,
+      "division_id": 68
+    },
+    "delivery": { "zone_id": 2, "zone": "Outside Dhaka", "days_min": 3, "days_max": 5, "weight_grams": 0, "charge_locked": false },
+    "totals": {
+      "subtotal": 1200, "discount": 0, "vat": 180, "shipping": 12000, "shipping_vat": 0,
+      "grand_total": 13380, "amount_paid": 0, "amount_due": 13380, "cost": 0
+    }
+  }
+}
+```
+
+Response `422`:
+```json
+{
+  "message": "Enter a valid Bangladeshi mobile number. (and 2 more errors)",
+  "code": "VALIDATION_FAILED",
+  "request_id": "b7047b7e-3e92-4126-8bad-819214ff4117",
+  "errors": {
+    "phone": ["Enter a valid Bangladeshi mobile number."],
+    "address.line1": ["Enter the delivery address."],
+    "address.district_id": ["Choose the district, which sets the delivery charge."]
+  }
+}
+```
+
+Response `403` (no `orders.update`):
+```json
+{
+  "message": "User does not have the right permissions.",
+  "code": "FORBIDDEN",
+  "request_id": "150feb1b-ac06-45a2-92e1-945d83f26000"
+}
+```
+
+Response `404`:
+```json
+{
+  "message": "The requested resource was not found.",
+  "code": "NOT_FOUND",
+  "request_id": "4fb46965-c9dd-4f79-ba5e-019f06045536"
+}
+```
+
+| Status | Code | When |
+| --- | --- | --- |
+| 401 | `UNAUTHENTICATED` | No or expired token |
+| 403 | `FORBIDDEN` | Token lacks `orders.update` |
+| 404 | `NOT_FOUND` | No such order |
+| 422 | `VALIDATION_FAILED` | Missing name/phone/line1/district, bad phone, unknown district |
+
+`GET /admin/orders/{order}` (and every endpoint returning the full order) now also has `delivery.charge_locked`.
+
+**Frontend notes**
+
+- Built in the order popup: an **Edit** (pencil) button next to Copy in the Delivery Address box opens the form
+  (`DeliveryAddressEditor.tsx`). When the district changes it shows "Keep current charge (৳X)", or a "charge stays" note
+  when `charge_locked`.
+- If `shipment` is set, remind staff the courier still has the old address: this endpoint does not update the courier.
 
 ---
 

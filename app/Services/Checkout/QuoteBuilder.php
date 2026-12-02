@@ -112,9 +112,7 @@ class QuoteBuilder
         }
 
         $shippingCharge = $shipping['charge'] ?? 0;
-        $shippingVat = $shipping !== null && $this->settings->boolean(SettingKey::VatOnShipping)
-            ? $this->tax->vatOn($shippingCharge, $this->settings->integer(SettingKey::DefaultVatRate))
-            : 0;
+        $shippingVat = $shipping !== null ? $this->shippingVat($shippingCharge) : 0;
 
         return [
             'items' => $items,
@@ -129,6 +127,17 @@ class QuoteBuilder
             'weight_grams' => $weight,
             'grand_total' => $subtotal - $discount + $vatTotal + $shippingCharge + $shippingVat,
         ];
+    }
+
+    /**
+     * The VAT on a delivery charge: nothing unless the store charges VAT on
+     * delivery, then the store's default rate.
+     */
+    public function shippingVat(int $charge): int
+    {
+        return $this->settings->boolean(SettingKey::VatOnShipping)
+            ? $this->tax->vatOn($charge, $this->settings->integer(SettingKey::DefaultVatRate))
+            : 0;
     }
 
     /**
