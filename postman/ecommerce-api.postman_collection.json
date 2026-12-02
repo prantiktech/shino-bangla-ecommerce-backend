@@ -9570,6 +9570,60 @@
           ]
         },
         {
+          "name": "Give a product its own delivery charge",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/products/{{product_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "products",
+                "{{product_id}}"
+              ]
+            },
+            "description": "For heavy or bulky items. In each zone listed the product pays its own `charge` (poisha) instead of the zone's rate: times the quantity when `shipping_charge_per_piece` is true, otherwise once. The rest of the cart still pays the zone's normal rate, and the two are added. A zone's `free_above` waives only the normal part. A zone left out uses its normal rate; `[]` removes them all; left out of the request, they are kept.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shipping_charges\": [\n    {\n      \"zone_id\": \"{{new_zone_id}}\",\n      \"charge\": 30000\n    }\n  ],\n  \"shipping_charge_per_piece\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Delete it",
           "request": {
             "method": "DELETE",

@@ -936,6 +936,15 @@ items.append(folder("18 · Back office · delivery", [
     req("Edit it", "PUT", "api/v1/admin/shipping-zones/{{new_zone_id}}", token=ADMIN,
         body={"rates": [{"range_from": 0, "charge": 10000}]}, tests=ok(),
         desc="Sending `rates` replaces them all."),
+    req("Give a product its own delivery charge", "PUT", "api/v1/admin/products/{{product_id}}", token=ADMIN,
+        body={"shipping_charges": [{"zone_id": "{{new_zone_id}}", "charge": 30000}],
+              "shipping_charge_per_piece": True},
+        tests=ok(),
+        desc="For heavy or bulky items. In each zone listed the product pays its own `charge` (poisha) instead of "
+             "the zone's rate: times the quantity when `shipping_charge_per_piece` is true, otherwise once. The rest "
+             "of the cart still pays the zone's normal rate, and the two are added. A zone's `free_above` waives only "
+             "the normal part. A zone left out uses its normal rate; `[]` removes them all; left out of the "
+             "request, they are kept."),
     req("Delete it", "DELETE", "api/v1/admin/shipping-zones/{{new_zone_id}}", token=ADMIN, tests=ok(204)),
 ]))
 

@@ -391,7 +391,7 @@ that prefix and keep their paths.
 | `GET` | `/api/v1/admin/products` | `products.view` | Products, drafts included, with filters |
 | `GET` | `/api/v1/admin/products/{id}` | `products.view` | One product, everything the edit form needs |
 | `POST` | `/api/v1/admin/products` | `products.create` | Create a product with its variants; `additional_category_ids` lists it under more categories |
-| `PUT` | `/api/v1/admin/products/{id}` | `products.update` | Edit; `variants` replaces the whole set |
+| `PUT` | `/api/v1/admin/products/{id}` | `products.update` | Edit; `variants` replaces the whole set; `shipping_charges` gives the product its own delivery charge per zone (heavy items) |
 | `PATCH` | `/api/v1/admin/products/{id}/status` | `products.update` | `active`, `hidden` or `draft` |
 | `POST` | `/api/v1/admin/products/{id}/duplicate` | `products.create` | Copy into a new draft |
 | `PUT` | `/api/v1/admin/products/{id}/links` | `products.update` | Related, cross-sell and upsell products |

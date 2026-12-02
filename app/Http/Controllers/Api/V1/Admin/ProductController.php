@@ -36,7 +36,7 @@ class ProductController extends Controller
      * @var list<string>
      */
     protected const array DETAIL = [
-        'brand', 'category', 'additionalCategories', 'tags', 'option.optionType', 'options.optionType', 'options.values.image', 'variants.optionValues', 'variants.image',
+        'brand', 'category', 'additionalCategories', 'shippingCharges.zone', 'tags', 'option.optionType', 'options.optionType', 'options.values.image', 'variants.optionValues', 'variants.image',
         'mainImage', 'gallery', 'links',
     ];
 

@@ -45,6 +45,11 @@ class ProductResource extends JsonResource
             'is_trending' => $this->is_trending,
             'is_new_arrival' => $this->is_new_arrival,
             'is_best_seller' => $this->is_best_seller,
+            // Own delivery charge per zone (heavy items), poisha. A zone not listed uses its normal rate.
+            'shipping_charges' => $this->whenLoaded('shippingCharges', fn (): array => $this->shippingCharges
+                ->map(static fn ($charge): array => ['zone_id' => $charge->shipping_zone_id, 'zone_name' => $charge->zone?->name, 'charge' => $charge->charge])
+                ->values()->all()),
+            'shipping_charge_per_piece' => $this->shipping_charge_per_piece,
             'seo_title' => $this->seo_title,
             'seo_description' => $this->seo_description,
             'seo_keywords' => $this->seo_keywords,

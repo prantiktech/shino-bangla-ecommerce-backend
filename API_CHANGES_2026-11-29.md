@@ -16,6 +16,7 @@ Same as `API.md`:
 
 ## Contents
 
+- [A product's own delivery charge (heavy items)](#product-shipping-charges): **CHANGED** 2026-12-01 (`shipping_charges`, `shipping_charge_per_piece`; quotes' `shipping.standard_charge` + `product_charges`)
 - [`GET /api/v1/admin/orders`, `/{order}` (who handled it)](#admin-orders-handled-by): **CHANGED** 2026-12-01 (`handled_by`, filter `handled_by`)
 - [`GET /api/v1/admin/orders/variants`](#get-admin-orders-variants): **NEW** 2026-12-01 (Create Order product search)
 - [`POST /api/v1/admin/orders/quote`](#post-admin-orders-quote): **NEW** 2026-12-01 (Create Order totals)
@@ -32,6 +33,120 @@ Same as `API.md`:
 - [`GET /api/v1/admin/business-applications`, `/{id}`](#get-admin-business-applications): **CHANGED** 2026-11-30 (B2B Request fields)
 - [`PUT /api/v1/admin/customers/{customer}`](#put-admin-customers): **CHANGED** 2026-11-30 (block / unblock)
 - [`POST /api/v1/admin/orders/invoices`](#post-admin-orders-invoices): **NEW** 2026-11-29
+
+---
+
+<a id="product-shipping-charges"></a>
+
+### A product's own delivery charge (heavy items)
+
+**CHANGED** · 2026-12-01
+
+What changed: **a product can have its own delivery charge in each zone**, for heavy or bulky items (10 kg, 20 kg and
+up) the zone's normal rate does not cover. Nothing was removed or renamed: a product without one is charged exactly as
+before.
+
+How delivery is worked out now (example: Inside Dhaka ৳60, free above ৳5,000; a rice sack with its own ৳300 there):
+
+| Cart | Delivery |
+| --- | --- |
+| A shirt | ৳60 (the zone's normal rate, as before) |
+| A shirt + 1 rice sack | ৳60 + ৳300 = **৳360** |
+| 2 rice sacks, "charge per piece" on | ৳300 × 2 = **৳600** (no ৳60: nothing else is in the cart) |
+| 2 rice sacks, "charge per piece" off | **৳300** (once) |
+| ৳6,000 of shirts + 1 rice sack | ৳0 + ৳300 = **৳300**: "free above" waives only the normal part |
+| A rice sack to Sylhet (no own charge set for that zone) | the zone's normal rate, as before |
+
+- In a weight-based zone, the product's weight is left out of the weight bands, since it pays its own charge.
+- A delivery charge staff type in Create Order / incomplete-order completion (`shipping_charge`) still replaces the
+  whole amount, products' own charges included.
+
+#### `POST /api/v1/admin/products`, `PUT /api/v1/admin/products/{product}`
+
+Auth: token with permission `products.create` (POST) or `products.update` (PUT).
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `shipping_charges` | No | List of `{zone_id, charge}`. `[]` or `null` removes them all. Left out on `PUT`, they are kept |
+| `shipping_charges.*.zone_id` | Yes | An existing (not deleted) delivery zone id, each zone once |
+| `shipping_charges.*.charge` | Yes | Integer poisha, 0 or more (0 = this product goes free in that zone) |
+| `shipping_charge_per_piece` | No | Boolean, default `true`: the charge is multiplied by the quantity. `false` = charged once per order |
+
+A zone not listed uses its normal rate for this product. Duplicating a product copies its charges.
+
+```http
+PUT /api/v1/admin/products/12
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "shipping_charges": [
+    { "zone_id": 1, "charge": 30000 },
+    { "zone_id": 2, "charge": 60000 }
+  ],
+  "shipping_charge_per_piece": true
+}
+```
+
+Response `200` (and `GET /admin/products/{id}`), new fields:
+```json
+{
+  "data": {
+    "id": 12,
+    "shipping_charges": [
+      { "zone_id": 1, "zone_name": "Inside Dhaka", "charge": 30000 },
+      { "zone_id": 2, "zone_name": "Outside Dhaka", "charge": 60000 }
+    ],
+    "shipping_charge_per_piece": true
+  }
+}
+```
+
+Response `422`: an unknown or deleted zone, a zone listed twice, or a negative charge.
+```json
+{
+  "message": "The selected shipping_charges.0.zone_id is invalid.",
+  "code": "VALIDATION_FAILED",
+  "request_id": "5d1e2f0a-8c3b-4f7e-9a61-2b4c7d9e0f13",
+  "errors": { "shipping_charges.0.zone_id": ["The selected shipping_charges.0.zone_id is invalid."] }
+}
+```
+
+#### Quotes: the cart, Buy Now, checkout and Create Order
+
+`shipping` in every quote (`GET /cart`, `POST /buy-now/quote`, `POST /checkout/quote`, `POST /admin/orders/quote`)
+has two new keys. `charge` is still the total.
+
+```json
+{
+  "shipping": {
+    "zone_id": 1,
+    "zone_name": "Inside Dhaka",
+    "charge": 36000,
+    "free_applied": false,
+    "delivery_days_min": 1,
+    "delivery_days_max": 2,
+    "standard_charge": 6000,
+    "product_charges": [
+      { "product_id": 12, "name": "Miniket Rice 25 kg", "quantity": 1, "charge": 30000 }
+    ]
+  }
+}
+```
+
+- `standard_charge`: the zone's normal rate for the rest of the cart (0 when waived by "free above" or when every item
+  has its own charge).
+- `product_charges`: one row per product with its own charge in this zone; empty when none.
+
+**Frontend notes**
+
+- Product form: a "Delivery charge" section with one taka input per zone (from `GET /admin/shipping-zones`; blank = the
+  zone's normal rate) and a "Charge for each piece" checkbox. Send `shipping_charges` (taka × 100) and
+  `shipping_charge_per_piece`.
+- Cart / checkout: nothing required (`totals.shipping` is already the full amount). Optionally list
+  `product_charges` under the delivery line, e.g. "includes ৳300 delivery for Miniket Rice 25 kg".
+
+<sub>End of a product's own delivery charge · [back to contents](#contents)</sub>
 
 ---
 

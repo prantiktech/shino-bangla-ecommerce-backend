@@ -83,6 +83,12 @@ final class ProductRules
             'is_trending' => ['sometimes', 'boolean'],
             'is_new_arrival' => ['sometimes', 'boolean'],
             'is_best_seller' => ['sometimes', 'boolean'],
+            // The product's own delivery charge per zone (heavy items), in
+            // poisha. A zone left out uses its normal rate for this product.
+            'shipping_charges' => ['sometimes', 'nullable', 'array', 'max:100'],
+            'shipping_charges.*.zone_id' => ['required', 'integer', 'distinct', Rule::exists('shipping_zones', 'id')->whereNull('deleted_at')],
+            'shipping_charges.*.charge' => ['required', 'integer', 'min:0', 'max:100000000000'],
+            'shipping_charge_per_piece' => ['sometimes', 'boolean'],
             'seo_title' => ['sometimes', 'nullable', 'string', 'max:255'],
             'seo_description' => ['sometimes', 'nullable', 'string', 'max:500'],
             'seo_keywords' => ['sometimes', 'nullable', 'string', 'max:500'],

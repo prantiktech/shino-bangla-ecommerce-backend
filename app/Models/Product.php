@@ -45,6 +45,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property bool $is_trending
  * @property bool $is_new_arrival
  * @property bool $is_best_seller
+ * @property bool $shipping_charge_per_piece
  * @property string|null $seo_title
  * @property string|null $seo_description
  * @property string|null $seo_keywords
@@ -64,6 +65,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable([
     'name', 'slug', 'brand_id', 'category_id', 'short_description', 'description', 'specifications',
     'video_url', 'status', 'is_featured', 'is_trending', 'is_new_arrival', 'is_best_seller',
+    'shipping_charge_per_piece',
     'seo_title', 'seo_description', 'seo_keywords',
 ])]
 #[ObservedBy(CatalogCacheObserver::class)]
@@ -85,6 +87,7 @@ class Product extends Model
         'is_trending' => false,
         'is_new_arrival' => false,
         'is_best_seller' => false,
+        'shipping_charge_per_piece' => true,
         'min_price' => 0,
         'max_price' => 0,
         'in_stock' => false,
@@ -106,6 +109,7 @@ class Product extends Model
             'is_trending' => 'boolean',
             'is_new_arrival' => 'boolean',
             'is_best_seller' => 'boolean',
+            'shipping_charge_per_piece' => 'boolean',
             'min_price' => 'integer',
             'max_price' => 'integer',
             'in_stock' => 'boolean',
@@ -173,6 +177,17 @@ class Product extends Model
             ->withPivot('position')
             ->withTimestamps()
             ->orderByPivot('position');
+    }
+
+    /**
+     * The product's own delivery charge in each zone that has one. In a zone
+     * without a row the product pays the zone's normal rate.
+     *
+     * @return HasMany<ProductShippingCharge, $this>
+     */
+    public function shippingCharges(): HasMany
+    {
+        return $this->hasMany(ProductShippingCharge::class)->whereHas('zone')->orderBy('shipping_zone_id');
     }
 
     /**

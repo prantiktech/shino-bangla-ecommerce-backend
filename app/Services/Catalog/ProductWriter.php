@@ -38,7 +38,7 @@ class ProductWriter
      */
     protected const array ATTRIBUTES = [
         'name', 'brand_id', 'category_id', 'short_description', 'specifications', 'video_url',
-        'is_featured', 'is_trending', 'is_new_arrival', 'is_best_seller',
+        'is_featured', 'is_trending', 'is_new_arrival', 'is_best_seller', 'shipping_charge_per_piece',
         'seo_title', 'seo_description', 'seo_keywords',
     ];
 
@@ -122,6 +122,10 @@ class ProductWriter
                 static fn ($category): array => [$category->id => ['position' => (int) $category->getRelation('pivot')->getAttribute('position')]],
             )->all());
 
+            foreach ($source->shippingCharges()->get() as $charge) {
+                $copy->shippingCharges()->create(['shipping_zone_id' => $charge->shipping_zone_id, 'charge' => $charge->charge]);
+            }
+
             $valueMap = [];
 
             foreach ($source->options as $sourceOption) {
@@ -201,6 +205,60 @@ class ProductWriter
                 changes: ['old' => ['additional_categories' => $before], 'attributes' => ['additional_categories' => $after]],
             );
         }
+    }
+
+    /**
+     * Make the product's own delivery charges the ones sent, one per zone. An
+     * empty list puts the product back on every zone's normal rate.
+     *
+     * @param  list<mixed>  $charges
+     */
+    protected function syncShippingCharges(Product $product, array $charges): void
+    {
+        $before = $this->shippingChargeSummary($product);
+        $wanted = [];
+
+        foreach ($charges as $entry) {
+            if (is_array($entry) && isset($entry['zone_id'], $entry['charge'])) {
+                $wanted[(int) $entry['zone_id']] = (int) $entry['charge'];
+            }
+        }
+
+        $product->shippingCharges()->whereNotIn('shipping_zone_id', array_keys($wanted))->delete();
+
+        foreach ($wanted as $zoneId => $charge) {
+            $product->shippingCharges()->updateOrCreate(['shipping_zone_id' => $zoneId], ['charge' => $charge]);
+        }
+
+        $after = $this->shippingChargeSummary($product);
+
+        // Its own table, so the product's own logging never sees it. A new
+        // product's charges are part of its creation.
+        if ($product->wasRecentlyCreated === false && $after !== $before) {
+            $this->audit->record(
+                ActivityLogName::Admin,
+                'shipping_charges_updated',
+                "Changed the delivery charges of {$product->name}",
+                subject: $product,
+                changes: ['old' => ['shipping_charges' => $before], 'attributes' => ['shipping_charges' => $after]],
+            );
+        }
+    }
+
+    /**
+     * Zone name => charge in poisha, for the activity log.
+     *
+     * @return array<string, int>
+     */
+    protected function shippingChargeSummary(Product $product): array
+    {
+        $summary = [];
+
+        foreach ($product->shippingCharges()->with('zone:id,name')->get() as $charge) {
+            $summary[$charge->zone->name ?? "Zone {$charge->shipping_zone_id}"] = $charge->charge;
+        }
+
+        return $summary;
     }
 
     /**
@@ -324,6 +382,10 @@ class ProductWriter
         // cannot be the main one and an extra one at the same time.
         if (array_key_exists('additional_category_ids', $data) || array_key_exists('category_id', $data)) {
             $this->syncAdditionalCategories($product, $data);
+        }
+
+        if (array_key_exists('shipping_charges', $data)) {
+            $this->syncShippingCharges($product, array_values((array) ($data['shipping_charges'] ?? [])));
         }
 
         if (array_key_exists('main_image_id', $data)) {
